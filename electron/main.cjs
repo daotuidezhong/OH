@@ -7,6 +7,7 @@ const { pathToFileURL } = require("node:url");
 const { loadDesktopPlaylist } = require("./netease.cjs");
 const { createStorage } = require("./storage.cjs");
 const { openTheaterTestPair, openTheaterWindow } = require("./theater.cjs");
+const { setupStudy } = require("./study.cjs");
 
 app.setName("OH");
 // 放映室测试模式：使用单独的数据目录（也不与已安装的 OH 抢单实例锁），点小电视会打开 A、B 两个放映室窗口。
@@ -246,6 +247,7 @@ if (singleInstance) app.whenReady().then(() => {
     }, delay);
   });
   ipcMain.on("pomodoro:cancel", (event) => { if (event.sender === window.webContents) cancelPomodoroTimer(); });
+  setupStudy({ window, configFile: path.join(app.getPath("userData"), "study.json"), theaterConfigFile: path.join(app.getPath("userData"), "theater.json") });
   ipcMain.on("theater:open", (event) => {
     if (event.sender !== window.webContents) return;
     const icon = app.isPackaged ? path.join(process.resourcesPath, "build/icon.png") : path.join(__dirname, "../build/icon.png");

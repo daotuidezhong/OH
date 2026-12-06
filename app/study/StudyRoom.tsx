@@ -1,0 +1,438 @@
+"use client";
+
+// OH 自习室：一个房间、两张书桌。和放映厅一样配对一次、座位固定（创建的人坐右边白色耳机玩偶，加入的人坐左边粉色蝴蝶结玩偶），
+// 谁进了自习室，谁的玩偶就出现在自己的书桌前；聊天冒气泡、记进纸条本。不放视频。
+// 墙上的计划板左右滑动看我的 / TA 的计划（两边自动互相分享），唱片机打开黑胶唱片，窗外下着雪。
+// 画面在游戏主窗口里；Windows 版由主进程负责同步（electron/study.cjs），网页版只能一个人自习。
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import type { PlannerState } from "../game/planner/planner";
+import {
+  buildSharedPlan, CHAT_MAX_LENGTH, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
+  normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
+} from "./protocol";
+import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
+import PartnerPlanSheet from "./PartnerPlanSheet";
+import { BUBBLE, EMPTY_SEAT, GLASS_MASK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
+import "./study.css";
+
+export type StudyStatus = { role: string; inRoom: boolean; members: number; line?: string; messages: { msg: string }[] };
+export type StudyBridge = {
+  init: () => Promise<{ config: StudyConfig | null } | null>;
+  setConfig: (config: StudyConfig | null) => Promise<boolean>;
+  send: (text: string) => Promise<boolean>;
+  enter: () => void;
+  leave: () => void;
+  onState: (callback: (status: StudyStatus) => void) => () => void;
+};
+
+type Props = {
+  planner: PlannerState;
+  today: string;
+  now: number;
+  musicPlaying: boolean;
+  bridge?: StudyBridge;
+  onClose: () => void;
+  onOpenPlanner: (rect: DOMRect) => void;
+  onOpenMusic: () => void;
+  onOpenPomodoro: () => void;
+};
+
+type Bubble = { id: number; side: Side; text: string; at: number };
+type LogEntry = { at: number; who: "me" | "partner"; text: string };
+
+const BUBBLE_MS = 7000;
+const TALK_MS = 2600;
+const ARRIVE_MS = 1400;
+const PLAN_DEBOUNCE_MS = 1500;
+const PLAN_REFRESH_MS = 3 * 60_000;
+const LOG_KEY = "oh-study-chat";
+const PARTNER_PLAN_KEY = "oh-study-partner-plan";
+const LOG_LIMIT = 300;
+const PARTNER = "TA";
+const EMPTY_STATUS: StudyStatus = { role: "loading", inRoom: false, members: 0, messages: [] };
+
+let bubbleSeq = 0;
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown) {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存不下就只留在这次 */ }
+}
+
+/** 舞台按“铺满”等比缩放；--u 是参考图里 1 像素对应的屏幕像素。 */
+function useStageBox(rootRef: React.RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const update = () => {
+      const { width: availableWidth, height: availableHeight } = root.getBoundingClientRect();
+      const scale = Math.max(availableWidth / STAGE_W, availableHeight / STAGE_H);
+      const width = STAGE_W * scale;
+      const height = STAGE_H * scale;
+      setBox({ left: (availableWidth - width) / 2, top: (availableHeight - height) / 2, width, height });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [rootRef]);
+  return box;
+}
+
+/** 窗外下雪：只画在窗户那一块，再用玻璃遮罩把窗框、橙子钟挡在前面。 */
+function Snowfall() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seed = 11;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    // 远处的小雪片慢、近处的大雪片快
+    const flakes = Array.from({ length: 150 }, () => {
+      const depth = random();
+      return { x: random(), y: random(), r: 0.9 + depth * 2.4, speed: 0.018 + depth * 0.05, sway: random() * Math.PI * 2, alpha: 0.45 + depth * 0.5 };
+    });
+    let frame = 0;
+    let last = performance.now();
+    const draw = (time: number) => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+      }
+      const delta = Math.min(0.05, (time - last) / 1000);
+      last = time;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      const unit = width / WINDOW.w;
+      for (const flake of flakes) {
+        if (!reduced) {
+          flake.y += flake.speed * delta;
+          flake.sway += delta * (0.6 + flake.speed * 8);
+          if (flake.y > 1.03) { flake.y = -0.03; flake.x = random(); }
+        }
+        const x = (flake.x + Math.sin(flake.sway) * 0.012) * width;
+        context.globalAlpha = flake.alpha;
+        context.fillStyle = "#f4f2ff";
+        context.beginPath();
+        context.arc(x, flake.y * height, flake.r * unit, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.globalAlpha = 1;
+      if (!reduced) frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <canvas ref={ref} className="study-snow" style={place(WINDOW)} aria-hidden="true" />;
+}
+
+function PairingCard({ onCreate, onJoin, onLeave }: { onCreate: () => void; onJoin: (code: string) => void; onLeave: () => void }) {
+  const [input, setInput] = useState("");
+  const code = normalizeRoomCode(input);
+  return (
+    <div className="study-pairing-layer" role="dialog" aria-modal="true" aria-labelledby="study-pairing-title">
+      <section className="study-pairing-card">
+        <p className="study-pairing-eyebrow">OH STUDY · 两人自习室</p>
+        <h1 id="study-pairing-title">第一次来，先和 TA 配成同桌</h1>
+        <div className="study-pairing-options">
+          <div className="study-pairing-option">
+            <h2>我来开自习室</h2>
+            <p>生成一个 6 位自习室码，发给 TA。你坐右边，是戴蓝色耳机的白色玩偶。</p>
+            <button type="button" className="study-pairing-primary" onClick={onCreate}>创建自习室</button>
+          </div>
+          <form className="study-pairing-option" onSubmit={(event) => { event.preventDefault(); if (code) onJoin(code); }}>
+            <h2>TA 已经开好了</h2>
+            <p>输入 TA 发来的自习室码。你坐左边，是粉色蝴蝶结玩偶。</p>
+            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="例如 K7Q 2MX" maxLength={9} aria-label="自习室码" autoComplete="off" spellCheck={false} />
+            <button type="submit" className="study-pairing-secondary" disabled={!code}>加入自习室</button>
+          </form>
+        </div>
+        <p className="study-pairing-note">已经在放映厅配过对的话会自动沿用同一个码。配对一次就好，以后进门自动入座。</p>
+        <button type="button" className="study-pairing-leave" onClick={onLeave}>先不配对，离开自习室</button>
+      </section>
+    </div>
+  );
+}
+
+function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
+  const endRef = useRef<HTMLLIElement>(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, []);
+  const dayOf = (at: number) => new Date(at).toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
+  return (
+    <div className="study-sheet-layer" role="dialog" aria-modal="true" aria-label="纸条本" onPointerDown={onClose}>
+      <section className="study-log" onPointerDown={(event) => event.stopPropagation()}>
+        <header><h2>纸条本</h2><p>在自习室里说过的话都记在这台电脑上</p><button type="button" className="study-sheet-close" onClick={onClose} aria-label="关闭">×</button></header>
+        {log.length ? (
+          <ol>
+            {log.map((entry, index) => {
+              const date = new Date(entry.at);
+              const day = dayOf(entry.at);
+              const showDay = index === 0 || dayOf(log[index - 1].at) !== day;
+              return [
+                showDay && <li key={`day-${index}`} className="study-log-day">{day}</li>,
+                <li key={index} className={`study-log-line ${entry.who}`} ref={index === log.length - 1 ? endRef : undefined}>
+                  <time>{date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</time>
+                  <b>{entry.who === "me" ? "我" : PARTNER}</b>
+                  <span>{entry.text}</span>
+                </li>,
+              ];
+            })}
+          </ol>
+        ) : <p className="study-sheet-empty">还没有纸条。在下面的输入框里和 TA 说句话吧。</p>}
+      </section>
+    </div>
+  );
+}
+
+export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro }: Props) {
+  const rootRef = useRef<HTMLElement>(null);
+  const box = useStageBox(rootRef);
+  const [ready, setReady] = useState(!bridge);
+  const [config, setConfig] = useState<StudyConfig | null>(null);
+  const [status, setStatus] = useState<StudyStatus>(EMPTY_STATUS);
+  const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  // 自习室只在点了书柜之后才渲染（只在浏览器里），可以直接读本机存的纸条本和 TA 上次分享的计划
+  const [log, setLog] = useState<LogEntry[]>(() => readJson<LogEntry[]>(LOG_KEY, []).filter((entry) => entry && typeof entry.text === "string").slice(-LOG_LIMIT));
+  const [partnerPlan, setPartnerPlan] = useState<SharedPlan | null>(() => {
+    const saved = readJson<string | null>(PARTNER_PLAN_KEY, null);
+    return saved ? decodeSharedPlan(saved) : null;
+  });
+  const [boardPage, setBoardPage] = useState<BoardPage>("mine");
+  const [showPartnerPlan, setShowPartnerPlan] = useState(false);
+  const [showLog, setShowLog] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [tick, setTick] = useState(() => Date.now());
+  const [enteredAt] = useState(() => Date.now());
+  const [partnerArrivedAt, setPartnerArrivedAt] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState(false);
+  const partnerWasOnline = useRef(false);
+  const partnerSideRef = useRef<Side>("left");
+  const assemble = useRef(createPlanAssembler());
+
+  const desktop = Boolean(bridge);
+  const partnerOnline = Boolean(config && status.inRoom && status.members >= 2);
+  const mySide = seatOf(config?.role);
+  const partnerSide = otherSide(mySide);
+  const seated: Record<Side, boolean> = { [mySide]: true, [partnerSide]: partnerOnline } as Record<Side, boolean>;
+
+  useEffect(() => { partnerSideRef.current = partnerSide; }, [partnerSide]);
+
+  // 进门：主进程开始同步；离开（关掉自习室）：同步停掉，TA 那边看到你的玩偶离开
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.enter();
+    bridge.init().then((value) => {
+      setConfig(value?.config ?? null);
+      setReady(true);
+    });
+    return () => bridge.leave();
+  }, [bridge]);
+
+  const addBubble = useCallback((side: Side, text: string) => {
+    const at = Date.now();
+    setBubbles((current) => [...current.filter((bubble) => bubble.side !== side || at - bubble.at < BUBBLE_MS).slice(-4), { id: (bubbleSeq += 1), side, text, at }]);
+  }, []);
+
+  const addLog = useCallback((who: LogEntry["who"], text: string) => {
+    setLog((current) => {
+      const next = [...current, { at: Date.now(), who, text }].slice(-LOG_LIMIT);
+      writeJson(LOG_KEY, next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!bridge) return;
+    return bridge.onState((next) => {
+      setStatus(next);
+      for (const { msg } of next.messages) {
+        const message = parseStudyMessage(msg);
+        if (!message || message.kind === "control") continue;
+        if (message.kind === "chat") {
+          addBubble(partnerSideRef.current, message.text);
+          addLog("partner", message.text);
+          continue;
+        }
+        const plan = assemble.current(message);
+        if (plan) {
+          setPartnerPlan(plan);
+          writeJson(PARTNER_PLAN_KEY, encodeSharedPlan(plan));
+        }
+      }
+    });
+  }, [bridge, addBubble, addLog]);
+
+  // 我的计划分享给 TA：TA 一进门发一次；我改了计划（停手 1.5 秒后）再发；两人都在时每 3 分钟补发一次
+  const myPlanSignature = useMemo(() => (today ? JSON.stringify(buildSharedPlan(planner, today, 0).items) : ""), [planner, today]);
+  const latestPlan = useRef({ planner, today });
+  useEffect(() => { latestPlan.current = { planner, today }; }, [planner, today]);
+  const sendingPlan = useRef(false);
+  const sendMyPlan = useCallback(async () => {
+    const { planner: current, today: day } = latestPlan.current;
+    if (!bridge || !day || sendingPlan.current) return;
+    sendingPlan.current = true;
+    try {
+      for (const message of planMessages(buildSharedPlan(current, day, Date.now()))) {
+        if (!await bridge.send(message)) break;
+      }
+    } finally {
+      sendingPlan.current = false;
+    }
+  }, [bridge]);
+  useEffect(() => {
+    if (!partnerOnline || !myPlanSignature) return;
+    const timer = window.setTimeout(sendMyPlan, partnerWasOnline.current ? PLAN_DEBOUNCE_MS : 800);
+    return () => window.clearTimeout(timer);
+  }, [partnerOnline, myPlanSignature, sendMyPlan]);
+  useEffect(() => {
+    if (!partnerOnline) return;
+    const timer = window.setInterval(sendMyPlan, PLAN_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [partnerOnline, sendMyPlan]);
+
+  // TA 进门 / 离开
+  useEffect(() => {
+    if (partnerOnline && !partnerWasOnline.current) {
+      setPartnerArrivedAt(Date.now());
+      setNotice(`${PARTNER} 来自习啦，坐在你${partnerSideRef.current === "left" ? "左" : "右"}边`);
+    }
+    if (!partnerOnline && partnerWasOnline.current) setNotice(`${PARTNER} 先离开自习室了`);
+    partnerWasOnline.current = partnerOnline;
+  }, [partnerOnline]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const at = Date.now();
+      setTick(at);
+      setBubbles((current) => (current.some((bubble) => at - bubble.at >= BUBBLE_MS) ? current.filter((bubble) => at - bubble.at < BUBBLE_MS) : current));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const saveConfig = async (next: StudyConfig | null) => {
+    if (bridge && await bridge.setConfig(next)) setConfig(next);
+  };
+
+  const sendChat = async (event: FormEvent) => {
+    event.preventDefault();
+    const text = cleanChatText(draft);
+    if (!text) return;
+    if (!bridge) { setNotice("和 TA 聊天需要 Windows 版"); return; }
+    setDraft("");
+    if (await bridge.send(text)) {
+      addBubble(mySide, text);
+      addLog("me", text);
+    } else {
+      setDraft(text);
+      setNotice("纸条没递出去，稍后再试");
+    }
+  };
+
+  const copyCode = async () => {
+    if (!config) return;
+    try {
+      await navigator.clipboard.writeText(config.code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setNotice(`自习室码：${formatRoomCode(config.code)}`);
+    }
+  };
+
+  const openBoard = (page: BoardPage, rect: DOMRect) => {
+    if (page === "mine") onOpenPlanner(rect);
+    else setShowPartnerPlan(true);
+  };
+
+  const talking = (side: Side) => bubbles.some((bubble) => bubble.side === side && tick - bubble.at < TALK_MS);
+  const myArriving = tick - enteredAt < ARRIVE_MS;
+  const partnerArriving = partnerOnline && tick - partnerArrivedAt < ARRIVE_MS;
+  const seatStatus = !desktop ? "网页版只能一个人自习" : !config ? "" : !status.inRoom ? "正在进入自习室…" : partnerOnline ? `${PARTNER} 在自习` : `等 ${PARTNER} 入座…`;
+  const stageStyle = {
+    left: box.left, top: box.top, width: box.width, height: box.height,
+    "--u": `${box.width / STAGE_W}px`,
+    "--cut-x": `${Math.max(0, -box.left)}px`,
+    "--cut-y": `${Math.max(0, -box.top)}px`,
+    "--glass-mask": `url("${GLASS_MASK}")`,
+  } as CSSProperties;
+
+  const doll = (side: Side) => {
+    const sprite = side === "left" ? SPRITES.dollLeft : SPRITES.dollRight;
+    const arriving = side === mySide ? myArriving : partnerArriving;
+    return <img key={side} className={`study-doll study-doll-${side} ${seated[side] ? "is-seated" : ""} ${talking(side) ? "talking" : ""} ${arriving ? "arriving" : ""}`} src={sprite.src} alt="" draggable={false} style={place(sprite)} />;
+  };
+
+  return (
+    <main ref={rootRef} className="study-room" data-partner={partnerOnline ? "online" : "offline"} aria-label="OH 自习室">
+      <div className="study-stage" style={stageStyle}>
+        <img className="study-room-art" src={SPRITES.room.src} alt="温馨的自习室：窗外下着雪，两张书桌和台灯、墙上的计划板、唱片机" draggable={false} />
+        <Snowfall />
+        {doll("left")}
+        {doll("right")}
+        {(["left", "right"] as const).map((side) => (
+          <div key={side} className={`study-bubbles study-bubbles-${side}`} style={point(BUBBLE[side].x, BUBBLE[side].y)}>
+            {bubbles.filter((bubble) => bubble.side === side).slice(-2).map((bubble) => (
+              <p key={bubble.id} className={`study-bubble ${tick - bubble.at > BUBBLE_MS - 900 ? "leaving" : ""}`}>{bubble.text}</p>
+            ))}
+          </div>
+        ))}
+        {partnerArriving && <div className="study-sparkles" style={point(EMPTY_SEAT[partnerSide].x, EMPTY_SEAT[partnerSide].y - 20)} aria-hidden="true"><i /><i /><i /><i /><i /></div>}
+        {desktop && config && !partnerOnline && <p className="study-empty-seat" style={point(EMPTY_SEAT[partnerSide].x, EMPTY_SEAT[partnerSide].y)}>{PARTNER} 的座位</p>}
+
+        <StudyPlannerBoard planner={planner} partnerPlan={partnerPlan} partnerLabel={PARTNER} today={today} now={now} page={boardPage} onPage={setBoardPage} onOpen={openBoard} />
+        <button type="button" className="study-record" style={place(RECORD_PLAYER)} onClick={onOpenMusic} aria-label="打开黑胶唱片与网易云歌单"><span>黑胶唱片</span></button>
+        {musicPlaying && <div className="study-notes" style={point(TURNTABLE.x, TURNTABLE.y)} aria-hidden="true"><i>♪</i><i>♫</i><i>♪</i></div>}
+
+        <div className="study-ticket" style={place(UI.ticket)}>
+          <div className="study-ticket-main">
+            <span className="study-ticket-label"><b>自习室</b><small>{status.line || "OH STUDY"}</small></span>
+            {config
+              ? <button type="button" className="study-ticket-code" onClick={copyCode} title="复制自习室码发给 TA">{copied ? "已复制" : formatRoomCode(config.code)}</button>
+              : <span className="study-ticket-code">{desktop ? "未配对" : "一个人"}</span>}
+            <span className={`study-ticket-status ${partnerOnline ? "online" : ""}`}><i /><span>{seatStatus}</span></span>
+          </div>
+          {desktop && config && <button type="button" className="study-ticket-change" onClick={() => { if (window.confirm("更换自习室后需要和 TA 重新配对，确定吗？")) saveConfig(null); }}>更换</button>}
+        </div>
+
+        <nav className="study-controls" style={place(UI.controls)} aria-label="自习室">
+          <button type="button" className="study-pomodoro" onClick={onOpenPomodoro}>橙子钟</button>
+          <button type="button" onClick={() => setShowLog(true)}>纸条本</button>
+          <button type="button" className="study-leave" onClick={onClose}>离开自习室</button>
+        </nav>
+
+        <form className="study-chat" style={place(UI.chat)} onSubmit={sendChat}>
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={CHAT_MAX_LENGTH} placeholder={!desktop ? "和 TA 聊天需要 Windows 版" : partnerOnline ? "小声和 TA 说点什么…" : `${PARTNER} 还没来，先写好想说的话`} aria-label="聊天" disabled={!desktop} />
+          <button type="submit" disabled={!cleanChatText(draft) || !status.inRoom}>递纸条</button>
+        </form>
+      </div>
+
+      {notice && <p className="study-notice" role="status">{notice}</p>}
+      {showPartnerPlan && <PartnerPlanSheet plan={partnerPlan} label={PARTNER} today={today} online={partnerOnline} onClose={() => setShowPartnerPlan(false)} />}
+      {showLog && <ChatLog log={log} onClose={() => setShowLog(false)} />}
+      {desktop && ready && !config && (
+        <PairingCard onCreate={() => saveConfig({ code: generateRoomCode(), role: "master" })} onJoin={(code) => saveConfig({ code, role: "member" })} onLeave={onClose} />
+      )}
+    </main>
+  );
+}

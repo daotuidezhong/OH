@@ -874,24 +874,25 @@ test("keeps desktop records in update-safe local storage and uses daily ratings"
   assert.match(preload, /journalPhotos:[\s\S]*journal-photo:select[\s\S]*journal-photo:remove/);
 });
 
-test("keeps the wall planner available in the Christmas room", async () => {
+test("keeps the wall planner available in the study room", async () => {
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/game/planner/planner.css", import.meta.url), "utf8");
   const globalCss = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  const wall = await readFile(new URL("../app/game/planner/PlannerWall.tsx", import.meta.url), "utf8");
+  const board = await readFile(new URL("../app/study/StudyPlannerBoard.tsx", import.meta.url), "utf8");
+  const studyCss = await readFile(new URL("../app/study/study.css", import.meta.url), "utf8");
   const overlay = await readFile(new URL("../app/game/planner/PlannerOverlay.tsx", import.meta.url), "utf8");
   const electronMain = await readFile(new URL("../electron/main.cjs", import.meta.url), "utf8");
   const preload = await readFile(new URL("../electron/preload.cjs", import.meta.url), "utf8");
-  assert.match(source, /game\.scene === "room" && <PlannerWall/);
+  // 计划板从主屋墙上搬进了自习室：右墙书柜进门，墙上的计划板左右滑动看我的 / TA 的
+  assert.match(source, /studyOpen && game\.scene === "room" && \([\s\S]*<StudyRoom[\s\S]*planner=\{planner\}[\s\S]*onOpenPlanner=\{\(rect\) => \{ setPlannerOrigin\(rect\); setPlannerNow\(Date\.now\(\)\); setPlannerOpen\(true\); \}\}/);
   assert.match(source, /PLANNER_STORAGE_KEY[\s\S]*writePersisted\(PLANNER_STORAGE_KEY/);
   assert.match(source, /readPersisted\(LEGACY_PHOTO_BOARD_KEY\) !== null\) removePersisted\(LEGACY_PHOTO_BOARD_KEY\)/);
   assert.doesNotMatch(source, /PhotoBoard|photo-board-photos/);
   assert.doesNotMatch(globalCss, /scene-photo-board|photo-board-overlay|photo-viewer/);
-  assert.match(css, /\.scene-planner \{[^}]*position: absolute[^}]*left: 88\.2%[^}]*width: 13\.9%[^}]*height: 14\.7%/);
-  assert.match(css, /\.scene-planner-art \{[^}]*image-rendering: pixelated[^}]*filter: var\(--scene-lighting\)/);
-  assert.match(css, /\.scene-planner\.is-open \.scene-planner-art \{[^}]*opacity: 0/);
-  assert.match(wall, /ART_WIDTH = 96[\s\S]*ART_HEIGHT = 58[\s\S]*createImageData\(ART_WIDTH, ART_HEIGHT\)/);
-  assert.match(wall, /WALL_BARS_PER_SLOT = 2[\s\S]*slotItems\.slice\(0, WALL_BARS_PER_SLOT\)[\s\S]*slotItems\.length > shown\.length/);
+  assert.doesNotMatch(css, /\.scene-planner/);
+  assert.match(studyCss, /\.study-board-track \{[^}]*width: 200%[^}]*transition: transform/);
+  assert.match(board, /BARS_PER_CELL = 3[\s\S]*bars\.slice\(0, BARS_PER_CELL\)[\s\S]*bars\.length > BARS_PER_CELL/);
+  assert.match(board, /dx < -SWIPE_PX && page === "mine"\) onPage\("partner"\)[\s\S]*dx > SWIPE_PX && page === "partner"\) onPage\("mine"\)/);
   assert.match(overlay, /CELL_VISIBLE_GROUPS = 3[\s\S]*groupPlannerItems\(items\)[\s\S]*查看全部 \{items\.length\} 项/);
   assert.match(overlay, /data-planner-drop="trash"[\s\S]*data-planner-drop="folder"/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.planner-confetti \{ display: none; \}/);

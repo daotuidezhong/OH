@@ -1,0 +1,182 @@
+"""自习室素材：从三张参考图切出空房间、两只玩偶、窗户玻璃遮罩，并把窗外改成雪夜。
+
+参考图（1620×971，三张逐像素对齐，只差玩偶）：
+  ref-both.webp        两只玩偶都在（基准图）
+  ref-right-only.webp  只有右边白色耳机玩偶（左边是空椅子）
+  ref-left-only.webp   只有左边粉色蝴蝶结玩偶（右边是空椅子）
+
+用法（仓库根目录）：python3 build/art/study-ref/build_assets.py
+输出：public/study/{room,doll-left,doll-right,glass}.webp，坐标写在 app/study/stageLayout.ts。
+需要 Pillow 和 numpy。
+"""
+import json
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+OUT = os.path.join(ROOT, "public", "study")
+
+# 每只玩偶只在这个框里找差异（椅子、桌面一圈）
+DOLL_BOXES = {"left": (470, 470, 800, 800), "right": (900, 470, 1190, 800)}
+# 四块玻璃（窗框以内），以及窗外的山从哪一行开始
+PANES = [(513, 75, 802, 236), (818, 75, 1108, 236), (513, 255, 802, 417), (818, 255, 1108, 417)]
+MOON = (1000, 150, 46)  # 圆心和半径：月亮不是“冷色”，单独算进玻璃
+
+
+def load(name):
+    return np.asarray(Image.open(os.path.join(HERE, name)).convert("RGB")).astype(np.int32)
+
+
+def fill_holes(mask):
+    """把被包住的空洞填上：从边框往里灌，灌不到的都算在里面。"""
+    image = Image.fromarray(np.where(mask, 255, 0).astype(np.uint8)).convert("L")
+    padded = Image.new("L", (image.width + 2, image.height + 2), 0)
+    padded.paste(image, (1, 1))
+    ImageDraw.floodfill(padded, (0, 0), 128)
+    outside = np.asarray(padded)[1:-1, 1:-1] == 128
+    return ~outside
+
+
+def largest_blob_bbox(mask):
+    ys, xs = np.where(mask)
+    return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+
+def doll_alpha(base, other, box):
+    """基准图和“没有这只玩偶”的图之间的差异 → 柔边遮罩（整张图大小，0..1）。"""
+    x0, y0, x1, y1 = box
+    diff = np.abs(base - other).sum(2)
+    raw = np.zeros(diff.shape, bool)
+    raw[y0:y1, x0:x1] = diff[y0:y1, x0:x1] > 70
+    image = Image.fromarray(np.where(raw, 255, 0).astype(np.uint8))
+    # 去噪点（生成图的细微差异）→ 闭合 → 填洞 → 外扩一圈 → 羽化
+    image = image.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    image = image.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.MinFilter(9))
+    filled = fill_holes(np.asarray(image) > 0)
+    image = Image.fromarray(np.where(filled, 255, 0).astype(np.uint8))
+    image = image.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(3))
+    alpha = np.asarray(image).astype(np.float32) / 255
+    alpha[:y0] = 0
+    alpha[y1:] = 0
+    alpha[:, :x0] = 0
+    alpha[:, x1:] = 0
+    return alpha
+
+
+def blend(under, over, alpha):
+    return under * (1 - alpha[..., None]) + over * alpha[..., None]
+
+
+def glass_mask(image):
+    """玻璃：四块窗格里的冷色像素（夜空、远山、地平线的粉光）和月亮；窗框、窗帘、橙子钟都不算。"""
+    h, w, _ = image.shape
+    r, g, b = image[..., 0], image[..., 1], image[..., 2]
+    cool = (b > r * 0.6) & (b > g * 1.5)
+    yy, xx = np.mgrid[0:h, 0:w]
+    moon = (xx - MOON[0]) ** 2 + (yy - MOON[1]) ** 2 < MOON[2] ** 2
+    inside = np.zeros((h, w), bool)
+    for x0, y0, x1, y1 in PANES:
+        inside[y0:y1, x0:x1] = True
+    mask = inside & (cool | moon)
+    clean = Image.fromarray(np.where(mask, 255, 0).astype(np.uint8))
+    clean = clean.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))
+    return np.asarray(clean.filter(ImageFilter.GaussianBlur(0.8))).astype(np.float32) / 255
+
+
+def snowy_view(image, glass):
+    """窗外改成雪夜：远山盖上雪（保留原来一层层的明暗）、窗台外积一层雪。"""
+    out = image.astype(np.float32).copy()
+    h, w, _ = image.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = image[..., 0]
+    lower = np.zeros((h, w), bool)
+    for x0, y0, x1, y1 in PANES[2:]:
+        lower[y0:y1, x0:x1] = True
+    # 山：下半窗格里、地平线粉光以下的深紫色
+    hills = lower & (yy > 318) & (r < 125) & (glass > 0.5)
+    lum = image[hills].mean(1)
+    lo, hi = np.percentile(lum, 3), np.percentile(lum, 97)
+    t = np.clip((lum - lo) / max(1, hi - lo), 0, 1)[:, None]
+    # 按原图亮度映射到雪色：暗的山坡是背光的蓝紫雪，亮的是被月光照到的雪
+    dark = np.array([92, 86, 150], np.float32)
+    light = np.array([196, 192, 232], np.float32)
+    snow = dark * (1 - t) + light * t
+    out[hills] = out[hills] * 0.3 + snow * 0.7
+    # 山脊：每列山顶往下两像素稍亮一点，像积雪的反光
+    soft = np.zeros((h, w), np.float32)
+    for x0, y0, x1, y1 in PANES[2:]:
+        for x in range(x0, x1):
+            column = hills[y0:y1, x]
+            if not column.any():
+                continue
+            top = y0 + int(np.argmax(column))
+            for k, strength in ((0, 0.35), (1, 0.22), (2, 0.1)):
+                if top + k < y1:
+                    soft[top + k, x] = max(soft[top + k, x], strength)
+    out = out * (1 - soft[..., None]) + np.array([232, 230, 250], np.float32) * soft[..., None]
+    # 窗台外的积雪：一层起伏的雪，顶边抗锯齿
+    rng = np.random.default_rng(7)
+    snow_top = np.array([236, 234, 250], np.float32)
+    snow_body = np.array([200, 198, 232], np.float32)
+    for index, (x0, y0, x1, y1) in enumerate(PANES):
+        base, wave = (10, 2.6) if index >= 2 else (4, 1.2)
+        phase = rng.uniform(0, 6)
+        for x in range(x0, x1):
+            height = base + wave * np.sin(x / 29 + phase) + wave * 0.5 * np.sin(x / 9.7 + phase * 2)
+            full = int(height)
+            for k in range(full + 1):
+                y = y1 - 1 - k
+                if y < y0 or glass[y, x] < 0.5:
+                    continue
+                coverage = 1.0 if k < full else height - full
+                tone = snow_body + (snow_top - snow_body) * (k / max(1, height))
+                out[y, x] = out[y, x] * (1 - coverage) + tone * coverage
+    return blend(image.astype(np.float32), out, glass)
+
+
+def save_webp(array, alpha, path, quality=92):
+    rgb = np.clip(array, 0, 255).astype(np.uint8)
+    if alpha is None:
+        Image.fromarray(rgb).save(path, "WEBP", quality=quality, method=6)
+    else:
+        a = np.clip(alpha * 255, 0, 255).astype(np.uint8)
+        Image.fromarray(np.dstack([rgb, a])).save(path, "WEBP", quality=quality, method=6, exact=True)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    both = load("ref-both.webp")
+    right_only = load("ref-right-only.webp")
+    left_only = load("ref-left-only.webp")
+    h, w, _ = both.shape
+
+    left = doll_alpha(both, right_only, DOLL_BOXES["left"])
+    right = doll_alpha(both, left_only, DOLL_BOXES["right"])
+
+    # 空房间：两只玩偶的位置分别换成“没有这只玩偶”的那张图
+    room = both.astype(np.float32)
+    room = blend(room, right_only.astype(np.float32), left)
+    room = blend(room, left_only.astype(np.float32), right)
+
+    glass = glass_mask(both)
+    room = snowy_view(room, glass)
+    save_webp(room, None, os.path.join(OUT, "room.webp"))
+    # 玻璃遮罩：下雪动画只落在玻璃上（窗框、橙子钟挡在前面）
+    save_webp(np.full((h, w, 3), 255, np.float32), glass, os.path.join(OUT, "glass.webp"), quality=80)
+
+    layout = {"size": [w, h]}
+    for side, alpha, source in (("left", left, both), ("right", right, both)):
+        x0, y0, x1, y1 = largest_blob_bbox(alpha > 0.01)
+        crop = source[y0:y1, x0:x1]
+        save_webp(crop, alpha[y0:y1, x0:x1], os.path.join(OUT, f"doll-{side}.webp"))
+        layout[f"doll-{side}"] = [int(x0), int(y0), int(x1 - x0), int(y1 - y0)]
+    with open(os.path.join(HERE, "layout.json"), "w", encoding="utf8") as file:
+        json.dump(layout, file, indent=2)
+    print(json.dumps(layout))
+
+
+if __name__ == "__main__":
+    main()

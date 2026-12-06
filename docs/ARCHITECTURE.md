@@ -67,6 +67,7 @@ project_009_草莓打卡屋/
 | `WEB` | 网页运行层 | vinext 构建、Worker 运行、Sites 资源绑定 | `vite.config.ts`, `worker/index.ts`, `.openai/hosting.json` |
 | `DESKTOP` | Windows / macOS 运行层 | 复用游戏界面、创建窗口、本地协议、存档迁移、应用更新 | `desktop/`, `electron/`, `.github/workflows/macos-build.yml` |
 | `THEATER` | 放映室 | 房间小电视入口；像素小影院场景（参考图一比一还原，固定双人座位、气泡聊天、牵手），B站画面嵌在银幕里；注入固定版本 VideoTogether 两人同步；6 位放映厅码配对；`--theater-test` 单机 A/B 测试 | `app/theater/`, `desktop/theater.tsx`, `electron/theater.cjs`, `electron/theater-bridge.js`, `electron/theater-rules.cjs`, `electron/vendor/videotogether/`, `build/art/theater-ref/` |
+| `STUDY` | 自习室 | 主屋右墙书架入口；参考图切出的雪夜自习室（窗外飘雪，只落在玻璃上），两张书桌、固定座位（创建者右、加入者左），进门玩偶自动入座；计划板（我的 / TA 的，左右滑动翻页）和黑胶唱片机搬到这里；气泡聊天与纸条本；复用放映厅的 VideoTogether 桥接，在隐藏、静音的视图里加入独立的 `OH-STUDY-码` 房间，分块发送两周计划；默认沿用放映厅的配对码；网页版只能一个人自习 | `app/study/`, `electron/study.cjs`, `public/study/`, `build/art/study-ref/` |
 | `ASSETS` | 游戏素材 | 房间、猫咪动画、家具、食品、鼠标指针 | `public/game/` |
 | `TEST` | 回归检查 | 构建产物、规则、资源与关键页面结构检查 | `tests/rendered-html.test.mjs` |
 | `DOCS` | 项目文档 | 架构基线、问题清单、设计验收记录 | `docs/` |
@@ -111,7 +112,7 @@ sequenceDiagram
 
 ### 4.6 日程本
 
-墙上原照片板的位置改为迷你周计划板（`app/game/planner/PlannerWall.tsx`），点开是周日程本（`PlannerOverlay.tsx`）。`app/game/planner/planner.ts` 集中定义数据与规则：每天分上午、下午、晚上三栏；课程按星期、上下课时间、第几周到第几周和单双周重复，教学周统一按周一到周日计算；课程下课后自动从日程中粉碎，单次调课或停课记为课程例外，不改动课程本身。任务只出现一次，拖进碎纸机删除、拖进完成文件夹算完成，每项最多奖励一次 3 颗草莓、每天最多 5 项。任务可以关联橙子专注钟，专注完成的轮数记在任务上。数据单独保存在 `berry-planner`，随桌面存档和 `.ohbackup` 迁移；提醒在开始前 10 分钟发出，桌面版由 Electron 主进程调度。旧版照片板的 `berry-photo-board` 和桌面照片目录会在启动时清除，旧备份导入时也会忽略照片板内容。
+迷你周计划板已从主屋搬进自习室（`app/study/StudyPlannerBoard.tsx`，原 `PlannerWall.tsx` 删除），点开是周日程本（`PlannerOverlay.tsx`）。`app/game/planner/planner.ts` 集中定义数据与规则：每天分上午、下午、晚上三栏；课程按星期、上下课时间、第几周到第几周和单双周重复，教学周统一按周一到周日计算；课程下课后自动从日程中粉碎，单次调课或停课记为课程例外，不改动课程本身。任务只出现一次，拖进碎纸机删除、拖进完成文件夹算完成，每项最多奖励一次 3 颗草莓、每天最多 5 项。任务可以关联橙子专注钟，专注完成的轮数记在任务上。数据单独保存在 `berry-planner`，随桌面存档和 `.ohbackup` 迁移；提醒在开始前 10 分钟发出，桌面版由 Electron 主进程调度。旧版照片板的 `berry-photo-board` 和桌面照片目录会在启动时清除，旧备份导入时也会忽略照片板内容。
 
 首页迷你计划板使用中文星期“一、二、三、四、五、六、日”，不以月内日期作为星期标题。日程本在同一天、同一时段内按原卡片颜色分组，多项同色安排折叠为带色标、数量与摘要的组卡；点开仍是各自的原卡片，单项直接操作不变。每格最多显示 3 组，多余内容通过“查看全部”展开；不改变存档结构或放大日历，沿用木框、奶油纸张与六种原配色。
 

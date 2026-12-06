@@ -30,7 +30,7 @@ import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
-import PlannerWall from "./game/planner/PlannerWall";
+import StudyRoom, { type StudyBridge } from "./study/StudyRoom";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -212,6 +212,7 @@ declare global {
         refreshCache: () => Record<string, string>;
       };
       theater?: { open: () => void };
+      study?: StudyBridge;
       journalPhotos?: {
         select: () => Promise<PhotoActionResult>;
         remove: (fileName: string) => Promise<boolean>;
@@ -742,6 +743,7 @@ export default function Home() {
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [dataTransferBusy, setDataTransferBusy] = useState<"export" | "import" | null>(null);
   const [plannerOpen, setPlannerOpen] = useState(false);
+  const [studyOpen, setStudyOpen] = useState(false);
   const [plannerOrigin, setPlannerOrigin] = useState<DOMRect | null>(null);
   const [planner, setPlanner] = useState<PlannerState>(INITIAL_PLANNER);
   const [plannerReady, setPlannerReady] = useState(false);
@@ -2942,12 +2944,11 @@ export default function Home() {
           {game.scene === "room" && <TreeSparkles ref={treeSparklesRef} dim={timePeriod === "morning" || timePeriod === "noon"} />}
           <button type="button" data-interactive className={`scene-door scene-door-${game.scene} room-hint`} data-hint={game.scene === "room" ? "去院子" : "回到室内"} onPointerDown={(event) => { event.stopPropagation(); changeScene(); }} aria-label={game.scene === "room" ? "去院子" : "回到室内"} />
           {game.scene === "room" && <button type="button" data-interactive className="kitchen-hotspot room-hint" data-hint="厨房烹饪" onPointerDown={(event) => { event.stopPropagation(); openOverlay("kitchen"); }} aria-label="打开左墙厨房烹饪" />}
-          {game.scene === "room" && <button type="button" data-interactive className="music-hotspot room-hint" data-hint="黑胶唱片" onPointerDown={(event) => { event.stopPropagation(); openOverlay("music"); }} aria-label="打开黑胶唱片与网易云歌单" />}
+          {game.scene === "room" && <button type="button" data-interactive className="study-hotspot room-hint" data-hint="进入自习室" onPointerDown={(event) => { event.stopPropagation(); setDecorating(false); setStudyOpen(true); }} aria-label="进入自习室（计划板和黑胶唱片在里面）" />}
           {game.scene === "room" && <button type="button" data-interactive className="bar-hotspot room-hint" data-hint="开始调酒" onPointerDown={(event) => { event.stopPropagation(); openOverlay("bar"); }} aria-label="打开调酒台" />}
           {game.scene === "room" && (
             <button type="button" data-interactive data-scene-depth="tv" className="theater-tv room-hint" data-hint="进入放映室" onPointerDown={(event) => { event.stopPropagation(); openTheater(); }} aria-label="进入放映室" />
           )}
-          {game.scene === "room" && <PlannerWall open={plannerOpen} planner={planner} today={today} now={plannerNow} onOpen={(rect) => { setPlannerOrigin(rect); setPlannerNow(Date.now()); setPlannerOpen(true); }} />}
           {game.scene === "room" && <button type="button" data-interactive className="christmas-window room-hint" data-hint="看窗外的雪林" onClick={openForest} aria-label="看窗外的雪林" />}
 
           {game.scene === "yard" && PLOT_POSITIONS.map((position, index) => {
@@ -3141,6 +3142,20 @@ export default function Home() {
           <button className={overlay === "pets" ? "active" : ""} onClick={() => openOverlay("pets")}><span className="dock-icon dock-pets-icon" aria-hidden="true"><span className="dock-paw dock-paw-one" /><span className="dock-paw dock-paw-two" /></span><b>伙伴</b></button>
           <button className={decorating ? "active" : ""} disabled={game.scene === "yard" || feedingBusy} onClick={() => { setOverlay(null); setDecorating((value) => !value); setJumping(false); resetStatusAnimation(); }}><span className="dock-icon dock-decorate-icon" aria-hidden="true"><span className="dock-icon-glyph"><PixelIcon name="chair" size={28} /></span><span className="dock-move-hint" /></span><b>{game.scene === "yard" ? "回屋布置" : "布置"}</b></button>
         </nav>
+
+        {studyOpen && game.scene === "room" && (
+          <StudyRoom
+            planner={planner}
+            today={today}
+            now={plannerNow}
+            musicPlaying={isPlaying}
+            bridge={typeof window !== "undefined" ? window.gameUpdater?.study : undefined}
+            onClose={() => { setStudyOpen(false); setPlannerOpen(false); }}
+            onOpenPlanner={(rect) => { setPlannerOrigin(rect); setPlannerNow(Date.now()); setPlannerOpen(true); }}
+            onOpenMusic={() => openOverlay("music")}
+            onOpenPomodoro={() => openOverlay("pomodoro")}
+          />
+        )}
 
         {overlay && (
           <div className="window-layer" onPointerDown={closeOverlay}>

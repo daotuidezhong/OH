@@ -61,6 +61,19 @@ contextBridge.exposeInMainWorld("gameUpdater", {
   theater: {
     open: () => ipcRenderer.send("theater:open"),
   },
+  // 自习室：画面在游戏窗口里，主进程只负责同步（进房、聊天、互相分享计划）
+  study: {
+    init: () => ipcRenderer.invoke("study:init"),
+    setConfig: (config) => ipcRenderer.invoke("study:config", config),
+    send: (text) => ipcRenderer.invoke("study:send", text),
+    enter: () => ipcRenderer.send("study:enter"),
+    leave: () => ipcRenderer.send("study:leave"),
+    onState(callback) {
+      const listener = (_event, status) => callback(status);
+      ipcRenderer.on("study:state", listener);
+      return () => ipcRenderer.removeListener("study:state", listener);
+    },
+  },
   pomodoro: {
     schedule: (endsAt, phase) => ipcRenderer.send("pomodoro:schedule", endsAt, phase),
     cancel: () => ipcRenderer.send("pomodoro:cancel"),

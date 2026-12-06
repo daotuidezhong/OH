@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { access, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import test from "node:test";
+import {
+  buildSharedPlan, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, isStudyConfig, parseStudyMessage,
+  PLAN_CHUNK, PLAN_PREFIX, planMessages, sharedItemsAt, sharedWeekDates, studyRoomCredentials,
+} from "../app/study/protocol.ts";
+import { roomCredentials } from "../app/theater/protocol.ts";
+import { INITIAL_PLANNER } from "../app/game/planner/planner.ts";
+import { PLANNER_BOARD, PLANNER_PAPER, SPRITES, STAGE_H, STAGE_W, seatOf, WINDOW } from "../app/study/stageLayout.ts";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+function samplePlanner() {
+  const task = (id, title, date, slot, extra = {}) => ({
+    id, title, date, slot, startTime: null, endTime: null, location: "图书馆", note: "私人备注", priority: null, color: "sky",
+    order: 0, createdAt: "2026-12-01T08:00:00", completedAt: null, rewarded: false, pomodoros: 2, ...extra,
+  });
+  return {
+    ...INITIAL_PLANNER,
+    courses: [{ id: "c1", title: "高等数学", weekday: 1, startTime: "08:00", endTime: "09:40", location: "A101", note: "", startWeek: 1, endWeek: 20, parity: "all", color: "berry", priority: null, createdAt: "2026-09-01T00:00:00" }],
+    tasks: [
+      task("t1", "背单词", "2026-12-07", "evening"),
+      task("t2", "交实验报告", "2026-12-08", "afternoon", { completedAt: "2026-12-08T15:00:00", color: "sage" }),
+      task("t3", "很久以前的事", "2026-11-01", "morning"),
+      task("t4", "下周的复习", "2026-12-16", "morning", { color: "lilac" }),
+    ],
+  };
+}
+
+test("the study room has its own VideoTogether room, separate from the theater", () => {
+  assert.notDeepEqual(studyRoomCredentials("K7Q2MX"), roomCredentials("K7Q2MX"));
+  assert.deepEqual(studyRoomCredentials("K7Q2MX"), { name: "OH-STUDY-K7Q2MX", password: "oh-k7q2mx-study" });
+  assert.ok(isStudyConfig({ code: "K7Q2MX", role: "member" }));
+  assert.ok(!isStudyConfig({ code: "K7Q2MX", role: "guest" }));
+  // 座位和放映厅一样：创建的人坐右边，加入的人坐左边，没配对（网页版）坐右边
+  assert.equal(seatOf("master"), "right");
+  assert.equal(seatOf("member"), "left");
+  assert.equal(seatOf(undefined), "right");
+});
+
+test("shares this week and next week, with finished tasks ticked and private fields left out", () => {
+  const plan = buildSharedPlan(samplePlanner(), "2026-12-09", Date.parse("2026-12-09T20:00:00"));
+  assert.equal(plan.start, "2026-12-07");
+  assert.deepEqual(sharedWeekDates(plan, 0), ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+  assert.deepEqual(plan.items.map((item) => item.title), ["高等数学", "背单词", "交实验报告", "高等数学", "下周的复习"]);
+  assert.equal(plan.items.find((item) => item.title === "交实验报告").done, true);
+  assert.equal(plan.items.find((item) => item.title === "背单词").done, false);
+  // 上完的课也在（TA 想看一整周），但课程不会被标成“完成”
+  assert.ok(plan.items.filter((item) => item.course).every((item) => !item.done));
+  const wire = encodeSharedPlan(plan);
+  assert.doesNotMatch(wire, /图书馆|私人备注|很久以前/);
+});
+
+test("round-trips a plan through chunked chat messages, in any order", () => {
+  const planner = samplePlanner();
+  for (let index = 0; index < 60; index += 1) planner.tasks.push({ ...planner.tasks[0], id: `x${index}`, title: `第 ${index} 个很长很长的待办事项标题`, date: "2026-12-10" });
+  const plan = buildSharedPlan(planner, "2026-12-09", 1_765_000_000_000);
+  const messages = planMessages(plan);
+  assert.ok(messages.length > 1);
+  assert.ok(messages.every((message) => message.startsWith(PLAN_PREFIX) && message.length <= PLAN_CHUNK + 40));
+  const assemble = createPlanAssembler();
+  let result = null;
+  for (const message of [...messages].reverse()) {
+    const parsed = parseStudyMessage(message);
+    assert.equal(parsed.kind, "plan");
+    result = assemble(parsed) ?? result;
+  }
+  assert.deepEqual(result, plan);
+  assert.equal(sharedItemsAt(result, "2026-12-10", "evening").length, 60);
+});
+
+test("a newer plan replaces a half-received older one", () => {
+  const assemble = createPlanAssembler();
+  const big = samplePlanner();
+  for (let index = 0; index < 40; index += 1) big.tasks.push({ ...big.tasks[0], id: `y${index}`, title: `待办 ${index} ${"字".repeat(20)}` });
+  const old = planMessages(buildSharedPlan(big, "2026-12-09", 1000), "old");
+  assert.equal(assemble(parseStudyMessage(old[0])), null);
+  const fresh = buildSharedPlan(samplePlanner(), "2026-12-09", 2000);
+  const [only] = planMessages(fresh, "new");
+  assert.deepEqual(assemble(parseStudyMessage(only)), fresh);
+});
+
+test("chat text is cleaned and other control signals stay invisible", () => {
+  assert.deepEqual(parseStudyMessage("  加油  "), { kind: "chat", text: "加油" });
+  assert.deepEqual(parseStudyMessage("⁣OH:HAND"), { kind: "control" });
+  assert.deepEqual(parseStudyMessage("⁣OH:HERE"), { kind: "control" });
+  assert.equal(parseStudyMessage("   "), null);
+  assert.equal(parseStudyMessage(42), null);
+  assert.equal(parseStudyMessage(`${PLAN_PREFIX}abc:3:2:x`), null);
+});
+
+test("rejects or trims a malformed plan from the other computer", () => {
+  assert.equal(decodeSharedPlan("not json"), null);
+  assert.equal(decodeSharedPlan(JSON.stringify([2, 1, "2026-12-07", 1, null, []])), null);
+  const plan = decodeSharedPlan(JSON.stringify([1, 5, "2026-12-07", 1, 999, [
+    ["2026-12-07", 9, "<b>ok</b>\u0000", "25:00", "09:00", 99, 1, 1],
+    ["bad-date", 0, "x", "", "", 0, 0, 0],
+    "garbage",
+    ["2026-12-08", 1, "", "", "", 0, 0, 0],
+  ]]));
+  assert.equal(plan.week, null);
+  assert.equal(plan.items.length, 1);
+  assert.deepEqual(plan.items[0], { date: "2026-12-07", slot: "morning", title: "<b>ok</b>", startTime: null, endTime: "09:00", color: "berry", course: true, done: true });
+});
+
+test("study art is cut to the reference stage and the layout matches the build script", async () => {
+  const layout = JSON.parse(await read("../build/art/study-ref/layout.json"));
+  assert.deepEqual(layout.size, [STAGE_W, STAGE_H]);
+  assert.deepEqual(layout["doll-left"], [SPRITES.dollLeft.x, SPRITES.dollLeft.y, SPRITES.dollLeft.w, SPRITES.dollLeft.h]);
+  assert.deepEqual(layout["doll-right"], [SPRITES.dollRight.x, SPRITES.dollRight.y, SPRITES.dollRight.w, SPRITES.dollRight.h]);
+  for (const file of ["room", "doll-left", "doll-right", "glass"]) await access(new URL(`../public/study/${file}.webp`, import.meta.url));
+  // 纸在板子里、窗户在舞台里
+  assert.ok(PLANNER_PAPER.x > PLANNER_BOARD.x && PLANNER_PAPER.x + PLANNER_PAPER.w < PLANNER_BOARD.x + PLANNER_BOARD.w);
+  assert.ok(WINDOW.x > 0 && WINDOW.x + WINDOW.w < STAGE_W);
+  const css = await read("../app/study/study.css");
+  assert.match(css, /\.study-snow \{[^}]*mask: var\(--glass-mask\) calc\(var\(--u\) \* -505\) calc\(var\(--u\) \* -70\) \/ calc\(var\(--u\) \* 1620\) calc\(var\(--u\) \* 971\)/);
+});
+
+test("the room bookshelf opens the study room, which holds the planner and the vinyl player", async () => {
+  const source = await read("../app/page.tsx");
+  const css = await read("../app/globals.css");
+  const room = await read("../app/study/StudyRoom.tsx");
+  assert.match(source, /className="study-hotspot room-hint" data-hint="进入自习室" onPointerDown=\{\(event\) => \{ event\.stopPropagation\(\); setDecorating\(false\); setStudyOpen\(true\); \}\}/);
+  assert.doesNotMatch(source, /PlannerWall|music-hotspot/);
+  assert.match(source, /<StudyRoom[\s\S]*bridge=\{typeof window !== "undefined" \? window\.gameUpdater\?\.study : undefined\}[\s\S]*onOpenMusic=\{\(\) => openOverlay\("music"\)\}/);
+  assert.match(css, /\.study-hotspot \{ left: 83\.8%; top: 22\.5%; width: 11\.6%; height: 27\.5%; \}/);
+  // 进门开始同步，离开（卸载）就停：在自习室里 = 在线
+  assert.match(room, /bridge\.enter\(\);[\s\S]*return \(\) => bridge\.leave\(\);/);
+  assert.match(room, /if \(page === "mine"\) onOpenPlanner\(rect\);\s*else setShowPartnerPlan\(true\);/);
+});
+
+test("the main process keeps a hidden, muted VideoTogether view only while the study room is open", async () => {
+  const main = await read("../electron/main.cjs");
+  const preload = await read("../electron/preload.cjs");
+  const study = await read("../electron/study.cjs");
+  const packageJson = JSON.parse(await read("../package.json"));
+  const { studyRoomCredentials: electronCredentials, SYNC_URL } = createRequire(import.meta.url)("../electron/study.cjs");
+  assert.deepEqual(electronCredentials("K7Q2MX"), studyRoomCredentials("K7Q2MX"));
+  assert.match(SYNC_URL, /^https:\/\/www\.bilibili\.com\//);
+  assert.match(main, /setupStudy\(\{ window, configFile: path\.join\(app\.getPath\("userData"\), "study\.json"\), theaterConfigFile: path\.join\(app\.getPath\("userData"\), "theater\.json"\) \}\)/);
+  assert.match(preload, /study: \{[\s\S]*study:init[\s\S]*study:config[\s\S]*study:send[\s\S]*study:enter[\s\S]*study:leave[\s\S]*study:state/);
+  assert.match(study, /setAudioMuted\(true\)/);
+  assert.match(study, /sandbox: true, backgroundThrottling: false/);
+  assert.match(study, /setBounds\(\{ x: 0, y: 0, width: 0, height: 0 \}\)/);
+  assert.match(study, /event\.sender === window\.webContents/);
+  assert.ok(packageJson.build.files.includes("electron/*.cjs"));
+});

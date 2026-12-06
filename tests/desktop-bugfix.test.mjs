@@ -96,6 +96,7 @@ async function loadMain(singleInstance, directory) {
       if (name === "./storage.cjs") return { createStorage(...args) { calls.storage += 1; return createStorage(...args); } };
       if (name === "./netease.cjs") return require("../electron/netease.cjs");
       if (name === "./theater.cjs") return { openTheaterWindow() {}, openTheaterTestPair() {} };
+      if (name === "./study.cjs") return { setupStudy() {} };
       return require(name);
     },
     __dirname: dirname(fileURLToPath(mainFile)), process,
