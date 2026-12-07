@@ -14,6 +14,7 @@ import {
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
 import { BUBBLE, EMPTY_SEAT, GLASS_MASK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
+import { shanghaiMinutes, SKY_IMAGES, skyAt, skySrc } from "./windowSky";
 import "./study.css";
 
 export type StudyStatus = { role: string; inRoom: boolean; members: number; line?: string; messages: { msg: string }[] };
@@ -86,6 +87,18 @@ function useStageBox(rootRef: React.RefObject<HTMLElement | null>) {
     return () => observer.disconnect();
   }, [rootRef]);
   return box;
+}
+
+/** 窗外：和小屋同一片雪林，天色每分钟跟着北京时间慢慢变（夜里再压暗一层）。玻璃遮罩把窗框、窗帘、橙子钟挡在前面。 */
+function WindowView({ minutes }: { minutes: number }) {
+  const sky = skyAt(minutes);
+  return <div className="study-sky" style={place(WINDOW)} aria-hidden="true">
+    {SKY_IMAGES.map((image) => {
+      const opacity = image === sky.from ? 1 : image === sky.to ? sky.mix : 0;
+      return <img key={image} src={skySrc(image)} alt="" draggable={false} style={{ opacity, zIndex: image === sky.from ? 1 : image === sky.to ? 2 : 0 }} />;
+    })}
+    <i style={{ opacity: sky.dark }} />
+  </div>;
 }
 
 /** 窗外下雪：只画在窗户那一块，再用玻璃遮罩把窗框、橙子钟挡在前面。 */
@@ -199,6 +212,13 @@ function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
 }
 
 export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro }: Props) {
+  // 窗外天色：每分钟按北京时间更新一次
+  const [skyMinutes, setSkyMinutes] = useState(() => shanghaiMinutes());
+  useEffect(() => {
+    const timer = window.setInterval(() => setSkyMinutes(shanghaiMinutes()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const daylight = skyAt(skyMinutes).light;
   const rootRef = useRef<HTMLElement>(null);
   const box = useStageBox(rootRef);
   const [ready, setReady] = useState(!bridge);
@@ -392,7 +412,9 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     <main ref={rootRef} className="study-room" data-partner={partnerOnline ? "online" : "offline"} aria-label="OH 自习室">
       <div className="study-stage" style={stageStyle}>
         <img className="study-room-art" src={SPRITES.room.src} alt="温馨的自习室：窗外下着雪，两张书桌和台灯、墙上的计划板、唱片机" draggable={false} />
+        <WindowView minutes={skyMinutes} />
         <Snowfall />
+        <div className="study-daylight" style={{ opacity: daylight }} aria-hidden="true" />
         {doll("left")}
         {doll("right")}
         {(["left", "right"] as const).map((side) => (

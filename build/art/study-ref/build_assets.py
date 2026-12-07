@@ -71,7 +71,7 @@ def blend(under, over, alpha):
 
 
 def glass_mask(image):
-    """玻璃：四块窗格里的冷色像素（夜空、远山、地平线的粉光）和月亮；窗框、窗帘、橙子钟都不算。"""
+    """玻璃：四块窗格里的冷色像素（夜空、远山、地平线的粉光）和月亮，再按行补满；窗框、窗帘、橙子钟都不算。"""
     h, w, _ = image.shape
     r, g, b = image[..., 0], image[..., 1], image[..., 2]
     cool = (b > r * 0.6) & (b > g * 1.5)
@@ -81,6 +81,13 @@ def glass_mask(image):
     for x0, y0, x1, y1 in PANES:
         inside[y0:y1, x0:x1] = True
     mask = inside & (cool | moon)
+    # 窗外换成雪林后，月亮、星星这些暖色也得算玻璃：每块窗格里每一行从最左到最右的玻璃都补满
+    # （窗帘、橙子钟只挡在窗格边上，不会被补进去；窗台外那条积雪整行都不是玻璃，也保留）
+    for x0, y0, x1, y1 in PANES:
+        for y in range(y0, y1):
+            row = np.flatnonzero(mask[y, x0:x1])
+            if row.size:
+                mask[y, x0 + row[0]:x0 + row[-1] + 1] = True
     clean = Image.fromarray(np.where(mask, 255, 0).astype(np.uint8))
     clean = clean.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))
     return np.asarray(clean.filter(ImageFilter.GaussianBlur(0.8))).astype(np.float32) / 255

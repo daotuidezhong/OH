@@ -147,3 +147,24 @@ test("the main process keeps a hidden, muted VideoTogether view only while the s
   assert.match(study, /event\.sender === window\.webContents/);
   assert.ok(packageJson.build.files.includes("electron/*.cjs"));
 });
+
+test("the window shows OH's snowy forest, getting lighter and darker with the time of day", async () => {
+  const { skyAt, shanghaiMinutes, skySrc, NIGHT_DARK } = await import("../app/study/windowSky.ts");
+  const at = (hour, minute = 0) => skyAt(hour * 60 + minute);
+  assert.deepEqual([at(8).from, at(8).mix, at(8).dark], ["morning", 0, 0]);
+  assert.deepEqual([at(13).from, at(13).dark], ["noon", 0]);
+  assert.deepEqual([at(18).from, at(18).dark], ["evening", 0]);
+  assert.equal(at(23).dark, NIGHT_DARK);
+  assert.equal(at(2).dark, NIGHT_DARK);
+  // 傍晚到夜里是一点点暗下去的，清晨一点点亮起来
+  assert.ok(at(19, 30).dark > 0 && at(19, 30).dark < NIGHT_DARK);
+  const dawn = at(5, 45);
+  assert.ok(dawn.from === "evening" && dawn.to === "morning" && dawn.mix > 0 && dawn.mix < 1 && dawn.dark < NIGHT_DARK);
+  const noonToDusk = at(16);
+  assert.ok(noonToDusk.from === "noon" && noonToDusk.to === "evening" && noonToDusk.mix > 0 && noonToDusk.mix < 1);
+  assert.ok(at(13).light > at(8).light && at(8).light > at(23).light);
+  assert.equal(shanghaiMinutes(new Date("2026-12-07T05:30:00Z")), 13 * 60 + 30);
+  for (const image of ["morning", "noon", "evening"]) await access(new URL(`../public${skySrc(image)}`, import.meta.url));
+  const room = await read("../app/study/StudyRoom.tsx");
+  assert.match(room, /<WindowView minutes=\{skyMinutes\} \/>\s*<Snowfall \/>/);
+});

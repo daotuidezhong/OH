@@ -6,7 +6,16 @@
 .study-room-art { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; user-select: none; }
 
 /* 窗外的雪：玻璃遮罩是整张舞台大小的图，挪到窗户这一块对齐 */
-.study-snow { position: absolute; z-index: 2; pointer-events: none;
+/* 窗外的雪林：三张图（清晨 / 白天 / 傍晚）按时间交叉淡入，夜里再叠一层深蓝 */
+.study-sky { position: absolute; z-index: 2; pointer-events: none; overflow: hidden;
+  -webkit-mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat;
+          mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat; }
+.study-sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; transition: opacity 3s ease; user-select: none; }
+.study-sky i { position: absolute; inset: 0; z-index: 3; background: linear-gradient(180deg, #070b26 0%, #121845 70%, #1b2150 100%); transition: opacity 3s ease; }
+/* 白天窗户透进来的天光：从窗口往屋里散开的一片冷白光 */
+.study-daylight { position: absolute; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: soft-light; transition: opacity 3s ease;
+  background: radial-gradient(ellipse 46% 52% at 50% 22%, rgba(225, 238, 255, .75) 0%, rgba(225, 238, 255, .32) 45%, rgba(225, 238, 255, 0) 100%); }
+.study-snow { position: absolute; z-index: 3; pointer-events: none;
   -webkit-mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat;
           mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat; }
 
