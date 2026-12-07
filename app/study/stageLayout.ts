@@ -8,13 +8,13 @@ export type Box = { x: number; y: number; w: number; h: number };
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 
 /**
- * 座位和放映厅一样固定：创建房间的人坐右边（白色戴蓝色耳机的玩偶），加入的人坐左边（粉色蝴蝶结玩偶）。
+ * 座位和放映厅一样固定：创建房间的人坐右边（戴蓝色耳机的小熊），加入的人坐左边（戴粉色蝴蝶结的小兔）。
  * 房间图里两把椅子都是空的；谁在自习室里，谁的玩偶就叠上去（连同椅背一圈原图像素，边缘羽化）。
  */
 export const SPRITES = {
   room: { src: "/study/room.webp", ...box(0, 0, STAGE_W, STAGE_H) },
-  dollLeft: { src: "/study/doll-left.webp", ...box(481, 479, 241, 291) },
-  dollRight: { src: "/study/doll-right.webp", ...box(922, 474, 200, 294) },
+  dollLeft: { src: "/study/doll-left.webp", ...box(485, 462, 280, 338) },
+  dollRight: { src: "/study/doll-right.webp", ...box(932, 466, 217, 332) },
 } as const;
 
 /** 窗户玻璃的外框（下雪动画只画在这里，再用 glass.webp 遮掉窗框和橙子钟）。 */
@@ -35,10 +35,10 @@ export const RECORD_PLAYER = box(1308, 340, 256, 440);
 /** 唱机转盘的中心，放歌时音符从这里飘出来 */
 export const TURNTABLE = { x: 1420, y: 470 } as const;
 
-/** 气泡挂在头的外侧：左边座位的冒在粉色玩偶左边，右边座位的冒在白色玩偶右边。 */
+/** 气泡挂在头的外侧：左边座位的冒在小兔左边，右边座位的冒在小熊右边。 */
 export const BUBBLE = { left: { x: 488, y: 560 }, right: { x: 1112, y: 560 } } as const;
 /** 空座位上的提示（椅背上方） */
-export const EMPTY_SEAT = { left: { x: 586, y: 610 }, right: { x: 1052, y: 610 } } as const;
+export const EMPTY_SEAT = { left: { x: 586, y: 632 }, right: { x: 1052, y: 632 } } as const;
 
 /** 界面元素（票根、右上按钮、聊天条），尺寸随舞台一起缩放。 */
 export const UI = {
