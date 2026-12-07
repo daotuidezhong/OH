@@ -3,6 +3,7 @@
 // 普通文字就是聊天；以 ⁣（看不见的分隔符）开头的是控制信号，界面不显示。
 import { courseOccurrences, sortPlannerItems, taskItem, startOfWeek, addDays, getTeachingWeek, PLANNER_COLORS, PLANNER_SLOTS, type PlannerColor, type PlannerSlot, type PlannerState } from "../game/planner/planner.ts";
 import { cleanChatText, normalizeRoomCode, type TheaterConfig } from "../theater/protocol.ts";
+import { POMODORO_BREAK_MS, POMODORO_FOCUS_MS, type PomodoroPhase, type PomodoroState, type PomodoroStatus } from "../game/pomodoro.ts";
 
 export { cleanChatText, CHAT_MAX_LENGTH, formatRoomCode, generateRoomCode, normalizeRoomCode } from "../theater/protocol.ts";
 
@@ -55,6 +56,7 @@ export type SharedPlan = {
 export type StudyMessage =
   | { kind: "chat"; text: string }
   | { kind: "plan"; id: string; index: number; count: number; data: string }
+  | { kind: "pomodoro"; signal: PomodoroSignal }
   | { kind: "control" };
 
 /** 从自己的计划板生成要分享的计划：本周和下周的课程、待办（做完的也带上，打个勾）。 */
@@ -148,6 +150,10 @@ export function parseStudyMessage(raw: unknown): StudyMessage | null {
     if (count < 1 || index >= count) return null;
     return { kind: "plan", id: match[1], index, count, data: raw.slice(PLAN_PREFIX.length + match[0].length) };
   }
+  if (raw.startsWith(POMO_PREFIX)) {
+    const signal = decodePomodoroSignal(raw);
+    return signal ? { kind: "pomodoro", signal } : null;
+  }
   // 其他控制信号（放映厅的牵手、“我在”等）都不显示
   if (raw.startsWith(CONTROL)) return { kind: "control" };
   const text = cleanChatText(raw);
@@ -177,4 +183,48 @@ export function sharedItemsAt(plan: SharedPlan | null, date: string, slot: Plann
 /** 分享范围里某一周的 7 天（0 = 本周，1 = 下周）。 */
 export function sharedWeekDates(plan: SharedPlan, weekIndex: number) {
   return Array.from({ length: 7 }, (_, index) => addDays(plan.start, weekIndex * 7 + index));
+}
+
+// ---- 一起专注：两个人的橙子钟同步 ----
+// 谁在自习室里点了开始 / 暂停 / 重置 / 跳过休息，就把点完之后的橙子钟（阶段、状态、还剩多久）发给 TA，
+// TA 那边直接照着设成一样的（“还剩多久”按收到的时刻重新算结束时间，两台电脑的时钟不准也没关系）。
+// 专注结束转休息、休息结束这些是两边各自按时间走的，不用发；草莓奖励也是各自拿。
+// TA 进门时，如果我的橙子钟正在走或暂停着，发一份“现状”；两边都在走时以创建房间的那一边为准。
+
+export const POMO_PREFIX = `${CONTROL}OH:POMO:`;
+export type PomodoroSignalType = "start" | "pause" | "reset" | "skip" | "state";
+export type PomodoroSignal = { type: PomodoroSignalType; phase: PomodoroPhase; status: PomodoroStatus; remainingMs: number; lead: boolean };
+const SIGNAL_TYPES: PomodoroSignalType[] = ["start", "pause", "reset", "skip", "state"];
+
+export function pomodoroSignal(type: PomodoroSignalType, state: PomodoroState, now: number, lead: boolean): PomodoroSignal {
+  const remainingMs = state.status === "running" && state.endsAt !== null ? Math.max(0, state.endsAt - now) : state.remainingMs;
+  return { type, phase: state.phase, status: state.status, remainingMs: Math.round(remainingMs), lead };
+}
+
+export function encodePomodoroSignal(signal: PomodoroSignal) {
+  return `${POMO_PREFIX}${signal.type}:${signal.phase}:${signal.status}:${signal.remainingMs}:${signal.lead ? 1 : 0}`;
+}
+
+export function decodePomodoroSignal(raw: string): PomodoroSignal | null {
+  const match = /^(start|pause|reset|skip|state):(focus|break):(idle|running|paused):(\d{1,8}):([01])$/.exec(raw.slice(POMO_PREFIX.length));
+  if (!match) return null;
+  const phase = match[2] as PomodoroPhase;
+  const remainingMs = Math.min(Number(match[4]), phase === "focus" ? POMODORO_FOCUS_MS : POMODORO_BREAK_MS);
+  return { type: match[1] as PomodoroSignalType, phase, status: match[3] as PomodoroStatus, remainingMs, lead: match[5] === "1" };
+}
+
+/** 收到 TA 的“现状”时要不要照着改：我这边没在用，或者 TA 是创建房间的一边。点按钮的信号总是照着改。 */
+export function shouldAdoptPomodoro(signal: PomodoroSignal, mine: PomodoroState) {
+  return SIGNAL_TYPES.includes(signal.type) && (signal.type !== "state" || mine.status === "idle" || signal.lead);
+}
+
+/** 把我的橙子钟设成和 TA 一样（只改计时，完成次数、草莓不动）。 */
+export function adoptPomodoroSignal(state: PomodoroState, signal: PomodoroSignal, now: number): PomodoroState {
+  const running = signal.status === "running";
+  return { ...state, phase: signal.phase, status: signal.status, endsAt: running ? now + signal.remainingMs : null, remainingMs: signal.remainingMs };
+}
+
+/** 专注正在走的时候不能递纸条；休息、暂停、还没开始都可以。 */
+export function chatLockedByFocus(state: PomodoroState) {
+  return state.phase === "focus" && state.status === "running";
 }

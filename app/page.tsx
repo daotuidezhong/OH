@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import { getFurnitureTarget, type Point } from "./game/furniture";
 import { getFoshanTimePeriod, type TimePeriod } from "./game/time-period";
@@ -30,7 +30,8 @@ import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
-import StudyRoom, { type StudyBridge } from "./study/StudyRoom";
+import StudyRoom, { type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
+import { adoptPomodoroSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -744,6 +745,11 @@ export default function Home() {
   const [dataTransferBusy, setDataTransferBusy] = useState<"export" | "import" | null>(null);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [studyOpen, setStudyOpen] = useState(false);
+  // 自习室里一起专注：我点了橙子钟的按钮 → 记下是哪一下，等状态更新后发给 TA；收到 TA 的就照着改（不再发回去）
+  const [studyTogether, setStudyTogether] = useState(false);
+  const studyPomodoroLink = useRef<PomodoroLink | null>(null);
+  const registerStudyPomodoroLink = useCallback((send: PomodoroLink | null) => { studyPomodoroLink.current = send; }, []);
+  const pendingStudyPomodoro = useRef<PomodoroSignalType | null>(null);
   const [plannerOrigin, setPlannerOrigin] = useState<DOMRect | null>(null);
   const [planner, setPlanner] = useState<PlannerState>(INITIAL_PLANNER);
   const [plannerReady, setPlannerReady] = useState(false);
@@ -1732,6 +1738,13 @@ export default function Home() {
   }, [feedingBusy]);
 
   useEffect(() => {
+    const type = pendingStudyPomodoro.current;
+    if (!type) return;
+    pendingStudyPomodoro.current = null;
+    studyPomodoroLink.current?.(type, game.pomodoro);
+  }, [game.pomodoro]);
+
+  useEffect(() => {
     if (!ready) return;
     window.gameUpdater?.pomodoroMini?.sync({ state: game.pomodoro, remaining: pomodoroRemaining, progress: pomodoroProgress });
   }, [game.pomodoro, pomodoroProgress, pomodoroRemaining, ready]);
@@ -1779,6 +1792,7 @@ export default function Home() {
   }
 
   function startPomodoroTimer() {
+    pendingStudyPomodoro.current = "start";
     const now = Date.now();
     const currentDate = localDate(new Date(now));
     setPomodoroNow(now);
@@ -1791,22 +1805,34 @@ export default function Home() {
   }
 
   function pausePomodoroTimer() {
+    if (game.pomodoro.status === "running") pendingStudyPomodoro.current = "pause";
     const now = Date.now();
     setPomodoroNow(now);
     setGame((current) => ({ ...current, pomodoro: pausePomodoro(current.pomodoro, now) }));
   }
 
   function resetPomodoroTimer() {
+    pendingStudyPomodoro.current = "reset";
     setPomodoroNow(Date.now());
     setGame((current) => ({ ...current, pomodoro: resetPomodoro(current.pomodoro) }));
     setPomodoroAlert(null);
   }
 
   function skipCurrentBreak() {
+    if (game.pomodoro.phase === "break") pendingStudyPomodoro.current = "skip";
     setPomodoroNow(Date.now());
     setGame((current) => ({ ...current, pomodoro: skipPomodoroBreak(current.pomodoro) }));
     setPomodoroAlert(null);
     setToast("休息已结束，准备好后开始下一次专注吧");
+  }
+
+  function applyStudyPomodoro(signal: PomodoroSignal) {
+    const now = Date.now();
+    pendingStudyPomodoro.current = null;
+    setPomodoroNow(now);
+    setGame((current) => ({ ...current, pomodoro: adoptPomodoroSignal(current.pomodoro, signal, now) }));
+    setPomodoroAlert(null);
+    if (signal.status === "running") preparePomodoroAudio();
   }
 
   function openTheater() {
@@ -3154,6 +3180,10 @@ export default function Home() {
             onOpenPlanner={(rect) => { setPlannerOrigin(rect); setPlannerNow(Date.now()); setPlannerOpen(true); }}
             onOpenMusic={() => openOverlay("music")}
             onOpenPomodoro={() => openOverlay("pomodoro")}
+            pomodoro={game.pomodoro}
+            registerPomodoroLink={registerStudyPomodoroLink}
+            onPomodoroSignal={applyStudyPomodoro}
+            onTogetherChange={setStudyTogether}
           />
         )}
 
@@ -3202,6 +3232,7 @@ export default function Home() {
                         <button type="button" onClick={resetPomodoroTimer}>重置</button>
                         {game.pomodoro.phase === "break" && <button type="button" onClick={skipCurrentBreak}>跳过休息</button>}
                       </div>
+                      {studyOpen && studyTogether && <p className="pomodoro-together"><span aria-hidden="true">🧸</span> 和 TA 在自习室一起专注：开始、暂停、重置都会同步；专注时两人都不能递纸条</p>}
                       {focusedPlannerTask && <p className="pomodoro-planner-task"><span>🗓️ 正在为「{focusedPlannerTask.title}」专注{focusedPlannerTask.pomodoros ? `，已完成 ${focusedPlannerTask.pomodoros} 轮` : ""}</span><button type="button" onClick={() => setPlanner((current) => ({ ...current, focusTaskId: null }))}>取消关联</button></p>}
                       <p className="pomodoro-background-note"><span aria-hidden="true">◉</span> 关闭橙子专注钟窗口或把游戏放到后台，计时都会继续</p>
                     </section>

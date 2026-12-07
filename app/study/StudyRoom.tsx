@@ -6,14 +6,15 @@
 // 画面在游戏主窗口里；Windows 版由主进程负责同步（electron/study.cjs），网页版只能一个人自习。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { formatPomodoroTime, getPomodoroRemaining, type PomodoroState } from "../game/pomodoro";
 import type { PlannerState } from "../game/planner/planner";
 import {
-  buildSharedPlan, CHAT_MAX_LENGTH, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
+  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodePomodoroSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
   normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
-import { BUBBLE, EMPTY_SEAT, GLASS_MASK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
+import { BUBBLE, EMPTY_SEAT, GLASS_MASK, ORANGE_CLOCK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
 import { shanghaiMinutes, SKY_IMAGES, skyAt, skySrc } from "./windowSky";
 import "./study.css";
 
@@ -37,7 +38,17 @@ type Props = {
   onOpenPlanner: (rect: DOMRect) => void;
   onOpenMusic: () => void;
   onOpenPomodoro: () => void;
+  /** 我的橙子钟（和小屋里是同一个） */
+  pomodoro: PomodoroState;
+  /** 小屋那边我点了橙子钟的按钮后，用这里登记的函数把新的状态发给 TA（TA 在自习室里时才登记，走了就撤掉） */
+  registerPomodoroLink: (send: PomodoroLink | null) => void;
+  /** 收到 TA 的橙子钟：照着改我的 */
+  onPomodoroSignal: (signal: PomodoroSignal) => void;
+  /** TA 在不在一起专注（橙子钟窗口上显示） */
+  onTogetherChange?: (together: boolean) => void;
 };
+
+export type PomodoroLink = (type: PomodoroSignalType, state: PomodoroState) => void;
 
 type Bubble = { id: number; side: Side; text: string; at: number };
 type LogEntry = { at: number; who: "me" | "partner"; text: string };
@@ -51,6 +62,13 @@ const LOG_KEY = "oh-study-chat";
 const PARTNER_PLAN_KEY = "oh-study-partner-plan";
 const LOG_LIMIT = 300;
 const PARTNER = "TA";
+const POMODORO_NOTICES: Record<PomodoroSignalType, (signal: PomodoroSignal) => string> = {
+  start: (signal) => signal.phase === "focus" ? `${PARTNER} 开始专注啦，一起加油（专注时不能递纸条）` : `${PARTNER} 开始休息啦，可以说说话`,
+  pause: () => `${PARTNER} 暂停了橙子钟，可以递纸条了`,
+  reset: () => `${PARTNER} 重置了橙子钟`,
+  skip: () => `${PARTNER} 跳过了休息，准备下一轮专注`,
+  state: (signal) => signal.status === "running" ? `已和 ${PARTNER} 的橙子钟对齐：${signal.phase === "focus" ? "一起专注中" : "一起休息中"}` : `已和 ${PARTNER} 的橙子钟对齐`,
+};
 const EMPTY_STATUS: StudyStatus = { role: "loading", inRoom: false, members: 0, messages: [] };
 
 let bubbleSeq = 0;
@@ -211,7 +229,7 @@ function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
   );
 }
 
-export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro }: Props) {
+export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro, pomodoro, registerPomodoroLink, onPomodoroSignal, onTogetherChange }: Props) {
   // 窗外天色：每分钟按北京时间更新一次
   const [skyMinutes, setSkyMinutes] = useState(() => shanghaiMinutes());
   useEffect(() => {
@@ -243,6 +261,10 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   const partnerWasOnline = useRef(false);
   const partnerSideRef = useRef<Side>("left");
   const assemble = useRef(createPlanAssembler());
+  const pomodoroRef = useRef(pomodoro);
+  useEffect(() => { pomodoroRef.current = pomodoro; }, [pomodoro]);
+  const onPomodoroSignalRef = useRef(onPomodoroSignal);
+  useEffect(() => { onPomodoroSignalRef.current = onPomodoroSignal; }, [onPomodoroSignal]);
 
   const desktop = Boolean(bridge);
   const partnerOnline = Boolean(config && status.inRoom && status.members >= 2);
@@ -286,6 +308,14 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
         if (message.kind === "chat") {
           addBubble(partnerSideRef.current, message.text);
           addLog("partner", message.text);
+          continue;
+        }
+        if (message.kind === "pomodoro") {
+          const { signal } = message;
+          if (!shouldAdoptPomodoro(signal, pomodoroRef.current)) continue;
+          onPomodoroSignalRef.current(signal);
+          const said = POMODORO_NOTICES[signal.type](signal);
+          if (said) setNotice(said);
           continue;
         }
         const plan = assemble.current(message);
@@ -340,6 +370,20 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     partnerWasOnline.current = partnerOnline;
   }, [partnerOnline]);
 
+  // 一起专注：TA 在自习室里时，我点橙子钟的按钮就把新状态发给 TA；TA 刚进门时把我正在走的橙子钟发过去
+  const lead = config?.role === "master";
+  useEffect(() => {
+    if (!bridge || !partnerOnline) return;
+    registerPomodoroLink((type, state) => { void bridge.send(encodePomodoroSignal(pomodoroSignal(type, state, Date.now(), lead))); });
+    const mine = pomodoroRef.current;
+    if (mine.status !== "idle") void bridge.send(encodePomodoroSignal(pomodoroSignal("state", mine, Date.now(), lead)));
+    return () => registerPomodoroLink(null);
+  }, [bridge, partnerOnline, lead, registerPomodoroLink]);
+  useEffect(() => {
+    onTogetherChange?.(partnerOnline);
+  }, [partnerOnline, onTogetherChange]);
+  useEffect(() => () => onTogetherChange?.(false), [onTogetherChange]);
+
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 3200);
@@ -364,6 +408,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     const text = cleanChatText(draft);
     if (!text) return;
     if (!bridge) { setNotice("和 TA 聊天需要 Windows 版"); return; }
+    if (chatLockedByFocus(pomodoro)) { setNotice("专注中先不说话，休息或暂停橙子钟后再递纸条"); return; }
     setDraft("");
     if (await bridge.send(text)) {
       addBubble(mySide, text);
@@ -393,6 +438,8 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   const talking = (side: Side) => bubbles.some((bubble) => bubble.side === side && tick - bubble.at < TALK_MS);
   const myArriving = tick - enteredAt < ARRIVE_MS;
   const partnerArriving = partnerOnline && tick - partnerArrivedAt < ARRIVE_MS;
+  const focusLocked = desktop && chatLockedByFocus(pomodoro);
+  const pomodoroLeft = getPomodoroRemaining(pomodoro, tick);
   const seatStatus = !desktop ? "网页版只能一个人自习" : !config ? "" : !status.inRoom ? "正在进入自习室…" : partnerOnline ? `${PARTNER} 在自习` : `等 ${PARTNER} 入座…`;
   const stageStyle = {
     left: box.left, top: box.top, width: box.width, height: box.height,
@@ -429,6 +476,9 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
 
         <StudyPlannerBoard planner={planner} partnerPlan={partnerPlan} partnerLabel={PARTNER} today={today} now={now} page={boardPage} onPage={setBoardPage} onOpen={openBoard} />
         <button type="button" className="study-record" style={place(RECORD_PLAYER)} onClick={onOpenMusic} aria-label="打开黑胶唱片与网易云歌单"><span>黑胶唱片</span></button>
+        <button type="button" className={`study-clock ${pomodoro.status !== "idle" ? `is-${pomodoro.status} phase-${pomodoro.phase}` : ""}`} style={place(ORANGE_CLOCK)} onClick={onOpenPomodoro} aria-label={`打开橙子专注钟${partnerOnline ? "，和 TA 一起专注" : ""}`}>
+          <span>{pomodoro.status === "idle" ? (partnerOnline ? "一起专注" : "橙子钟") : `${pomodoro.status === "paused" ? "暂停 " : pomodoro.phase === "focus" ? "专注 " : "休息 "}${formatPomodoroTime(pomodoroLeft)}`}</span>
+        </button>
         {musicPlaying && <div className="study-notes" style={point(TURNTABLE.x, TURNTABLE.y)} aria-hidden="true"><i>♪</i><i>♫</i><i>♪</i></div>}
 
         <div className="study-ticket" style={place(UI.ticket)}>
@@ -448,9 +498,9 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
           <button type="button" className="study-leave" onClick={onClose}>离开自习室</button>
         </nav>
 
-        <form className="study-chat" style={place(UI.chat)} onSubmit={sendChat}>
-          <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={CHAT_MAX_LENGTH} placeholder={!desktop ? "和 TA 聊天需要 Windows 版" : partnerOnline ? "小声和 TA 说点什么…" : `${PARTNER} 还没来，先写好想说的话`} aria-label="聊天" disabled={!desktop} />
-          <button type="submit" disabled={!cleanChatText(draft) || !status.inRoom}>递纸条</button>
+        <form className={`study-chat ${focusLocked ? "is-locked" : ""}`} style={place(UI.chat)} onSubmit={sendChat}>
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={CHAT_MAX_LENGTH} placeholder={!desktop ? "和 TA 聊天需要 Windows 版" : focusLocked ? `专注中，先别说话～ 还剩 ${formatPomodoroTime(pomodoroLeft)}，休息或暂停后再递纸条` : partnerOnline ? "小声和 TA 说点什么…" : `${PARTNER} 还没来，先写好想说的话`} aria-label="聊天" disabled={!desktop || focusLocked} />
+          <button type="submit" disabled={!cleanChatText(draft) || !status.inRoom || focusLocked}>{focusLocked ? "专注中" : "递纸条"}</button>
         </form>
       </div>
 

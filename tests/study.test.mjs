@@ -168,3 +168,50 @@ test("the window shows OH's snowy forest, getting lighter and darker with the ti
   const room = await read("../app/study/StudyRoom.tsx");
   assert.match(room, /<WindowView minutes=\{skyMinutes\} \/>\s*<Snowfall \/>/);
 });
+
+test("the two orange clocks run together, and chat waits for a break or a pause", async () => {
+  const {
+    adoptPomodoroSignal, chatLockedByFocus, decodePomodoroSignal, encodePomodoroSignal, pomodoroSignal, shouldAdoptPomodoro,
+  } = await import("../app/study/protocol.ts");
+  const { INITIAL_POMODORO, POMODORO_FOCUS_MS, startPomodoro, pausePomodoro } = await import("../app/game/pomodoro.ts");
+  const mine = startPomodoro(INITIAL_POMODORO, 1_000);
+  const signal = pomodoroSignal("start", mine, 61_000, true);
+  assert.deepEqual(signal, { type: "start", phase: "focus", status: "running", remainingMs: POMODORO_FOCUS_MS - 60_000, lead: true });
+  const wire = encodePomodoroSignal(signal);
+  assert.ok(wire.startsWith("⁣OH:POMO:"));
+  assert.deepEqual(parseStudyMessage(wire), { kind: "pomodoro", signal });
+  // TA 收到后按自己收到的时刻重新算结束时间；完成次数、草莓不动
+  const theirs = adoptPomodoroSignal({ ...INITIAL_POMODORO, totalCycles: 3, earnedBerries: 15 }, signal, 500_000);
+  assert.equal(theirs.endsAt, 500_000 + POMODORO_FOCUS_MS - 60_000);
+  assert.deepEqual([theirs.status, theirs.totalCycles, theirs.earnedBerries], ["running", 3, 15]);
+  // 专注时锁聊天；暂停、休息、没开始都能说话
+  assert.equal(chatLockedByFocus(theirs), true);
+  assert.equal(chatLockedByFocus(pausePomodoro(theirs, 600_000)), false);
+  assert.equal(chatLockedByFocus({ ...theirs, phase: "break" }), false);
+  assert.equal(chatLockedByFocus(INITIAL_POMODORO), false);
+  // 进门对齐：我没在用就跟着 TA；两边都在走，以创建房间的一边为准；点按钮的信号总是跟
+  const memberState = decodePomodoroSignal(encodePomodoroSignal(pomodoroSignal("state", mine, 2_000, false)));
+  assert.equal(shouldAdoptPomodoro(memberState, INITIAL_POMODORO), true);
+  assert.equal(shouldAdoptPomodoro(memberState, mine), false);
+  assert.equal(shouldAdoptPomodoro({ ...memberState, lead: true }, mine), true);
+  assert.equal(shouldAdoptPomodoro({ ...memberState, type: "pause" }, mine), true);
+  // 乱发的、超长的都挡掉
+  assert.equal(decodePomodoroSignal("⁣OH:POMO:start:focus:running:abc:1"), null);
+  assert.equal(decodePomodoroSignal("⁣OH:POMO:explode:focus:running:1:1"), null);
+  assert.equal(decodePomodoroSignal("⁣OH:POMO:start:focus:running:99999999:1").remainingMs, POMODORO_FOCUS_MS);
+});
+
+test("the windowsill orange clock opens the focus clock, and the page relays button presses to the study room", async () => {
+  const source = await read("../app/page.tsx");
+  const room = await read("../app/study/StudyRoom.tsx");
+  const { ORANGE_CLOCK } = await import("../app/study/stageLayout.ts");
+  assert.ok(ORANGE_CLOCK.x > WINDOW.x && ORANGE_CLOCK.x + ORANGE_CLOCK.w < WINDOW.x + WINDOW.w);
+  assert.match(room, /study-clock[\s\S]{0,200}style=\{place\(ORANGE_CLOCK\)\} onClick=\{onOpenPomodoro\}/);
+  assert.match(room, /disabled=\{!desktop \|\| focusLocked\}/);
+  for (const [fn, type] of [["startPomodoroTimer", "start"], ["pausePomodoroTimer", "pause"], ["resetPomodoroTimer", "reset"], ["skipCurrentBreak", "skip"]]) {
+    assert.match(source, new RegExp(`function ${fn}\\(\\) \\{\\n[^\\n]*pendingStudyPomodoro\\.current = "${type}";`));
+  }
+  // TA 的信号照着改，不再发回去
+  assert.match(source, /function applyStudyPomodoro\(signal: PomodoroSignal\) \{[\s\S]*?pendingStudyPomodoro\.current = null;/);
+  assert.match(source, /onPomodoroSignal=\{applyStudyPomodoro\}/);
+});

@@ -934,6 +934,7 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .pomodoro-controls button:active, .pomodoro-notice-status button:active { transform: scale(.97); }
 .pomodoro-controls .pomodoro-primary { min-width: 135px; background: var(--berry); color: #fff; box-shadow: 0 4px 0 var(--berry-dark); }
 .phase-break .pomodoro-controls .pomodoro-primary { background: var(--sage); box-shadow: 0 4px 0 var(--sage-dark); }
+.pomodoro-together { margin: 14px 0 0; padding: 8px 12px; border: 2px solid #e7a26b; border-radius: 10px; background: #fff0df; color: #9a4a26; font-family: "ZCOOL KuaiLe", sans-serif; font-size: 14px; text-align: center; }
 .pomodoro-planner-task { margin: 14px 0 0; padding: 8px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; border: 2px dashed #d9a36f; border-radius: 10px; background: #fff3dc; color: var(--ink); font-family: "ZCOOL KuaiLe", sans-serif; font-size: 14px; }
 .pomodoro-planner-task button { padding: 3px 8px; border: 2px solid #b48a65; border-radius: 7px; background: #fffaf0; color: var(--muted); cursor: pointer; font-family: "ZCOOL KuaiLe", sans-serif; font-size: 12px; }
 .pomodoro-background-note { margin: 17px 0 0; color: var(--muted); font-size: 9px; line-height: 1.7; text-align: center; }

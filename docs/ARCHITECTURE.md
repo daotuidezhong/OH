@@ -67,7 +67,7 @@ project_009_草莓打卡屋/
 | `WEB` | 网页运行层 | vinext 构建、Worker 运行、Sites 资源绑定 | `vite.config.ts`, `worker/index.ts`, `.openai/hosting.json` |
 | `DESKTOP` | Windows / macOS 运行层 | 复用游戏界面、创建窗口、本地协议、存档迁移、应用更新 | `desktop/`, `electron/`, `.github/workflows/macos-build.yml` |
 | `THEATER` | 放映室 | 房间小电视入口；像素小影院场景（参考图一比一还原，固定双人座位、气泡聊天、牵手），B站画面嵌在银幕里；注入固定版本 VideoTogether 两人同步；6 位放映厅码配对；`--theater-test` 单机 A/B 测试 | `app/theater/`, `desktop/theater.tsx`, `electron/theater.cjs`, `electron/theater-bridge.js`, `electron/theater-rules.cjs`, `electron/vendor/videotogether/`, `build/art/theater-ref/` |
-| `STUDY` | 自习室 | 主屋右墙书架入口；参考图切出的雪夜自习室（窗外飘雪，只落在玻璃上），两张书桌、固定座位（创建者右、加入者左），进门玩偶自动入座；计划板（我的 / TA 的，左右滑动翻页）和黑胶唱片机搬到这里；气泡聊天与纸条本；复用放映厅的 VideoTogether 桥接，在隐藏、静音的视图里加入独立的 `OH-STUDY-码` 房间，分块发送两周计划；默认沿用放映厅的配对码；网页版只能一个人自习 | `app/study/`, `electron/study.cjs`, `public/study/`, `build/art/study-ref/` |
+| `STUDY` | 自习室 | 主屋右墙书架入口；参考图切出的雪夜自习室（窗外飘雪，只落在玻璃上），两张书桌、固定座位（创建者右、加入者左），进门玩偶自动入座；窗外是小屋同一片雪林、天色随北京时间渐变；计划板（我的 / TA 的，左右滑动翻页）和黑胶唱片机搬到这里；窗台橙子钟打开橙子专注钟，两人一起专注（开始、暂停、重置、跳过休息互相同步，专注时不能递纸条）；气泡聊天与纸条本；复用放映厅的 VideoTogether 桥接，在隐藏、静音的视图里加入独立的 `OH-STUDY-码` 房间，分块发送两周计划；默认沿用放映厅的配对码；网页版只能一个人自习 | `app/study/`, `electron/study.cjs`, `public/study/`, `build/art/study-ref/` |
 | `ASSETS` | 游戏素材 | 房间、猫咪动画、家具、食品、鼠标指针 | `public/game/` |
 | `TEST` | 回归检查 | 构建产物、规则、资源与关键页面结构检查 | `tests/rendered-html.test.mjs` |
 | `DOCS` | 项目文档 | 架构基线、问题清单、设计验收记录 | `docs/` |

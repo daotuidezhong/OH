@@ -21,6 +21,9 @@ export const SPRITES = {
 export const WINDOW = box(505, 70, 612, 352);
 export const GLASS_MASK = "/study/glass.webp";
 
+/** 窗台上的橙子钟：点它打开橙子专注钟（和 TA 一起专注），走着的时候上面挂一个小计时牌。 */
+export const ORANGE_CLOCK = box(776, 372, 74, 80);
+
 /** 墙上计划板：整块（点击、左右滑动的范围）和里面的纸（画计划的地方）。 */
 export const PLANNER_BOARD = box(66, 204, 272, 236);
 export const PLANNER_PAPER = box(87, 257, 230, 162);
