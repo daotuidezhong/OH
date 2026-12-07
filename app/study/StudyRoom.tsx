@@ -44,7 +44,7 @@ type LogEntry = { at: number; who: "me" | "partner"; text: string };
 const BUBBLE_MS = 7000;
 const TALK_MS = 2600;
 const ARRIVE_MS = 1400;
-const PLAN_DEBOUNCE_MS = 1500;
+const PLAN_DEBOUNCE_MS = 500;
 const PLAN_REFRESH_MS = 3 * 60_000;
 const LOG_KEY = "oh-study-chat";
 const PARTNER_PLAN_KEY = "oh-study-partner-plan";
@@ -277,19 +277,24 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     });
   }, [bridge, addBubble, addLog]);
 
-  // 我的计划分享给 TA：TA 一进门发一次；我改了计划（停手 1.5 秒后）再发；两人都在时每 3 分钟补发一次
+  // 我的计划分享给 TA：TA 一进门发一次；我改了计划（停手半秒后）马上再发，正在发的时候又改了就发完再补一次；两人都在时每 3 分钟补发一次
   const myPlanSignature = useMemo(() => (today ? JSON.stringify(buildSharedPlan(planner, today, 0).items) : ""), [planner, today]);
   const latestPlan = useRef({ planner, today });
   useEffect(() => { latestPlan.current = { planner, today }; }, [planner, today]);
   const sendingPlan = useRef(false);
+  const planDirty = useRef(false);
   const sendMyPlan = useCallback(async () => {
-    const { planner: current, today: day } = latestPlan.current;
-    if (!bridge || !day || sendingPlan.current) return;
+    if (!bridge || !latestPlan.current.today) return;
+    if (sendingPlan.current) { planDirty.current = true; return; }
     sendingPlan.current = true;
     try {
-      for (const message of planMessages(buildSharedPlan(current, day, Date.now()))) {
-        if (!await bridge.send(message)) break;
-      }
+      do {
+        planDirty.current = false;
+        const { planner: current, today: day } = latestPlan.current;
+        for (const message of planMessages(buildSharedPlan(current, day, Date.now()))) {
+          if (!await bridge.send(message)) break;
+        }
+      } while (planDirty.current);
     } finally {
       sendingPlan.current = false;
     }
