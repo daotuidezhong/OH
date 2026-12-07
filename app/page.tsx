@@ -130,12 +130,19 @@ type GameState = {
   pomodoro: PomodoroState;
 };
 
-const RELEASE_VERSION = "0.9.24";
+const RELEASE_VERSION = "0.9.25";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
-type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; twinkle?: boolean; sparkle?: boolean; furniture?: string };
+type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
 const RELEASE_ART = "/game/christmas/room-evening.webp";
+// 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
+const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.25", title: "雪夜自习室", highlights: [
+    { title: "两个人的自习室", detail: "点小屋右墙的“自习室”书架进门。小兔和小熊各坐一张书桌，TA 进门玩偶就坐下，说话冒气泡。", crop: [20, 36, 60, 62.6], art: STUDY_RELEASE_ART },
+    { title: "互相看计划", detail: "墙上的计划板左右滑，看我的和 TA 的这两周；TA 改了计划，你这边马上就变。", crop: [3, 21, 19, 19.8], art: STUDY_RELEASE_ART },
+    { title: "一起专注", detail: "点窗台上的橙子钟，两人的橙子钟一起开始、一起暂停；专注时不能递纸条，休息时再聊。", crop: [29, 4, 42, 43.8], art: STUDY_RELEASE_ART },
+  ], items: ["新增自习室：小屋右墙的“自习室”书架是入口，计划板和黑胶唱片机搬了进去；沿用放映厅的配对码，谁进门谁的玩偶就坐到自己的书桌前，聊天冒气泡并记进纸条本", "计划板分“我的 / TA 的”两页，左右滑动翻页；两人都在时互相实时分享这两周的计划（只读，不含地点和备注）", "窗外是小屋同一片雪林，天色随时间从清晨、白天、傍晚到深夜慢慢变化", "点窗台上的橙子钟和 TA 一起专注：开始、暂停、重置、跳过休息互相同步，专注时两人都不能递纸条，休息或暂停后才能聊天；草莓奖励各自领取", "网页版自习室只能一个人用，两人同步和聊天需要桌面版"] },
   { version: "0.9.24", title: "小屋亮起来了", highlights: [
     { title: "灯带一闪一闪", detail: "小屋顶上、院子屋檐和栅栏的灯串轮流亮起，灯笼像烛光一样跳动。", crop: [40, 0, 22, 24.4], twinkle: true },
     { title: "会发光的圣诞树", detail: "树上的小灯闪烁、金色光点绕树盘旋。点一下树，会炸出一团金粉。", crop: [26, 28, 24, 26.7], sparkle: true },
@@ -580,8 +587,8 @@ const RELEASE_GARLAND = Array.from({ length: 13 }, (_, index) => {
   return { left: `${along * 100}%`, top: `${Math.round(26 * Math.sqrt(1 - (2 * along - 1) ** 2)) - 1}px`, "--bulb": ["#ffd36b", "#ff7a6b", "#9fe08a"][index % 3],
   "--twinkle-delay": `${-((index % 3) * .6 + (index * 7 % 5) * .12)}s` } as CSSProperties;
 });
-function releaseCropStyle([x, y, width, height]: readonly [number, number, number, number]): CSSProperties {
-  return { backgroundImage: `url("${RELEASE_ART}")`, backgroundSize: `${10000 / width}% ${10000 / height}%`,
+function releaseCropStyle([x, y, width, height]: readonly [number, number, number, number], art = RELEASE_ART): CSSProperties {
+  return { backgroundImage: `url("${art}")`, backgroundSize: `${10000 / width}% ${10000 / height}%`,
     backgroundPosition: `${x / (100 - width) * 100}% ${y / (100 - height) * 100}%` };
 }
 function releaseBulbsIn([x, y, width, height]: readonly [number, number, number, number]) {
@@ -2900,7 +2907,7 @@ export default function Home() {
                 <ul className="release-highlights">
                   {currentRelease.highlights.map((highlight) => (
                     <li key={highlight.title}>
-                      <div className="release-shot" style={releaseCropStyle(highlight.crop)} aria-hidden="true">
+                      <div className="release-shot" style={releaseCropStyle(highlight.crop, highlight.art)} aria-hidden="true">
                         {highlight.twinkle && releaseBulbsIn(highlight.crop).map((style, index) => <i key={index} className="release-bulb" style={style} />)}
                         {highlight.sparkle && RELEASE_SPARKLES.map((style, index) => <i key={index} className="release-sparkle" style={style} />)}
                         {highlight.furniture && <img className="release-furniture" src={highlight.furniture} alt="" />}
