@@ -30,8 +30,8 @@ import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
-import StudyRoom, { type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
-import { adoptPomodoroSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
+import StudyRoom, { type MusicLink, type MusicNow, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
+import { adoptPomodoroSignal, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -130,6 +130,7 @@ type GameState = {
   pomodoro: PomodoroState;
 };
 
+const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const RELEASE_VERSION = "0.9.25";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
@@ -220,6 +221,7 @@ declare global {
         refreshCache: () => Record<string, string>;
       };
       theater?: { open: () => void };
+      focusWindow?: { enter: () => void; leave: () => void };
       study?: StudyBridge;
       journalPhotos?: {
         select: () => Promise<PhotoActionResult>;
@@ -756,6 +758,12 @@ export default function Home() {
   const [studyTogether, setStudyTogether] = useState(false);
   const studyPomodoroLink = useRef<PomodoroLink | null>(null);
   const registerStudyPomodoroLink = useCallback((send: PomodoroLink | null) => { studyPomodoroLink.current = send; }, []);
+  // 自习室里一起听：我点了播放 / 暂停 / 换歌就发给 TA；收到 TA 的就照着放（不再发回去）
+  const studyMusicLink = useRef<MusicLink | null>(null);
+  const registerStudyMusicLink = useCallback((send: MusicLink | null) => { studyMusicLink.current = send; }, []);
+  // 专注时自动最小化窗口（桌面版）：开始专注就收起，休息或暂停时恢复；橙子钟窗口里可以关掉
+  const [focusMinimize, setFocusMinimize] = useState(() => typeof window === "undefined" || window.localStorage.getItem(FOCUS_MINIMIZE_KEY) !== "0");
+  const focusWasRunning = useRef<boolean | null>(null);
   const pendingStudyPomodoro = useRef<PomodoroSignalType | null>(null);
   const [plannerOrigin, setPlannerOrigin] = useState<DOMRect | null>(null);
   const [planner, setPlanner] = useState<PlannerState>(INITIAL_PLANNER);
@@ -1744,6 +1752,18 @@ export default function Home() {
     return () => window.cancelAnimationFrame(frame);
   }, [feedingBusy]);
 
+  // 开始专注 → 收起窗口；转到休息、暂停或重置 → 恢复（刚打开游戏时读到的状态不算，不会一启动就收起）
+  const focusRunning = game.pomodoro.phase === "focus" && game.pomodoro.status === "running";
+  useEffect(() => {
+    if (!ready) return;
+    const was = focusWasRunning.current;
+    focusWasRunning.current = focusRunning;
+    const focusWindow = window.gameUpdater?.focusWindow;
+    if (!focusWindow || was === null) return;
+    if (focusRunning && !was && focusMinimize) focusWindow.enter();
+    else if (!focusRunning && was) focusWindow.leave();
+  }, [focusRunning, focusMinimize, ready]);
+
   useEffect(() => {
     const type = pendingStudyPomodoro.current;
     if (!type) return;
@@ -1840,6 +1860,33 @@ export default function Home() {
     setGame((current) => ({ ...current, pomodoro: adoptPomodoroSignal(current.pomodoro, signal, now) }));
     setPomodoroAlert(null);
     if (signal.status === "running") preparePomodoroAudio();
+  }
+
+  function getStudyMusicNow(): MusicNow {
+    const audio = audioRef.current;
+    const playing = musicSource.current === "vinyl" && Boolean(audio && !audio.paused);
+    return { playing, trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0 };
+  }
+
+  function applyStudyMusic(signal: MusicSignal) {
+    const audio = audioRef.current;
+    const track = playlist?.tracks.find((item) => item.id === signal.trackId);
+    if (!signal.playing) {
+      if (musicSource.current === "vinyl") restoreBackgroundMusic();
+      return "TA 停下了唱片";
+    }
+    if (!audio || !track?.playbackUrl) return `TA 在放《${track?.name ?? "一首歌"}》，这首在你这边放不了`;
+    const seconds = signal.positionMs / 1000;
+    const sameTrack = audio.dataset.trackId === String(track.id) && !audio.error;
+    playTrack(track, "partner");
+    if (sameTrack) {
+      if (needsMusicSeek(audio.currentTime * 1000, signal.positionMs)) audio.currentTime = seconds;
+    } else if (seconds > 1) {
+      audio.addEventListener("loadedmetadata", () => {
+        if (audio.dataset.trackId === String(track.id) && Number.isFinite(audio.duration)) audio.currentTime = Math.min(seconds, Math.max(0, audio.duration - .25));
+      }, { once: true });
+    }
+    return signal.type === "state" ? `和 TA 一起听《${track.name}》` : `TA 放了《${track.name}》`;
   }
 
   function openTheater() {
@@ -2280,7 +2327,7 @@ export default function Home() {
     return vinylRequest.current;
   }
 
-  function playTrack(track: PlaylistTrack) {
+  function playTrack(track: PlaylistTrack, origin: "me" | "partner" = "me") {
     const audio = audioRef.current;
     if (!audio) return;
     if (!track.playbackUrl) {
@@ -2288,6 +2335,8 @@ export default function Home() {
       return;
     }
     const request = takeOverForVinyl();
+    const resumeAtMs = audio.dataset.trackId === String(track.id) && !audio.error && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0;
+    if (origin === "me") studyMusicLink.current?.({ type: "play", playing: true, trackId: track.id, positionMs: resumeAtMs });
     if (audio.dataset.trackId !== String(track.id) || audio.error) {
       lastPlaybackRecovery.current = null;
       audio.dataset.trackId = String(track.id);
@@ -2359,8 +2408,10 @@ export default function Home() {
       if (firstTrack) playTrack(firstTrack);
       return;
     }
-    if (musicSource.current === "vinyl") restoreBackgroundMusic();
-    else if (currentTrack) playTrack(currentTrack);
+    if (musicSource.current === "vinyl") {
+      if (currentTrack) studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
+      restoreBackgroundMusic();
+    } else if (currentTrack) playTrack(currentTrack);
   }
 
   function skipTrack(offset: number) {
@@ -3190,6 +3241,9 @@ export default function Home() {
             pomodoro={game.pomodoro}
             registerPomodoroLink={registerStudyPomodoroLink}
             onPomodoroSignal={applyStudyPomodoro}
+            registerMusicLink={registerStudyMusicLink}
+            getMusicNow={getStudyMusicNow}
+            onMusicSignal={applyStudyMusic}
             onTogetherChange={setStudyTogether}
           />
         )}
@@ -3241,6 +3295,7 @@ export default function Home() {
                       </div>
                       {studyOpen && studyTogether && <p className="pomodoro-together"><span aria-hidden="true">🧸</span> 和 TA 在自习室一起专注：开始、暂停、重置都会同步；专注时两人都不能递纸条</p>}
                       {focusedPlannerTask && <p className="pomodoro-planner-task"><span>🗓️ 正在为「{focusedPlannerTask.title}」专注{focusedPlannerTask.pomodoros ? `，已完成 ${focusedPlannerTask.pomodoros} 轮` : ""}</span><button type="button" onClick={() => setPlanner((current) => ({ ...current, focusTaskId: null }))}>取消关联</button></p>}
+                      {desktopPomodoroAvailable && <label className="pomodoro-minimize-toggle"><input type="checkbox" checked={focusMinimize} onChange={(event) => { setFocusMinimize(event.target.checked); window.localStorage.setItem(FOCUS_MINIMIZE_KEY, event.target.checked ? "1" : "0"); }} /> 专注时自动最小化窗口（音乐不停，休息或暂停时恢复）</label>}
                       <p className="pomodoro-background-note"><span aria-hidden="true">◉</span> 关闭橙子专注钟窗口或把游戏放到后台，计时都会继续</p>
                     </section>
 

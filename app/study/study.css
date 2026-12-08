@@ -50,8 +50,6 @@
 
 /* ---------- 墙上的计划板 ---------- */
 .study-board { position: absolute; z-index: 6; cursor: pointer; touch-action: pan-y; user-select: none; border-radius: calc(var(--u) * 8); outline: none; }
-.study-board::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 calc(var(--u) * 3) rgba(255, 220, 160, 0); transition: box-shadow .2s ease; pointer-events: none; }
-.study-board:is(:hover, :focus-visible)::after { box-shadow: 0 0 0 calc(var(--u) * 3) rgba(255, 220, 160, .55), 0 0 calc(var(--u) * 24) rgba(255, 190, 120, .45); }
 .study-board-paper { position: absolute; overflow: hidden; border-radius: calc(var(--u) * 3); background: #fba977; box-shadow: inset 0 0 calc(var(--u) * 6) rgba(160, 70, 40, .25); }
 .study-board-track { display: flex; width: 200%; height: 100%; transition: transform .45s var(--st-ease); }
 .study-board-track.is-dragging { transition: none; }
@@ -67,17 +65,13 @@
 .study-record { position: absolute; z-index: 6; padding: 0; border: 0; border-radius: calc(var(--u) * 12); background: transparent; cursor: pointer; }
 .study-record span { position: absolute; left: 50%; top: calc(var(--u) * -6); padding: calc(var(--u) * 4) calc(var(--u) * 10); border-radius: calc(var(--u) * 8); background: rgba(60, 20, 14, .82); color: var(--st-paper); font-size: calc(var(--u) * 13); white-space: nowrap; opacity: 0; transform: translate(-50%, calc(var(--u) * 6)); transition: opacity .15s ease, transform .2s var(--st-ease); pointer-events: none; }
 .study-record:is(:hover, :focus-visible) span { opacity: 1; transform: translate(-50%, 0); }
-.study-record:is(:hover, :focus-visible) { box-shadow: 0 0 calc(var(--u) * 26) rgba(255, 196, 140, .35); }
 
 /* 窗台上的橙子钟：点它打开橙子专注钟；平时鼠标移上去才露出名字，计时的时候一直挂着小计时牌 */
 .study-clock { position: absolute; z-index: 6; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.study-clock:is(:hover, :focus-visible) { box-shadow: 0 0 calc(var(--u) * 22) rgba(255, 170, 80, .6); }
 .study-clock span { position: absolute; left: 50%; bottom: calc(100% + var(--u) * 2); padding: calc(var(--u) * 3) calc(var(--u) * 10); border: calc(var(--u) * 1.5) solid rgba(255, 220, 180, .55); border-radius: calc(var(--u) * 9); background: rgba(60, 20, 14, .86); color: var(--st-paper); font-size: calc(var(--u) * 13); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; transform: translate(-50%, calc(var(--u) * 6)); transition: opacity .15s ease, transform .2s var(--st-ease); pointer-events: none; }
 .study-clock:is(:hover, :focus-visible) span, .study-clock:is(.is-running, .is-paused) span { opacity: 1; transform: translate(-50%, 0); }
 .study-clock.is-running.phase-focus span { background: #e0603a; border-color: #ffd6a8; box-shadow: 0 0 calc(var(--u) * 12) rgba(255, 140, 60, .55); }
 .study-clock.is-running.phase-break span { background: #5f9b5a; border-color: #d9f5c8; }
-.study-clock.is-running.phase-focus { animation: study-clock-tick 2s ease-in-out infinite; }
-@keyframes study-clock-tick { 50% { box-shadow: 0 0 calc(var(--u) * 20) rgba(255, 150, 60, .45); } }
 .study-notes { position: absolute; z-index: 7; width: 0; height: 0; pointer-events: none; }
 .study-notes i { position: absolute; color: #ffe3b0; font-size: calc(var(--u) * 20); font-style: normal; text-shadow: 0 0 calc(var(--u) * 6) rgba(255, 180, 120, .7); animation: study-note 3.2s ease-in infinite; opacity: 0; }
 .study-notes i:nth-child(2) { animation-delay: 1.05s; --nx: 26; }
@@ -118,7 +112,7 @@ span.study-ticket-code { cursor: default; font-family: inherit; letter-spacing: 
 .study-chat.is-locked input:disabled { background: rgba(255, 140, 60, .12); }
 .study-chat.is-locked input::placeholder { color: #ffd2a8; }
 .study-chat.is-locked button:disabled { opacity: 1; background: #a8553a; color: #ffe2c8; }
-@media (prefers-reduced-motion: reduce) { .study-clock.is-running.phase-focus { animation: none; } }
+
 
 .study-notice { position: absolute; z-index: 20; left: 50%; bottom: 14%; margin: 0; padding: 7px 16px; border-radius: 12px; background: rgba(255, 244, 236, .96); color: var(--st-ink); font-size: 15px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); transform: translateX(-50%); animation: study-bubble-in .35s var(--st-ease); }
 

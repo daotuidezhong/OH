@@ -57,6 +57,7 @@ export type StudyMessage =
   | { kind: "chat"; text: string }
   | { kind: "plan"; id: string; index: number; count: number; data: string }
   | { kind: "pomodoro"; signal: PomodoroSignal }
+  | { kind: "music"; signal: MusicSignal }
   | { kind: "control" };
 
 /** 从自己的计划板生成要分享的计划：本周和下周的课程、待办（做完的也带上，打个勾）。 */
@@ -150,6 +151,10 @@ export function parseStudyMessage(raw: unknown): StudyMessage | null {
     if (count < 1 || index >= count) return null;
     return { kind: "plan", id: match[1], index, count, data: raw.slice(PLAN_PREFIX.length + match[0].length) };
   }
+  if (raw.startsWith(MUSIC_PREFIX)) {
+    const signal = decodeMusicSignal(raw);
+    return signal ? { kind: "music", signal } : null;
+  }
   if (raw.startsWith(POMO_PREFIX)) {
     const signal = decodePomodoroSignal(raw);
     return signal ? { kind: "pomodoro", signal } : null;
@@ -227,4 +232,35 @@ export function adoptPomodoroSignal(state: PomodoroState, signal: PomodoroSignal
 /** 专注正在走的时候不能递纸条；休息、暂停、还没开始都可以。 */
 export function chatLockedByFocus(state: PomodoroState) {
   return state.phase === "focus" && state.status === "running";
+}
+
+// ---- 一起听：黑胶唱片同步 ----
+// 两边放的是同一张网易云歌单，所以只要说“放第几首（歌曲编号）、从第几秒开始”或“停了”。
+// 谁在自习室里点了播放 / 暂停 / 换歌（包括一首放完自动下一首），就发给 TA，TA 那边照着放；
+// TA 进门时，如果我正在放歌，发一份“现状”；两边都在放，以创建房间的一边为准。
+
+export const MUSIC_PREFIX = `${CONTROL}OH:MUSIC:`;
+export type MusicSignalType = "play" | "pause" | "state";
+export type MusicSignal = { type: MusicSignalType; playing: boolean; trackId: number; positionMs: number; lead: boolean };
+/** 两边进度差多少以内就不去拖进度条（免得一卡一卡） */
+export const MUSIC_DRIFT_MS = 2500;
+
+export function encodeMusicSignal(signal: MusicSignal) {
+  return `${MUSIC_PREFIX}${signal.type}:${signal.playing ? 1 : 0}:${signal.trackId}:${Math.max(0, Math.round(signal.positionMs))}:${signal.lead ? 1 : 0}`;
+}
+
+export function decodeMusicSignal(raw: string): MusicSignal | null {
+  const match = /^(play|pause|state):([01]):(\d{1,15}):(\d{1,9}):([01])$/.exec(raw.slice(MUSIC_PREFIX.length));
+  if (!match) return null;
+  return { type: match[1] as MusicSignalType, playing: match[2] === "1", trackId: Number(match[3]), positionMs: Number(match[4]), lead: match[5] === "1" };
+}
+
+/** 收到 TA 的“现状”时要不要跟：我没在放，或者 TA 是创建房间的一边。点按钮的信号总是跟。 */
+export function shouldAdoptMusic(signal: MusicSignal, minePlaying: boolean) {
+  return signal.type !== "state" || !minePlaying || signal.lead;
+}
+
+/** 已经在放同一首时，要不要把进度拖到 TA 那里 */
+export function needsMusicSeek(currentMs: number, wantedMs: number) {
+  return Math.abs(currentMs - wantedMs) > MUSIC_DRIFT_MS;
 }

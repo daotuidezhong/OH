@@ -74,6 +74,11 @@ contextBridge.exposeInMainWorld("gameUpdater", {
       return () => ipcRenderer.removeListener("study:state", listener);
     },
   },
+  // 专注时自动最小化窗口，休息或暂停时恢复
+  focusWindow: {
+    enter: () => ipcRenderer.send("focus-window:enter"),
+    leave: () => ipcRenderer.send("focus-window:leave"),
+  },
   pomodoro: {
     schedule: (endsAt, phase) => ipcRenderer.send("pomodoro:schedule", endsAt, phase),
     cancel: () => ipcRenderer.send("pomodoro:cancel"),

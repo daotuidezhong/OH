@@ -8,6 +8,7 @@ const { loadDesktopPlaylist } = require("./netease.cjs");
 const { createStorage } = require("./storage.cjs");
 const { openTheaterTestPair, openTheaterWindow } = require("./theater.cjs");
 const { setupStudy } = require("./study.cjs");
+const { isAudioFile, serveAudio } = require("./media-range.cjs");
 
 app.setName("OH");
 // 放映室测试模式：使用单独的数据目录（也不与已安装的 OH 抢单实例锁），点小电视会打开 A、B 两个放映室窗口。
@@ -56,6 +57,7 @@ if (singleInstance) app.whenReady().then(() => {
     }
     const file = path.resolve(root, pathname === "/" ? "index.html" : `.${pathname}`);
     if (!file.startsWith(root)) return new Response("Not found", { status: 404 });
+    if (isAudioFile(file) && fs.existsSync(file)) return serveAudio(file, request.headers.get("range"));
     return net.fetch(pathToFileURL(file).toString());
   });
 
@@ -121,6 +123,26 @@ if (singleInstance) app.whenReady().then(() => {
   };
   ipcMain.on("pomodoro-mini:open", (event) => {
     if (event.sender === window.webContents) openPomodoroMini();
+  });
+  // 专注时自动最小化：开始专注就把游戏窗口收到任务栏（音乐照常放），桌面上留着橙子小窗可以随时暂停；
+  // 转到休息或暂停时，把窗口恢复成原来的样子（原来是最大化的仍然是最大化）。只恢复我们自己收起来的窗口。
+  let focusMinimized = false;
+  let focusOpenedMini = false;
+  ipcMain.on("focus-window:enter", (event) => {
+    if (event.sender !== window.webContents || window.isDestroyed() || window.isMinimized()) return;
+    focusOpenedMini = !(pomodoroMiniWindow && !pomodoroMiniWindow.isDestroyed());
+    openPomodoroMini();
+    window.minimize();
+    focusMinimized = true;
+  });
+  ipcMain.on("focus-window:leave", (event) => {
+    if (event.sender !== window.webContents || window.isDestroyed() || !focusMinimized) return;
+    focusMinimized = false;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
+    if (focusOpenedMini && pomodoroMiniWindow && !pomodoroMiniWindow.isDestroyed()) pomodoroMiniWindow.close();
+    focusOpenedMini = false;
   });
   ipcMain.on("pomodoro-mini:sync", (event, snapshot) => {
     if (event.sender !== window.webContents || !snapshot || typeof snapshot.remaining !== "number" || typeof snapshot.progress !== "number") return;

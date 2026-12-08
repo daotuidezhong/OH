@@ -1176,3 +1176,5 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 }
 
 @keyframes reduced-fade { from { opacity: 0; } }
+.pomodoro-minimize-toggle { margin: 12px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: #7a4a34; font-family: "ZCOOL KuaiLe", sans-serif; font-size: 13px; cursor: pointer; }
+.pomodoro-minimize-toggle input { width: 15px; height: 15px; accent-color: #e0603a; }

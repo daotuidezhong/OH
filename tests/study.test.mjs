@@ -215,3 +215,73 @@ test("the windowsill orange clock opens the focus clock, and the page relays but
   assert.match(source, /function applyStudyPomodoro\(signal: PomodoroSignal\) \{[\s\S]*?pendingStudyPomodoro\.current = null;/);
   assert.match(source, /onPomodoroSignal=\{applyStudyPomodoro\}/);
 });
+
+test("the vinyl plays in sync: same song, same second, and a pause stops both", async () => {
+  const { decodeMusicSignal, encodeMusicSignal, MUSIC_DRIFT_MS, needsMusicSeek, shouldAdoptMusic } = await import("../app/study/protocol.ts");
+  const signal = { type: "play", playing: true, trackId: 2623215876, positionMs: 61_250, lead: false };
+  const wire = encodeMusicSignal(signal);
+  assert.ok(wire.startsWith("⁣OH:MUSIC:"));
+  assert.deepEqual(parseStudyMessage(wire), { kind: "music", signal });
+  assert.deepEqual(decodeMusicSignal(encodeMusicSignal({ ...signal, type: "pause", playing: false })), { ...signal, type: "pause", playing: false });
+  assert.equal(decodeMusicSignal("⁣OH:MUSIC:play:1:abc:0:0"), null);
+  assert.equal(decodeMusicSignal("⁣OH:MUSIC:shuffle:1:1:0:0"), null);
+  // 进门对齐：我没在放就跟；两边都在放，以创建房间的一边为准；点按钮的总是跟
+  assert.equal(shouldAdoptMusic({ ...signal, type: "state" }, false), true);
+  assert.equal(shouldAdoptMusic({ ...signal, type: "state" }, true), false);
+  assert.equal(shouldAdoptMusic({ ...signal, type: "state", lead: true }, true), true);
+  assert.equal(shouldAdoptMusic(signal, true), true);
+  // 差一点点不拖进度条，差多了才对齐
+  assert.equal(needsMusicSeek(60_000, 60_000 + MUSIC_DRIFT_MS - 1), false);
+  assert.equal(needsMusicSeek(10_000, 60_000), true);
+  const source = await read("../app/page.tsx");
+  // 我点的（播放、换歌、一首放完自动下一首、暂停）发给 TA；TA 的照着放，不再发回去
+  assert.match(source, /function playTrack\(track: PlaylistTrack, origin: "me" \| "partner" = "me"\)[\s\S]*?if \(origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "play"/);
+  assert.match(source, /studyMusicLink\.current\?\.\(\{ type: "pause"[\s\S]*?restoreBackgroundMusic\(\);/);
+  assert.match(source, /function applyStudyMusic\(signal: MusicSignal\)[\s\S]*?playTrack\(track, "partner"\)/);
+  assert.match(source, /onMusicSignal=\{applyStudyMusic\}/);
+});
+
+test("starting a focus round tucks the window away and a break or pause brings it back", async () => {
+  const source = await read("../app/page.tsx");
+  const main = await read("../electron/main.cjs");
+  const preload = await read("../electron/preload.cjs");
+  const css = await read("../app/study/study.css");
+  assert.match(source, /if \(focusRunning && !was && focusMinimize\) focusWindow\.enter\(\);\s*else if \(!focusRunning && was\) focusWindow\.leave\(\);/);
+  // 刚打开游戏时读到的“专注中”不算，不会一启动就收起
+  assert.match(source, /if \(!focusWindow \|\| was === null\) return;/);
+  assert.match(source, /className="pomodoro-minimize-toggle"/);
+  assert.match(preload, /focusWindow: \{[\s\S]*focus-window:enter[\s\S]*focus-window:leave/);
+  // 收起时留下橙子小窗；只恢复我们自己收起来的窗口
+  assert.match(main, /ipcMain\.on\("focus-window:enter"[\s\S]*?openPomodoroMini\(\);\s*window\.minimize\(\);/);
+  assert.match(main, /ipcMain\.on\("focus-window:leave"[\s\S]*?!focusMinimized\) return;[\s\S]*?window\.restore\(\)/);
+  // 唱片机、计划板、橙子钟鼠标移上去不再有一圈光框
+  assert.doesNotMatch(css, /\.study-(record|board|clock):is\(:hover, :focus-visible\)( |::after )\{ box-shadow/);
+});
+
+test("the desktop app serves local songs in ranges so the player can jump to TA's second", async () => {
+  const { isAudioFile, parseRange, serveAudio } = createRequire(import.meta.url)("../electron/media-range.cjs");
+  assert.equal(isAudioFile("/x/music/tracks/1.mp3"), true);
+  assert.equal(isAudioFile("/x/index.html"), false);
+  assert.equal(parseRange(null, 1000), undefined);
+  assert.deepEqual(parseRange("bytes=0-", 1000), { start: 0, end: 999 });
+  assert.deepEqual(parseRange("bytes=100-199", 1000), { start: 100, end: 199 });
+  assert.deepEqual(parseRange("bytes=900-5000", 1000), { start: 900, end: 999 });
+  assert.deepEqual(parseRange("bytes=-100", 1000), { start: 900, end: 999 });
+  assert.equal(parseRange("bytes=1000-", 1000), null);
+  assert.equal(parseRange("bytes=5-2", 1000), null);
+  assert.equal(parseRange("items=0-1", 1000), null);
+  const file = new URL("../public/music/tracks/1352585027.mp3", import.meta.url);
+  const { fileURLToPath } = await import("node:url");
+  const path = fileURLToPath(file);
+  const whole = serveAudio(path, null);
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get("accept-ranges"), "bytes");
+  await whole.body.cancel();
+  const part = serveAudio(path, "bytes=1000-1999");
+  assert.equal(part.status, 206);
+  assert.match(part.headers.get("content-range"), /^bytes 1000-1999\/\d+$/);
+  assert.equal((await part.arrayBuffer()).byteLength, 1000);
+  assert.equal(serveAudio(path, "bytes=999999999-").status, 416);
+  const main = await read("../electron/main.cjs");
+  assert.match(main, /if \(isAudioFile\(file\) && fs\.existsSync\(file\)\) return serveAudio\(file, request\.headers\.get\("range"\)\);/);
+});

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { formatPomodoroTime, getPomodoroRemaining, type PomodoroState } from "../game/pomodoro";
 import type { PlannerState } from "../game/planner/planner";
 import {
-  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodePomodoroSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
+  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodeMusicSignal, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
   normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
@@ -44,11 +44,20 @@ type Props = {
   registerPomodoroLink: (send: PomodoroLink | null) => void;
   /** 收到 TA 的橙子钟：照着改我的 */
   onPomodoroSignal: (signal: PomodoroSignal) => void;
+  /** 一起听：小屋那边我点了播放 / 暂停 / 换歌，用这里登记的函数发给 TA */
+  registerMusicLink: (send: MusicLink | null) => void;
+  /** 我这边唱片机现在在放什么 */
+  getMusicNow: () => MusicNow;
+  /** 收到 TA 的唱片：照着放，返回要提示的话 */
+  onMusicSignal: (signal: MusicSignal) => string;
   /** TA 在不在一起专注（橙子钟窗口上显示） */
   onTogetherChange?: (together: boolean) => void;
 };
 
 export type PomodoroLink = (type: PomodoroSignalType, state: PomodoroState) => void;
+/** 我这边唱片机现在的样子（TA 进门时发过去对齐） */
+export type MusicNow = { playing: boolean; trackId: number | null; positionMs: number };
+export type MusicLink = (signal: Omit<MusicSignal, "lead">) => void;
 
 type Bubble = { id: number; side: Side; text: string; at: number };
 type LogEntry = { at: number; who: "me" | "partner"; text: string };
@@ -229,7 +238,7 @@ function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
   );
 }
 
-export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro, pomodoro, registerPomodoroLink, onPomodoroSignal, onTogetherChange }: Props) {
+export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro, pomodoro, registerPomodoroLink, onPomodoroSignal, registerMusicLink, getMusicNow, onMusicSignal, onTogetherChange }: Props) {
   // 窗外天色：每分钟按北京时间更新一次
   const [skyMinutes, setSkyMinutes] = useState(() => shanghaiMinutes());
   useEffect(() => {
@@ -265,6 +274,8 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   useEffect(() => { pomodoroRef.current = pomodoro; }, [pomodoro]);
   const onPomodoroSignalRef = useRef(onPomodoroSignal);
   useEffect(() => { onPomodoroSignalRef.current = onPomodoroSignal; }, [onPomodoroSignal]);
+  const musicRef = useRef({ getMusicNow, onMusicSignal });
+  useEffect(() => { musicRef.current = { getMusicNow, onMusicSignal }; }, [getMusicNow, onMusicSignal]);
 
   const desktop = Boolean(bridge);
   const partnerOnline = Boolean(config && status.inRoom && status.members >= 2);
@@ -308,6 +319,12 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
         if (message.kind === "chat") {
           addBubble(partnerSideRef.current, message.text);
           addLog("partner", message.text);
+          continue;
+        }
+        if (message.kind === "music") {
+          if (!shouldAdoptMusic(message.signal, musicRef.current.getMusicNow().playing)) continue;
+          const said = musicRef.current.onMusicSignal(message.signal);
+          if (said) setNotice(said);
           continue;
         }
         if (message.kind === "pomodoro") {
@@ -379,6 +396,14 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     if (mine.status !== "idle") void bridge.send(encodePomodoroSignal(pomodoroSignal("state", mine, Date.now(), lead)));
     return () => registerPomodoroLink(null);
   }, [bridge, partnerOnline, lead, registerPomodoroLink]);
+  // 一起听：同上，TA 刚进门时我正在放歌就把这首和进度发过去
+  useEffect(() => {
+    if (!bridge || !partnerOnline) return;
+    registerMusicLink((signal) => { void bridge.send(encodeMusicSignal({ ...signal, lead })); });
+    const now = musicRef.current.getMusicNow();
+    if (now.playing && now.trackId !== null) void bridge.send(encodeMusicSignal({ type: "state", playing: true, trackId: now.trackId, positionMs: now.positionMs, lead }));
+    return () => registerMusicLink(null);
+  }, [bridge, partnerOnline, lead, registerMusicLink]);
   useEffect(() => {
     onTogetherChange?.(partnerOnline);
   }, [partnerOnline, onTogetherChange]);
