@@ -19,15 +19,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 OUT = os.path.join(ROOT, "public", "study")
 
-# 每只玩偶只在这个框里找差异（椅子、桌面一圈）
-DOLL_BOXES = {"left": (500, 462, 790, 800), "right": (900, 462, 1185, 800)}
+# 每只玩偶只在这些框里找差异（椅子、桌面一圈；左边还有台灯旁的猫猫马克杯，两张图里杯子位置不一样，跟着玩偶一起切）
+DOLL_BOXES = {"left": [(500, 462, 790, 800), (425, 545, 545, 625)], "right": [(900, 462, 1185, 800)]}
 # 四块玻璃（窗框以内），以及窗外的山从哪一行开始
 PANES = [(513, 75, 802, 236), (818, 75, 1108, 236), (513, 255, 802, 417), (818, 255, 1108, 417)]
 MOON = (1000, 150, 46)  # 圆心和半径：月亮不是“冷色”，单独算进玻璃
 
 
-def load(name):
-    return np.asarray(Image.open(os.path.join(HERE, name)).convert("RGB")).astype(np.int32)
+def load(name, size=None):
+    image = Image.open(os.path.join(HERE, name)).convert("RGB")
+    if size and image.size != size:  # 生成图偶尔差一个像素宽，拉齐到 ref-both 的尺寸
+        image = image.resize(size, Image.LANCZOS)
+    return np.asarray(image).astype(np.int32)
 
 
 def fill_holes(mask):
@@ -59,12 +62,13 @@ def match_colors(image, target, keep_out):
     return np.clip(out, 0, 255).round().astype(np.int32)
 
 
-def doll_alpha(base, other, box):
-    """基准图和“没有这只玩偶”的图之间的差异 → 柔边遮罩（整张图大小，0..1）。"""
-    x0, y0, x1, y1 = box
+def doll_alpha(base, other, boxes):
+    """基准图和“没有这只玩偶”的图之间的差异 → 柔边遮罩（整张图大小，0..1），只留在 boxes 里。"""
+    region = np.zeros(base.shape[:2], bool)
+    for x0, y0, x1, y1 in boxes:
+        region[y0:y1, x0:x1] = True
     diff = np.abs(base - other).sum(2)
-    raw = np.zeros(diff.shape, bool)
-    raw[y0:y1, x0:x1] = diff[y0:y1, x0:x1] > 70
+    raw = region & (diff > 70)
     image = Image.fromarray(np.where(raw, 255, 0).astype(np.uint8))
     # 去噪点（生成图的细微差异）→ 闭合 → 填洞 → 外扩一圈 → 羽化
     image = image.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
@@ -73,10 +77,7 @@ def doll_alpha(base, other, box):
     image = Image.fromarray(np.where(filled, 255, 0).astype(np.uint8))
     image = image.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(3))
     alpha = np.asarray(image).astype(np.float32) / 255
-    alpha[:y0] = 0
-    alpha[y1:] = 0
-    alpha[:, :x0] = 0
-    alpha[:, x1:] = 0
+    alpha[~region] = 0
     return alpha
 
 
@@ -174,9 +175,9 @@ def main():
     # ref-both.webp 只用来对色调（两张单人图都对齐到它），也留着当两人都在时的效果参考。
     both = load("ref-both.webp")
     h, w, _ = both.shape
-    keep_out = list(DOLL_BOXES.values())
-    right_only = match_colors(load("ref-right-only.webp"), both, keep_out)
-    left_only = match_colors(load("ref-left-only.webp"), both, keep_out)
+    keep_out = [box for boxes in DOLL_BOXES.values() for box in boxes]
+    right_only = match_colors(load("ref-right-only.webp", (w, h)), both, keep_out)
+    left_only = match_colors(load("ref-left-only.webp", (w, h)), both, keep_out)
 
     left = doll_alpha(left_only, right_only, DOLL_BOXES["left"])
     right = doll_alpha(right_only, left_only, DOLL_BOXES["right"])
