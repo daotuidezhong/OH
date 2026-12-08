@@ -13,8 +13,8 @@ const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h }
  */
 export const SPRITES = {
   room: { src: "/study/room.webp", ...box(0, 0, STAGE_W, STAGE_H) },
-  dollLeft: { src: "/study/doll-left.webp", ...box(485, 462, 280, 338) },
-  dollRight: { src: "/study/doll-right.webp", ...box(932, 466, 217, 332) },
+  dollLeft: { src: "/study/doll-left.webp", ...box(500, 462, 189, 290) },
+  dollRight: { src: "/study/doll-right.webp", ...box(955, 462, 203, 305) },
 } as const;
 
 /** 窗户玻璃的外框（下雪动画只画在这里，再用 glass.webp 遮掉窗框和橙子钟）。 */
