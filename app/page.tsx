@@ -131,7 +131,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.25";
+const RELEASE_VERSION = "0.9.26";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -139,6 +139,11 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.26", title: "一起听歌，安静专注", highlights: [
+    { title: "唱片机一起听", detail: "在自习室里放歌、切歌、暂停，TA 那边同时响起同一首，进度也对齐。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+    { title: "专注时窗口自己收起", detail: "橙子钟开始专注，窗口自动最小化、音乐不停；到了休息或按暂停，窗口自己回来。", crop: [40, 32, 20, 20.9], art: STUDY_RELEASE_ART },
+    { title: "新书桌和猫猫杯", detail: "两张书桌拼在一起，小熊有了笔记本电脑，小兔桌上多了一只猫猫马克杯。", crop: [21, 40, 56, 58.4], art: STUDY_RELEASE_ART },
+  ], items: ["自习室的黑胶唱片机和 TA 一起听：播放、切歌、暂停互相同步，后进门的人自动跟上正在放的歌和进度", "橙子钟开始专注时窗口自动最小化（可在橙子钟里关掉），音乐继续放；休息或暂停时窗口自动恢复", "自习室换了新场景：两张书桌拼在一起，小熊有笔记本电脑，小兔桌上有猫猫马克杯", "去掉唱片机、计划板和橙子钟鼠标移上去时的白色光框", "修复桌面版里音乐不能拖动进度的问题"] },
   { version: "0.9.25", title: "雪夜自习室", highlights: [
     { title: "两个人的自习室", detail: "点小屋右墙的“自习室”书架进门。小兔和小熊各坐一张书桌，TA 进门玩偶就坐下，说话冒气泡。", crop: [20, 36, 60, 62.6], art: STUDY_RELEASE_ART },
     { title: "互相看计划", detail: "墙上的计划板左右滑，看我的和 TA 的这两周；TA 改了计划，你这边马上就变。", crop: [3, 21, 19, 19.8], art: STUDY_RELEASE_ART },
