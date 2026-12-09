@@ -182,6 +182,9 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .netease-notice { grid-column: 1 / -1; color: #a5413c; font-size: 13px; }
 /* 黑胶唱片机：左边唱片机（唱片、唱臂、进度、按钮），右边唱片架列表 */
 .music-window { width: min(1080px, 100%); }
+/* 上面多了网易云那一条，唱片机和唱片架各让出一点高度，矮窗口里也放得下播放按钮 */
+.music-window:has(.netease-shelf) .deck-plinth { width: min(100%, max(180px, calc((100vh - 660px) * 1.3))); }
+.music-window:has(.netease-shelf) .crate-list { max-height: min(calc(100vh - 540px), 470px); }
 .vinyl-deck { --deck-ink: #3f2419; --deck-wood: #8a5434; --deck-wood-dark: #5c3322; --deck-cream: #fff4df; --deck-berry: #e8636b; --deck-gold: #f2c464; margin-top: 16px; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 18px; }
 .deck-turntable { position: relative; padding: 16px 18px 18px; display: grid; gap: 11px; align-content: center; border: 4px solid var(--deck-ink); border-radius: 16px; background: linear-gradient(90deg, rgba(255, 230, 190, .06) 0 2px, transparent 2px 9px) 0 0 / 9px 100%, linear-gradient(160deg, #9a6038, var(--deck-wood) 45%, #74432a); color: var(--deck-cream); box-shadow: 0 6px 0 #2c170f, inset 0 0 0 3px #b77b4a; }
 .deck-together { position: absolute; z-index: 3; top: 12px; right: 12px; padding: 4px 10px; border: 2px solid var(--deck-ink); border-radius: 999px; background: #ffe3a6; color: var(--deck-ink); font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 13px; box-shadow: 0 2px 0 var(--deck-ink); }

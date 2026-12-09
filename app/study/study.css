@@ -25,13 +25,20 @@
 .study-doll.arriving { animation: study-doll-arrive .9s var(--st-ease) both; }
 .study-doll.talking { animation: study-doll-talk .7s var(--st-ease) 2; }
 @keyframes study-doll-arrive { 0% { transform: translateY(calc(var(--u) * 30)) scale(.4); opacity: 0; } 60% { transform: translateY(calc(var(--u) * -6)) scale(1.03); opacity: 1; } 100% { transform: none; opacity: 1; } }
+/* 拍一拍：TA 的玩偶上盖一层透明按钮，鼠标移上去冒出“拍一拍”；被拍的玩偶左右晃两下 */
+.study-doll.patted { animation: study-doll-pat .9s var(--st-ease); }
+@keyframes study-doll-pat { 0%, 100% { transform: none; } 15% { transform: rotate(-5deg) scale(1.03, .96); } 35% { transform: rotate(4deg) scale(.98, 1.03); } 55% { transform: rotate(-2.5deg); } 75% { transform: rotate(1.5deg); } }
+.study-doll-pat { position: absolute; z-index: 8; padding: 0; border: 0; border-radius: 40%; background: transparent; cursor: pointer; }
+.study-doll-pat span { position: absolute; left: 50%; top: 4%; padding: calc(var(--u) * 4) calc(var(--u) * 12); border-radius: 999px; background: rgba(60, 20, 14, .78); color: #ffe6cf; font-size: calc(var(--u) * 15); white-space: nowrap; opacity: 0; transform: translate(-50%, calc(var(--u) * 6)); transition: opacity .2s ease, transform .2s var(--st-ease); pointer-events: none; }
+.study-doll-pat:hover span, .study-doll-pat:focus-visible span { opacity: 1; transform: translate(-50%, 0); }
+.study-doll-pat:focus-visible { outline: calc(var(--u) * 2) dashed rgba(255, 230, 200, .8); outline-offset: calc(var(--u) * -10); }
 @keyframes study-doll-talk { 0%, 100% { transform: none; } 40% { transform: translateY(calc(var(--u) * -6)) scale(1.015, .985); } }
 
 /* ---------- 气泡、空座位 ---------- */
-.study-bubbles { position: absolute; z-index: 9; display: grid; gap: calc(var(--u) * 6); width: max-content; max-width: calc(var(--u) * 260); transform: translateY(-50%); pointer-events: none; }
+.study-bubbles { position: absolute; z-index: 9; display: grid; gap: calc(var(--u) * 6); width: max-content; max-width: calc(var(--u) * 330); transform: translateY(-50%); pointer-events: none; }
 .study-bubbles-left { justify-items: end; transform: translate(-100%, -50%); }
 .study-bubbles-right { justify-items: start; }
-.study-bubble { position: relative; margin: 0; padding: calc(var(--u) * 8) calc(var(--u) * 13); border: calc(var(--u) * 1.5) solid rgba(120, 50, 30, .5); border-radius: calc(var(--u) * 12); background: #fff7ec; color: #5a2a1c; font-size: calc(var(--u) * 15); line-height: 1.35; box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(30, 8, 4, .4); overflow-wrap: anywhere; animation: study-bubble-in .35s var(--st-ease); }
+.study-bubble { position: relative; margin: 0; padding: calc(var(--u) * 9) calc(var(--u) * 15); border: calc(var(--u) * 1.5) solid rgba(120, 50, 30, .5); border-radius: calc(var(--u) * 14); background: #fff7ec; color: #5a2a1c; font-size: calc(var(--u) * 20); line-height: 1.4; box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(30, 8, 4, .4); overflow-wrap: anywhere; animation: study-bubble-in .35s var(--st-ease); }
 .study-bubbles-left .study-bubble { background: #ffe8ef; }
 .study-bubble:last-child::after { content: ""; position: absolute; top: 50%; width: calc(var(--u) * 10); height: calc(var(--u) * 10); background: inherit; transform: translateY(-50%) rotate(45deg); }
 .study-bubbles-left .study-bubble:last-child::after { right: calc(var(--u) * -6); border-top: calc(var(--u) * 1.5) solid rgba(120, 50, 30, .5); border-right: calc(var(--u) * 1.5) solid rgba(120, 50, 30, .5); }
@@ -117,7 +124,7 @@ span.study-ticket-code { cursor: default; font-family: inherit; letter-spacing: 
 .study-notice { position: absolute; z-index: 20; left: 50%; bottom: 14%; margin: 0; padding: 7px 16px; border-radius: 12px; background: rgba(255, 244, 236, .96); color: var(--st-ink); font-size: 15px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); transform: translateX(-50%); animation: study-bubble-in .35s var(--st-ease); }
 
 /* ---------- TA 的计划、纸条本 ---------- */
-.study-sheet-layer { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(30, 8, 6, .55); animation: study-in .25s ease both; }
+.study-sheet-layer { position: absolute; inset: 0; z-index: 30; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; /* 行高固定成窗口高度，弹窗的 max-height: 100% 才有依据，不会超出窗口 */ padding: 20px; background: rgba(30, 8, 6, .55); animation: study-in .25s ease both; }
 .study-sheet, .study-log { position: relative; display: flex; flex-direction: column; width: min(1080px, 100%); max-height: min(720px, 100%); padding: 18px 20px; border: 10px solid #a86f43; border-radius: 12px; background: #fdeee2; color: var(--st-ink); box-shadow: inset 0 0 0 3px #edcf9c, 0 24px 60px rgba(20, 6, 4, .5); animation: study-bubble-in .35s var(--st-ease); }
 .study-log { width: min(620px, 100%); background: #fbf3e6; }
 .study-sheet header, .study-log header { display: flex; align-items: center; gap: 12px; padding-right: 40px; margin-bottom: 12px; }
@@ -144,7 +151,7 @@ span.study-ticket-code { cursor: default; font-family: inherit; letter-spacing: 
 .study-sheet-grid li.done { opacity: .55; }
 .study-sheet-grid li.done span { text-decoration: line-through; }
 .study-sheet-empty { margin: 30px auto; color: #9a6a55; font-size: 15px; text-align: center; }
-.study-log ol { flex: 1; min-height: 160px; margin: 0; padding: 0 4px; overflow: auto; list-style: none; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+.study-log ol { flex: 1; min-height: 0; margin: 0; padding: 0 4px; overflow: auto; list-style: none; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
 .study-log-day { margin: 12px 0 6px; color: #b08a76; font-size: 12px; text-align: center; }
 .study-log-line { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0dccb; font-size: 14px; }
 .study-log-line time { flex: none; width: 42px; color: #b99488; font-size: 12px; font-variant-numeric: tabular-nums; }

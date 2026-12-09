@@ -58,6 +58,7 @@ export type StudyMessage =
   | { kind: "plan"; id: string; index: number; count: number; data: string }
   | { kind: "pomodoro"; signal: PomodoroSignal }
   | { kind: "music"; signal: MusicSignal }
+  | { kind: "poke" }
   | { kind: "control" };
 
 /** 从自己的计划板生成要分享的计划：本周和下周的课程、待办（做完的也带上，打个勾）。 */
@@ -159,6 +160,7 @@ export function parseStudyMessage(raw: unknown): StudyMessage | null {
     const signal = decodePomodoroSignal(raw);
     return signal ? { kind: "pomodoro", signal } : null;
   }
+  if (raw.startsWith(POKE_PREFIX)) return { kind: "poke" };
   // 其他控制信号（放映厅的牵手、“我在”等）都不显示
   if (raw.startsWith(CONTROL)) return { kind: "control" };
   const text = cleanChatText(raw);
@@ -195,6 +197,12 @@ export function sharedWeekDates(plan: SharedPlan, weekIndex: number) {
 // TA 那边直接照着设成一样的（“还剩多久”按收到的时刻重新算结束时间，两台电脑的时钟不准也没关系）。
 // 专注结束转休息、休息结束这些是两边各自按时间走的，不用发；草莓奖励也是各自拿。
 // TA 进门时，如果我的橙子钟正在走或暂停着，发一份“现状”；两边都在走时以创建房间的那一边为准。
+
+/** 拍一拍：带一个随机尾巴，连拍两下也不会被当成同一条消息 */
+export const POKE_PREFIX = `${CONTROL}OH:POKE:`;
+export function encodePoke(now = Date.now()) {
+  return `${POKE_PREFIX}${now.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+}
 
 export const POMO_PREFIX = `${CONTROL}OH:POMO:`;
 export type PomodoroSignalType = "start" | "pause" | "reset" | "skip" | "state";

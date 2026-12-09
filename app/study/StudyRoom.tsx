@@ -9,13 +9,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { formatPomodoroTime, getPomodoroRemaining, type PomodoroState } from "../game/pomodoro";
 import type { PlannerState } from "../game/planner/planner";
 import {
-  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodeMusicSignal, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
+  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodeMusicSignal, encodePoke, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
   normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
 import { BUBBLE, EMPTY_SEAT, GLASS_MASK, DOLL_NAME, ORANGE_CLOCK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
 import { shanghaiMinutes, SKY_IMAGES, skyAt, skySrc } from "./windowSky";
+import { playStudySound } from "./sounds";
 import "./study.css";
 
 export type StudyStatus = { role: string; inRoom: boolean; members: number; line?: string; messages: { msg: string }[] };
@@ -65,6 +66,9 @@ type LogEntry = { at: number; who: "me" | "partner"; text: string };
 const BUBBLE_MS = 7000;
 const TALK_MS = 2600;
 const ARRIVE_MS = 1400;
+const PAT_MS = 900;
+const PAT_COOLDOWN_MS = 1200;
+const CHIME_GAP_MS = 2000;
 const PLAN_DEBOUNCE_MS = 500;
 const PLAN_REFRESH_MS = 3 * 60_000;
 const LOG_KEY = "oh-study-chat";
@@ -212,22 +216,23 @@ function PairingCard({ onCreate, onJoin, onLeave }: { onCreate: () => void; onJo
 }
 
 function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
-  const endRef = useRef<HTMLLIElement>(null);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, []);
+  // 打开时翻到最新一页：只滚纸条本自己的列表。scrollIntoView 会连带把整个自习室往下滚，房间就“不见了”
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => { const list = listRef.current; if (list) list.scrollTop = list.scrollHeight; }, []);
   const dayOf = (at: number) => new Date(at).toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
   return (
     <div className="study-sheet-layer" role="dialog" aria-modal="true" aria-label="纸条本" onPointerDown={onClose}>
       <section className="study-log" onPointerDown={(event) => event.stopPropagation()}>
         <header><h2>纸条本</h2><p>在自习室里说过的话都记在这台电脑上</p><button type="button" className="study-sheet-close" onClick={onClose} aria-label="关闭">×</button></header>
         {log.length ? (
-          <ol>
+          <ol ref={listRef}>
             {log.map((entry, index) => {
               const date = new Date(entry.at);
               const day = dayOf(entry.at);
               const showDay = index === 0 || dayOf(log[index - 1].at) !== day;
               return [
                 showDay && <li key={`day-${index}`} className="study-log-day">{day}</li>,
-                <li key={index} className={`study-log-line ${entry.who}`} ref={index === log.length - 1 ? endRef : undefined}>
+                <li key={index} className={`study-log-line ${entry.who}`}>
                   <time>{date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</time>
                   <b>{entry.who === "me" ? "我" : PARTNER}</b>
                   <span>{entry.text}</span>
@@ -271,6 +276,16 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const partnerWasOnline = useRef(false);
+  // 拍一拍：哪一边的玩偶刚被拍了（抖一下），以及我上次拍的时间（防止连点刷屏）
+  const [pattedAt, setPattedAt] = useState<Record<Side, number>>({ left: 0, right: 0 });
+  const lastPatSent = useRef(0);
+  const lastChime = useRef(0);
+  const chime = useCallback(() => {
+    const at = Date.now();
+    if (at - lastChime.current < CHIME_GAP_MS) return;
+    lastChime.current = at;
+    playStudySound("arrive");
+  }, []);
   const partnerSideRef = useRef<Side>("left");
   const assemble = useRef(createPlanAssembler());
   const pomodoroRef = useRef(pomodoro);
@@ -321,6 +336,15 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
       for (const { msg } of next.messages) {
         const message = parseStudyMessage(msg);
         if (!message || message.kind === "control") continue;
+        if (message.kind === "poke") {
+          // TA 拍了拍我：我自己的玩偶抖一下，响一声
+          const mine = otherSide(partnerSideRef.current);
+          setPattedAt((current) => ({ ...current, [mine]: Date.now() }));
+          playStudySound("pat");
+          setNotice(`${PARTNER} 拍了拍你`);
+          addLog("partner", "（拍了拍我）");
+          continue;
+        }
         if (message.kind === "chat") {
           addBubble(partnerSideRef.current, message.text);
           addLog("partner", message.text);
@@ -392,11 +416,14 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   useEffect(() => {
     if (partnerOnline && !partnerWasOnline.current) {
       setPartnerArrivedAt(Date.now());
+      chime();
       setNotice(`${PARTNER} 来自习啦，坐在你${partnerSideRef.current === "left" ? "左" : "右"}边`);
     }
     if (!partnerOnline && partnerWasOnline.current) setNotice(`${PARTNER} 先离开自习室了`);
     partnerWasOnline.current = partnerOnline;
-  }, [partnerOnline]);
+  }, [partnerOnline, chime]);
+  // 我自己进门（连上自习室）时也“叮咚”一声
+  useEffect(() => { if (status.inRoom) chime(); }, [status.inRoom, chime]);
 
   // 一起专注：TA 在自习室里时，我点橙子钟的按钮就把新状态发给 TA；TA 刚进门时把我正在走的橙子钟发过去
   const lead = config?.role === "master";
@@ -455,6 +482,22 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     }
   };
 
+  const patPartner = async () => {
+    if (!bridge || !partnerOnline) return;
+    if (chatLockedByFocus(pomodoro)) { setNotice("专注中先别拍 TA，休息或暂停橙子钟后再拍"); return; }
+    const at = Date.now();
+    if (at - lastPatSent.current < PAT_COOLDOWN_MS) return;
+    lastPatSent.current = at;
+    setPattedAt((current) => ({ ...current, [partnerSide]: at }));
+    playStudySound("pat");
+    if (await bridge.send(encodePoke(at))) {
+      setNotice(`你拍了拍 ${PARTNER}`);
+      addLog("me", "（拍了拍 TA）");
+    } else {
+      setNotice("没拍到 TA，稍后再试");
+    }
+  };
+
   const copyCode = async () => {
     if (!config) return;
     try {
@@ -488,8 +531,11 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   const doll = (side: Side) => {
     const sprite = side === "left" ? SPRITES.dollLeft : SPRITES.dollRight;
     const arriving = side === mySide ? myArriving : partnerArriving;
-    return <img key={side} className={`study-doll study-doll-${side} ${seated[side] ? "is-seated" : ""} ${talking(side) ? "talking" : ""} ${arriving ? "arriving" : ""}`} src={sprite.src} alt="" draggable={false} style={place(sprite)} />;
+    const patted = tick - pattedAt[side] < PAT_MS;
+    const motion = patted ? "patted" : arriving ? "arriving" : talking(side) ? "talking" : "";
+    return <img key={side} className={`study-doll study-doll-${side} ${seated[side] ? "is-seated" : ""} ${motion}`} src={sprite.src} alt="" draggable={false} style={place(sprite)} />;
   };
+  const partnerSprite = partnerSide === "left" ? SPRITES.dollLeft : SPRITES.dollRight;
 
   return (
     <main ref={rootRef} className="study-room" data-partner={partnerOnline ? "online" : "offline"} aria-label="OH 自习室">
@@ -500,6 +546,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
         <div className="study-daylight" style={{ opacity: daylight }} aria-hidden="true" />
         {doll("left")}
         {doll("right")}
+        {desktop && partnerOnline && <button type="button" className="study-doll-pat" style={place(partnerSprite)} onClick={() => void patPartner()} aria-label={`拍一拍 ${DOLL_NAME[partnerSide]}`} title="拍一拍"><span>拍一拍</span></button>}
         {(["left", "right"] as const).map((side) => (
           <div key={side} className={`study-bubbles study-bubbles-${side}`} style={point(BUBBLE[side].x, BUBBLE[side].y)}>
             {bubbles.filter((bubble) => bubble.side === side).slice(-2).map((bubble) => (

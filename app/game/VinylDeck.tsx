@@ -80,7 +80,10 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
 
   // 打开时把正在放的那张转到眼前
   useEffect(() => {
-    listRef.current?.querySelector(".crate-row.current")?.scrollIntoView({ block: "nearest" });
+    // 只滚唱片架自己；scrollIntoView 会连外面的窗口一起滚
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(".crate-row.current");
+    if (list && row) list.scrollTop = Math.max(0, row.offsetTop - list.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2);
   }, [filter]);
 
   const commitSeek = () => {

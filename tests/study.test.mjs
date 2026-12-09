@@ -3,7 +3,7 @@ import { access, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import {
-  buildSharedPlan, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, isStudyConfig, parseStudyMessage,
+  buildSharedPlan, createPlanAssembler, decodeSharedPlan, encodePoke, encodeSharedPlan, isStudyConfig, parseStudyMessage,
   PLAN_CHUNK, PLAN_PREFIX, planMessages, sharedItemsAt, sharedWeekDates, studyRoomCredentials,
 } from "../app/study/protocol.ts";
 import { roomCredentials } from "../app/theater/protocol.ts";
@@ -309,4 +309,29 @@ test("plan items no longer start their own focus round", async () => {
     assert.doesNotMatch(source, /onStartFocus|onFocus|planner-focus|开始橙子专注|🍊 专注/, file);
   }
   assert.doesNotMatch(page, /startPlannerFocus|focusedPlannerTask|pomodoro-planner-task|pomodoros: task\.pomodoros \+ 1/);
+});
+
+test("a pat travels as a hidden signal, and two quick pats are still two messages", () => {
+  const first = encodePoke(1765000000000);
+  const second = encodePoke(1765000000500);
+  assert.deepEqual(parseStudyMessage(first), { kind: "poke" });
+  assert.notEqual(first, second);
+  assert.ok(first.startsWith("\u2063OH:POKE:"), "拍一拍不会显示成聊天文字");
+  assert.equal(parseStudyMessage("拍一拍")?.kind, "chat");
+});
+
+test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the notebook only scrolls itself", async () => {
+  const room = await read("../app/study/StudyRoom.tsx");
+  const css = await read("../app/study/study.css");
+  const sounds = await read("../app/study/sounds.ts");
+  assert.match(room, /className="study-doll-pat"[^>]*onClick=\{\(\) => void patPartner\(\)\}/);
+  assert.match(room, /bridge\.send\(encodePoke\(at\)\)/);
+  assert.match(room, /message\.kind === "poke"[\s\S]*playStudySound\("pat"\)[\s\S]*拍了拍你/);
+  assert.match(room, /setPartnerArrivedAt\(Date\.now\(\)\);\s*chime\(\);/, "TA 进门响一声");
+  assert.match(room, /if \(status\.inRoom\) chime\(\)/, "我进门也响一声");
+  assert.match(sounds, /export function playStudySound\(kind: StudySound\)/);
+  assert.match(css, /\.study-doll\.patted \{ animation: study-doll-pat/);
+  assert.doesNotMatch(room, /\.scrollIntoView\(/, "scrollIntoView 会把整个自习室滚走");
+  assert.match(css, /\.study-sheet-layer \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/);
+  assert.match(css, /\.study-bubble \{[^}]*font-size: calc\(var\(--u\) \* 20\)/);
 });
