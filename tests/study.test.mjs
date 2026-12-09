@@ -34,9 +34,9 @@ test("the study room has its own VideoTogether room, separate from the theater",
   assert.deepEqual(studyRoomCredentials("K7Q2MX"), { name: "OH-STUDY-K7Q2MX", password: "oh-k7q2mx-study" });
   assert.ok(isStudyConfig({ code: "K7Q2MX", role: "member" }));
   assert.ok(!isStudyConfig({ code: "K7Q2MX", role: "guest" }));
-  // 每台电脑上自己都是右边的小熊，TA 是左边的小兔：和谁创建、谁加入、谁先进门无关
+  // 身份固定、两台电脑一样：生成码的那台是右边的小熊，加入的那台是左边的小兔，和谁先进门无关
   assert.equal(seatOf("master"), "right");
-  assert.equal(seatOf("member"), "right");
+  assert.equal(seatOf("member"), "left");
   assert.equal(seatOf(undefined), "right");
 });
 

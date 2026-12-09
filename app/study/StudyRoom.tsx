@@ -1,6 +1,6 @@
 "use client";
 
-// OH 自习室：一个房间、两张书桌。和放映厅一样配对一次；每台电脑上自己都是右边戴蓝色耳机的小熊，TA 是左边戴粉色蝴蝶结的小兔，
+// OH 自习室：一个房间、两张书桌。和放映厅一样配对一次、身份固定（生成码的那台电脑是右边戴耳机的小熊，加入的那台是左边戴蝴蝶结的小兔，两台电脑上一样），
 // 谁进了自习室，谁的玩偶就出现在自己的书桌前；聊天冒气泡、记进纸条本。不放视频。
 // 墙上的计划板左右滑动看我的 / TA 的计划（两边自动互相分享），唱片机打开黑胶唱片，窗外下着雪。
 // 画面在游戏主窗口里；Windows 版由主进程负责同步（electron/study.cjs），网页版只能一个人自习。
@@ -14,7 +14,7 @@ import {
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
-import { BUBBLE, EMPTY_SEAT, GLASS_MASK, ORANGE_CLOCK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
+import { BUBBLE, EMPTY_SEAT, GLASS_MASK, DOLL_NAME, ORANGE_CLOCK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
 import { shanghaiMinutes, SKY_IMAGES, skyAt, skySrc } from "./windowSky";
 import "./study.css";
 
@@ -194,12 +194,12 @@ function PairingCard({ onCreate, onJoin, onLeave }: { onCreate: () => void; onJo
         <div className="study-pairing-options">
           <div className="study-pairing-option">
             <h2>我来开自习室</h2>
-            <p>生成一个 6 位自习室码，发给 TA。你是右边戴蓝色耳机的小熊，TA 是左边的小兔。</p>
+            <p>生成一个 6 位自习室码，发给 TA。这台电脑以后一直是右边戴蓝色耳机的小熊，TA 是左边的粉色小兔。</p>
             <button type="button" className="study-pairing-primary" onClick={onCreate}>创建自习室</button>
           </div>
           <form className="study-pairing-option" onSubmit={(event) => { event.preventDefault(); if (code) onJoin(code); }}>
             <h2>TA 已经开好了</h2>
-            <p>输入 TA 发来的自习室码。你是右边戴蓝色耳机的小熊，TA 是左边的小兔。</p>
+            <p>输入 TA 发来的自习室码。这台电脑以后一直是左边戴粉色蝴蝶结的小兔，TA 是右边的蓝色小熊。</p>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="例如 K7Q 2MX" maxLength={9} aria-label="自习室码" autoComplete="off" spellCheck={false} />
             <button type="submit" className="study-pairing-secondary" disabled={!code}>加入自习室</button>
           </form>
@@ -515,7 +515,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
             {config
               ? <button type="button" className="study-ticket-code" onClick={copyCode} title="复制自习室码发给 TA">{copied ? "已复制" : formatRoomCode(config.code)}</button>
               : <span className="study-ticket-code">{desktop ? "未配对" : "一个人"}</span>}
-            <span className={`study-ticket-status ${partnerOnline ? "online" : ""}`}><i /><span>{seatStatus}</span></span>
+            <span className={`study-ticket-status ${partnerOnline ? "online" : ""}`}><i /><span>{config ? `我是${DOLL_NAME[mySide]} · ` : ""}{seatStatus}</span></span>
           </div>
           {desktop && config && <button type="button" className="study-ticket-change" onClick={() => { if (window.confirm("更换自习室后需要和 TA 重新配对，确定吗？")) saveConfig(null); }}>更换</button>}
         </div>

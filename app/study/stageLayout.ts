@@ -8,7 +8,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 
 /**
- * 座位：本机的人总是坐右边（戴蓝色耳机的小熊），TA 总是坐左边（戴粉色蝴蝶结的小兔），见 seatOf。
+ * 座位：生成自习室码的那台电脑是右边的蓝色小熊，加入的那台是左边的粉色小兔，两台电脑上一样，见 seatOf。
  * 房间图里两把椅子都是空的；谁在自习室里，谁的玩偶就叠上去（连同椅背一圈原图像素，边缘羽化）。
  */
 export const SPRITES = {
@@ -49,12 +49,16 @@ export const UI = {
 
 export type Side = "left" | "right";
 /**
- * 每台电脑上都是“我”坐右边（戴蓝色耳机的小熊），TA 坐左边（戴粉色蝴蝶结的小兔），和谁创建房间、谁先进门都无关。
- * 所以两台电脑看到的画面是镜像的：我这边我是小熊，TA 那边 TA 自己是小熊、我是小兔。
+ * 谁是谁固定不变，两台电脑上看到的一样：生成自习室码的那台电脑（master）永远是右边戴蓝色耳机的小熊，
+ * 输入码加入的那台（member）永远是左边戴粉色蝴蝶结的小兔，和谁先进门无关。
+ * 这个身份在配对时写进各自电脑的 study.json，之后每次进门都按它坐；只有点“更换”重新配对才会变。没配对（网页版）时坐右边。
  */
-export function seatOf(_role?: string): Side {
-  return "right";
+export function seatOf(role: string | undefined): Side {
+  return role === "member" ? "left" : "right";
 }
+
+/** 这台电脑是哪只玩偶（票根上显示） */
+export const DOLL_NAME: Record<Side, string> = { right: "蓝色小熊", left: "粉色小兔" };
 export const otherSide = (side: Side): Side => (side === "left" ? "right" : "left");
 
 export function place(item: Box): { left: string; top: string; width: string; height: string } {
