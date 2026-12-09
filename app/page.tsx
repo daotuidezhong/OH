@@ -23,7 +23,7 @@ import {
 import { canPetMove, decayPetStatsByTime, formatSleepRemaining, getSleepRemainingMs, PET_STAT_DECAY_MS, settlePetSleep, SLEEP_DURATION_MS } from "./game/pet-stats";
 import { getJournalReward } from "./game/journal-reward";
 import { getJournalStreak, localDate } from "./game/journal";
-import { canPlayTrack, fetchPlaylist, isRemotePlaybackUrl, type NeteaseAccount, type Playlist, type PlaylistTrack } from "./game/music";
+import { canPlayTrack, fetchPlaylist, isPlayMode, isRemotePlaybackUrl, nextPlayMode, pickNextIndex, type NeteaseAccount, type PlayMode, type Playlist, type PlaylistTrack } from "./game/music";
 import NeteaseShelf from "./game/NeteaseShelf";
 import { getWalkDirection, WALK_DIRECTION_ROW, WALK_REST_FRAME, type WalkDirection } from "./game/movement-direction";
 import { advanceFeeding, beginFeeding, DEFAULT_BOWL_POSITION, EMPTY_FEEDING, findBowlPlacement, normalizeBowlPosition } from "./game/feeding";
@@ -134,6 +134,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
+const PLAY_MODE_KEY = "oh-play-mode";
 const RELEASE_VERSION = "0.9.32";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
@@ -783,6 +784,12 @@ export default function Home() {
   const [backgroundPlaying, setBackgroundPlaying] = useState(false);
   const [forestOpen, setForestOpen] = useState(false);
   const [volume, setVolume] = useState(.7);
+  const [playMode, setPlayMode] = useState<PlayMode>(() => {
+    if (typeof window === "undefined") return "loop";
+    const saved = window.localStorage.getItem(PLAY_MODE_KEY);
+    return isPlayMode(saved) ? saved : "loop";
+  });
+  const shuffleHistory = useRef<number[]>([]);
   const [pomodoroNow, setPomodoroNow] = useState(Date.now());
   const [pomodoroAlert, setPomodoroAlert] = useState<PomodoroPhase | null>(null);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("unsupported");
@@ -2593,19 +2600,43 @@ export default function Home() {
     if (!audio.paused) studyMusicLink.current?.({ type: "play", playing: true, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
   }
 
-  function skipTrack(offset: number) {
+  // 上一首 / 下一首 / 放完一首接着放：按播放方式挑。随机时“上一首”回到刚才真正放过的那首
+  function skipTrack(offset: number, ended = false) {
     const playableTracks = playlist?.tracks.filter(canPlayTrack) ?? [];
-    if (!playableTracks.length) return;
+    if (!playableTracks.length) return false;
     const currentIndex = playableTracks.findIndex((track) => track.id === playingTrackId);
-    const nextIndex = currentIndex < 0 ? (offset > 0 ? 0 : playableTracks.length - 1) : (currentIndex + offset + playableTracks.length) % playableTracks.length;
-    void playTrack(playableTracks[nextIndex]);
+    if (playMode === "shuffle" && offset < 0 && !ended) {
+      const history = shuffleHistory.current;
+      while (history.length) {
+        const back = playableTracks.find((track) => track.id === history.pop());
+        if (back && back.id !== playingTrackId) {
+          void playTrack(back);
+          return true;
+        }
+      }
+    }
+    const nextIndex = pickNextIndex(playMode, playableTracks.length, currentIndex, offset, ended);
+    if (nextIndex === null) return false;
+    const next = playableTracks[nextIndex];
+    if (playMode === "shuffle" && playingTrackId !== null && next.id !== playingTrackId) shuffleHistory.current = [...shuffleHistory.current.slice(-49), playingTrackId];
+    if (next.id === playingTrackId && audioRef.current) audioRef.current.currentTime = 0;
+    void playTrack(next);
+    return true;
+  }
+
+  function changePlayMode() {
+    const next = nextPlayMode(playMode);
+    setPlayMode(next);
+    shuffleHistory.current = [];
+    try { window.localStorage.setItem(PLAY_MODE_KEY, next); } catch { /* 记不住也没关系，下次还是顺序播放 */ }
   }
 
   function finishVinylTrack() {
     if (musicSource.current !== "vinyl") return;
     setIsPlaying(false);
     if (vinylOrigin.current === "me") {
-      skipTrack(1);
+      // 顺序播放放完最后一首就停：唱片收回待机，小屋背景音乐接着放
+      if (!skipTrack(1, true)) restoreBackgroundMusic();
       return;
     }
     // 跟着 TA 放的这首先放完了：安静等几秒 TA 的下一首（TA 那边换歌会发过来），别先冒出一段小屋背景音乐
@@ -3641,6 +3672,8 @@ export default function Home() {
                     onSkip={skipTrack}
                     onSeek={seekTrack}
                     onVolume={setVolume}
+                    playMode={playMode}
+                    onPlayMode={changePlayMode}
                     onHint={(track) => { if (track.neteaseAccount) void window.gameUpdater?.netease?.prefetch([track.id]).catch(() => undefined); }}
                   /> : <>{neteaseShelf}<div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div></>}
                 </>;

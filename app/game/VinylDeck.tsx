@@ -5,7 +5,7 @@
 // 播放本身（audio 元素、和 TA 一起听的同步）仍在 page.tsx，这里只负责画面和把操作交回去。
 
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { canPlayTrack, type Playlist, type PlaylistTrack } from "./music";
+import { canPlayTrack, PLAY_MODES, type PlayMode, type Playlist, type PlaylistTrack } from "./music";
 
 type Props = {
   playlist: Playlist;
@@ -26,6 +26,9 @@ type Props = {
   onVolume: (volume: number) => void;
   /** 唱片架顶上的唱片来源（网易云登录、歌单、搜索） */
   source?: ReactNode;
+  /** 播放方式：点一下换下一种 */
+  playMode?: PlayMode;
+  onPlayMode?: () => void;
 };
 
 type Filter = "playable" | "all";
@@ -178,6 +181,16 @@ function useProgress(audioRef: RefObject<HTMLAudioElement | null>, fallbackDurat
   return { time, duration: duration || fallbackDuration };
 }
 
+// 播放方式的小图标：顺序（一条往右的箭头）、列表循环（两条首尾相接的箭头）、单曲循环（循环里一个 1）、随机（两条交叉的箭头）
+function ModeIcon({ mode }: { mode: PlayMode }) {
+  return <svg viewBox="0 0 20 20" aria-hidden="true" className="deck-icon deck-mode-icon">
+    {mode === "order" && <><path d="M3 6h10M3 10h10M3 14h6" /><path d="M14 11.5l3 2.5-3 2.5" /><path d="M12 14h5" /></>}
+    {(mode === "loop" || mode === "single") && <><path d="M4 9V8a3 3 0 0 1 3-3h9" /><path d="M13.5 2.5L16 5l-2.5 2.5" /><path d="M16 11v1a3 3 0 0 1-3 3H4" /><path d="M6.5 17.5L4 15l2.5-2.5" /></>}
+    {mode === "single" && <path d="M9.2 8.6l1.3-.9v4.6" className="deck-mode-one" />}
+    {mode === "shuffle" && <><path d="M3 6h2.5c3.5 0 5.5 8 9 8H17" /><path d="M3 14h2.5c1.4 0 2.5-1.3 3.4-3M11.1 9c.9-1.7 2-3 3.4-3H17" /><path d="M14.5 3.5L17 6l-2.5 2.5M14.5 11.5L17 14l-2.5 2.5" /></>}
+  </svg>;
+}
+
 function Icon({ name }: { name: "prev" | "next" | "play" | "pause" | "volume" }) {
   const paths = {
     prev: "M5 4h2v12H5zM16 4v12L8 10z",
@@ -189,7 +202,7 @@ function Icon({ name }: { name: "prev" | "next" | "play" | "pause" | "volume" })
   return <svg viewBox="0 0 20 20" aria-hidden="true" className={`deck-icon deck-icon-${name}`}><path d={paths[name]} /></svg>;
 }
 
-export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume, onHint, source }: Props) {
+export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume, onHint, source, playMode = "loop", onPlayMode }: Props) {
   const playableCount = playlist.tracks.filter(canPlayTrack).length;
   const loadingTrack = loadingTrackId === null ? null : playlist.tracks.find((track) => track.id === loadingTrackId) ?? (currentTrack?.id === loadingTrackId ? currentTrack : null);
   // 正在取的那首先上唱片机（封面、歌名），响了以后就是 currentTrack
@@ -217,6 +230,8 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
     setDragging(null);
   };
 
+  const [modeFlash, setModeFlash] = useState(0);
+  const modeLabel = PLAY_MODES.find((item) => item.mode === playMode)?.label ?? "列表循环";
   const status = loadingTrack ? "正在取唱片" : isPlaying ? "正在播放" : currentTrack ? "已暂停" : "待机中";
   return <section className={classes("vinyl-deck", isPlaying && "is-playing")}>
     <div className="deck-stage">
@@ -260,6 +275,11 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
       </div>
 
       <div className="deck-controls">
+        {onPlayMode && <button type="button" className="deck-mode" onClick={() => { onPlayMode(); setModeFlash((count) => count + 1); }} aria-label={`播放方式：${modeLabel}，点一下切换`} title={`${modeLabel}（点一下切换）`}>
+          <ModeIcon mode={playMode} /><span>{modeLabel}</span>
+          {/* 切换后在按钮上方冒一下新的方式，过一会儿自己消失 */}
+          {modeFlash > 0 && <em key={modeFlash} className="deck-mode-flash" aria-hidden="true">{modeLabel}</em>}
+        </button>}
         <span className="deck-controls-main">
           <button type="button" onClick={() => onSkip(-1)} aria-label="上一首"><Icon name="prev" /></button>
           <button type="button" className="deck-play" onClick={onToggle} aria-label={isPlaying ? "暂停" : "播放"}><Icon name={isPlaying ? "pause" : "play"} /></button>

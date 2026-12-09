@@ -10,7 +10,7 @@ import { formatPomodoroTime, getPomodoroRemaining, type PomodoroState } from "..
 import type { PlannerState } from "../game/planner/planner";
 import {
   buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, createMusicClock, encodeMusicPing, encodeMusicPong, encodeMusicSignal, encodePoke, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
-  normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
+  normalizeRoomCode, parseStudyMessage, planMessages, taskEvents, encodeTaskEvent, describeTaskEvent, type SharedPlan, type StudyConfig,
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
@@ -358,6 +358,13 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
           addLog("partner", "（拍了拍我）");
           continue;
         }
+        if (message.kind === "task") {
+          // TA 做完 / 删掉了任务：底部提示一下，纸条本里记一笔
+          const said = describeTaskEvent(message.event);
+          setNotice(`${PARTNER} ${said}`);
+          addLog("partner", `（${said}）`);
+          continue;
+        }
         if (message.kind === "chat") {
           addBubble(partnerSideRef.current, message.text);
           addLog("partner", message.text);
@@ -432,6 +439,16 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
       sendingPlan.current = false;
     }
   }, [bridge]);
+  // 我做完（拖进完成文件夹）或删掉了任务：TA 在的话告诉 TA 一声，我的纸条本里也记一笔
+  const lastTasks = useRef(planner.tasks);
+  useEffect(() => {
+    const before = lastTasks.current;
+    lastTasks.current = planner.tasks;
+    if (before === planner.tasks || !bridge || !partnerOnline) return;
+    for (const event of taskEvents(before, planner.tasks)) {
+      void bridge.send(encodeTaskEvent(event)).then((sent) => { if (sent) addLog("me", `（${describeTaskEvent(event)}）`); }).catch(() => undefined);
+    }
+  }, [planner.tasks, bridge, partnerOnline, addLog]);
   useEffect(() => {
     if (!partnerOnline || !myPlanSignature) return;
     const timer = window.setTimeout(sendMyPlan, partnerWasOnline.current ? PLAN_DEBOUNCE_MS : 800);

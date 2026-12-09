@@ -13,7 +13,7 @@ const file = fileURLToPath(new URL("../app/game/VinylDeck.tsx", import.meta.url)
 const source = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const compiled = { exports: {} };
 // VinylDeck 只从 ./music 拿 canPlayTrack，这里照着同一个规则给一份
-const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount) };
+const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount), PLAY_MODES: [{ mode: "order", label: "顺序播放" }, { mode: "loop", label: "列表循环" }, { mode: "single", label: "单曲循环" }, { mode: "shuffle", label: "随机播放" }] };
 new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
 const { default: VinylDeck, formatClock } = compiled.exports;
 
@@ -104,4 +104,14 @@ test("outside the study room the main screen shows what is playing, with pause a
 
   const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
   assert.match(page, /\{currentTrack && !studyOpen && overlay !== "music" && <NowPlaying[\s\S]*onToggle=\{togglePlayback\}[\s\S]*onOpen=\{\(\) => openOverlay\("music"\)\}[\s\S]*onStop=\{stopVinyl\}/);
+});
+
+test("the deck shows the play mode and the page remembers it", () => {
+  const html = render({ playMode: "shuffle", onPlayMode() {} });
+  assert.match(html, /class="deck-mode"[^>]*aria-label="播放方式：随机播放，点一下切换"/);
+  assert.match(html, /<span>随机播放<\/span>/, "读屏和悬停能读到当前方式");
+  const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
+  assert.match(page, /playMode=\{playMode\}\s*onPlayMode=\{changePlayMode\}/);
+  assert.match(page, /if \(!skipTrack\(1, true\)\) restoreBackgroundMusic\(\);/);
+  assert.match(page, /localStorage\.setItem\(PLAY_MODE_KEY, next\)/);
 });

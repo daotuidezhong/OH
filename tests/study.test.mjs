@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import {
   buildSharedPlan, createPlanAssembler, decodeSharedPlan, encodePoke, encodeSharedPlan, isStudyConfig, parseStudyMessage,
-  PLAN_CHUNK, PLAN_PREFIX, planMessages, sharedItemsAt, sharedWeekDates, studyRoomCredentials,
+  PLAN_CHUNK, PLAN_PREFIX, planMessages, sharedItemsAt, sharedWeekDates, studyRoomCredentials, taskEvents, encodeTaskEvent, describeTaskEvent, TASK_PREFIX,
 } from "../app/study/protocol.ts";
 import { roomCredentials } from "../app/theater/protocol.ts";
 import { INITIAL_PLANNER } from "../app/game/planner/planner.ts";
@@ -390,4 +390,40 @@ test("listening together: TA's click is cued early, the follower checks the time
   assert.match(page, /\["seeked", "waiting", "playing", "emptied"\]/);
   const study = await read("../electron/study.cjs");
   assert.match(study, /const POLL_MS = 150;/);
+});
+
+test("finishing or deleting tasks becomes one short note for TA", () => {
+  const t = (id, title, completedAt = null) => ({ id, title, completedAt });
+  const before = [t("a", "背单词"), t("b", "刷题"), t("c", "交报告"), t("d", "旧的", "2026-12-01T10:00:00"), t("e", "跑步")];
+  const after = [t("a", "背单词", "2026-12-09T10:00:00"), t("b", "刷题"), t("e", "跑步")];
+  assert.deepEqual(taskEvents(before, after), [
+    { type: "done", title: "背单词", count: 1 },
+    { type: "remove", title: "交报告", count: 2 },
+  ]);
+  assert.deepEqual(taskEvents(before, before), [], "没变化不发");
+  assert.deepEqual(taskEvents([t("a", "背单词", "x")], [t("a", "背单词", "y")]), [], "早就做完的不再算一次");
+
+  for (const event of taskEvents(before, after)) {
+    const raw = encodeTaskEvent(event);
+    assert.ok(raw.startsWith(TASK_PREFIX));
+    assert.deepEqual(parseStudyMessage(raw), { kind: "task", event });
+  }
+  assert.equal(describeTaskEvent({ type: "done", title: "背单词", count: 1 }), "完成了「背单词」");
+  assert.equal(describeTaskEvent({ type: "remove", title: "交报告", count: 2 }), "删掉了「交报告」等 2 个任务");
+
+  // 标题里的冒号、换行、隐藏符号都不会把信号弄乱；太长的截短
+  const tricky = encodeTaskEvent({ type: "remove", title: "a:b\n⁣OH:POKE:x" + "很长".repeat(40), count: 1 });
+  const parsed = parseStudyMessage(tricky);
+  assert.equal(parsed.kind, "task");
+  assert.ok(parsed.event.title.startsWith("a:b OH:POKE:x"));
+  assert.ok(parsed.event.title.length <= 40);
+  assert.equal(parseStudyMessage(`${TASK_PREFIX}done:0:x`), null);
+  assert.equal(parseStudyMessage(`${TASK_PREFIX}eat:1:x`), null);
+  assert.equal(parseStudyMessage(`${TASK_PREFIX}done:1:%E0%A4%A`), null);
+});
+
+test("the study room tells TA about finished or deleted tasks and logs them", async () => {
+  const room = await readFile(new URL("../app/study/StudyRoom.tsx", import.meta.url), "utf8");
+  assert.match(room, /message\.kind === "task"[\s\S]*setNotice\(`\$\{PARTNER\} \$\{said\}`\)[\s\S]*addLog\("partner", `（\$\{said\}）`\)/);
+  assert.match(room, /taskEvents\(before, planner\.tasks\)[\s\S]*bridge\.send\(encodeTaskEvent\(event\)\)[\s\S]*addLog\("me"/);
 });

@@ -1,7 +1,7 @@
 // 自习室的纯规则：房间名、聊天、互相分享计划板。主进程、自习室界面和测试共用。
 // 自习室和放映厅一样走 VideoTogether 的聊天通道（见 electron/study.cjs），只是不放视频：
 // 普通文字就是聊天；以 ⁣（看不见的分隔符）开头的是控制信号，界面不显示。
-import { courseOccurrences, sortPlannerItems, taskItem, startOfWeek, addDays, getTeachingWeek, PLANNER_COLORS, PLANNER_SLOTS, type PlannerColor, type PlannerSlot, type PlannerState } from "../game/planner/planner.ts";
+import { courseOccurrences, sortPlannerItems, taskItem, startOfWeek, addDays, getTeachingWeek, PLANNER_COLORS, PLANNER_SLOTS, type PlannerColor, type PlannerSlot, type PlannerState, type PlannerTask } from "../game/planner/planner.ts";
 import { cleanChatText, normalizeRoomCode, type TheaterConfig } from "../theater/protocol.ts";
 import { POMODORO_BREAK_MS, POMODORO_FOCUS_MS, type PomodoroPhase, type PomodoroState, type PomodoroStatus } from "../game/pomodoro.ts";
 
@@ -60,6 +60,7 @@ export type StudyMessage =
   | { kind: "music"; signal: MusicSignal }
   | { kind: "poke" }
   | { kind: "musicClock"; clock: MusicClockMessage }
+  | { kind: "task"; event: TaskEvent }
   | { kind: "control" };
 
 /** 从自己的计划板生成要分享的计划：本周和下周的课程、待办（做完的也带上，打个勾）。 */
@@ -162,6 +163,10 @@ export function parseStudyMessage(raw: unknown): StudyMessage | null {
     return signal ? { kind: "pomodoro", signal } : null;
   }
   if (raw.startsWith(POKE_PREFIX)) return { kind: "poke" };
+  if (raw.startsWith(TASK_PREFIX)) {
+    const event = decodeTaskEvent(raw);
+    return event ? { kind: "task", event } : null;
+  }
   if (raw.startsWith(MUSIC_CLOCK_PREFIX)) {
     const clock = decodeMusicClock(raw);
     return clock ? { kind: "musicClock", clock } : null;
@@ -207,6 +212,51 @@ export function sharedWeekDates(plan: SharedPlan, weekIndex: number) {
 export const POKE_PREFIX = `${CONTROL}OH:POKE:`;
 export function encodePoke(now = Date.now()) {
   return `${POKE_PREFIX}${now.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+}
+
+// 任务动态：我做完（拖进完成文件夹）或删掉了任务，告诉 TA 一声。
+// 一次删一大堆（清空完成文件夹）只发一条：“删掉了「第一项」等 n 个任务”
+export const TASK_PREFIX = `${CONTROL}OH:TASK:`;
+export type TaskEventType = "done" | "remove";
+export type TaskEvent = { type: TaskEventType; title: string; count: number };
+const TASK_TITLE_MAX = 40;
+
+/** 计划板前后对比：哪些任务刚做完、哪些被删掉了（每种合成一条） */
+export function taskEvents(before: readonly PlannerTask[], after: readonly PlannerTask[]): TaskEvent[] {
+  const now = new Map(after.map((task) => [task.id, task]));
+  const done: string[] = [];
+  const removed: string[] = [];
+  for (const task of before) {
+    const next = now.get(task.id);
+    if (!next) removed.push(task.title);
+    else if (!task.completedAt && next.completedAt) done.push(next.title);
+  }
+  const events: TaskEvent[] = [];
+  if (done.length) events.push({ type: "done", title: done[0], count: done.length });
+  if (removed.length) events.push({ type: "remove", title: removed[0], count: removed.length });
+  return events;
+}
+
+export function encodeTaskEvent(event: TaskEvent) {
+  const title = cleanChatText(event.title).slice(0, TASK_TITLE_MAX);
+  return `${TASK_PREFIX}${event.type}:${Math.max(1, Math.min(999, Math.floor(event.count)))}:${encodeURIComponent(title)}`;
+}
+
+export function decodeTaskEvent(raw: string): TaskEvent | null {
+  const match = /^(done|remove):(\d{1,3}):(.*)$/.exec(raw.slice(TASK_PREFIX.length));
+  if (!match) return null;
+  let title: string;
+  try { title = decodeURIComponent(match[3]); } catch { return null; }
+  title = cleanChatText(title).slice(0, TASK_TITLE_MAX);
+  const count = Number(match[2]);
+  if (!title || count < 1) return null;
+  return { type: match[1] as TaskEventType, title, count };
+}
+
+/** 显示用：“完成了「背单词」” / “删掉了「刷题」等 3 个任务” */
+export function describeTaskEvent(event: TaskEvent) {
+  const verb = event.type === "done" ? "完成了" : "删掉了";
+  return event.count > 1 ? `${verb}「${event.title}」等 ${event.count} 个任务` : `${verb}「${event.title}」`;
 }
 
 export const POMO_PREFIX = `${CONTROL}OH:POMO:`;
