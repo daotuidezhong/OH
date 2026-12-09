@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
+import NowPlaying from "./game/NowPlaying";
 import { getFurnitureTarget, type Point } from "./game/furniture";
 import { getFoshanTimePeriod, type TimePeriod } from "./game/time-period";
 import { getWeatherKind, type WeatherKind } from "./game/weather";
@@ -810,13 +811,13 @@ export default function Home() {
   const musicSource = useRef<"background" | "vinyl">("background");
   const vinylSelection = useRef(0);
   const vinylOrigin = useRef<"me" | "partner">("me");
-  // 网易云歌单：打开时先把前面一批歌的播放地址取好；正在放的那首之后的几首也提前取好（切歌、自动下一首时不用等）
+  // 网易云歌单：打开时先把前面一批歌的播放地址取好；正在放的那首之后的几首和上一首也提前取好（切歌、自动下一首时不用等）
   useEffect(() => {
     const netease = window.gameUpdater?.netease;
     if (!netease || !playlist) return;
     const ids = playlist.tracks.filter((track) => track.neteaseAccount).map((track) => track.id);
     const at = currentTrack ? ids.indexOf(currentTrack.id) : -1;
-    const wanted = at >= 0 ? ids.slice(at + 1, at + 4) : ids.slice(0, 30);
+    const wanted = at >= 0 ? [...ids.slice(at + 1, at + 4), ...ids.slice(Math.max(0, at - 1), at)] : ids.slice(0, 30);
     if (wanted.length) void netease.prefetch(wanted).catch(() => undefined);
   }, [playlist, currentTrack]);
   const vinylRequest = useRef(0);
@@ -2614,7 +2615,12 @@ export default function Home() {
   }
 
   function exitNeteaseShelf() {
-    if (!currentTrack?.neteaseAccount) return;
+    if (currentTrack?.neteaseAccount) stopVinyl();
+  }
+
+  // 停掉唱片并收起来：TA 正跟着我听的话，告诉 TA 停了
+  function stopVinyl() {
+    if (!currentTrack) return;
     if (musicSource.current === "vinyl" && vinylOrigin.current === "me") {
       studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: 0 });
     }
@@ -3400,6 +3406,16 @@ export default function Home() {
             <span className="christmas-stocking" aria-hidden="true" />
             <span className="christmas-play-state" aria-hidden="true" />
           </button>
+          {currentTrack && !studyOpen && overlay !== "music" && <NowPlaying
+            track={currentTrack}
+            isPlaying={isPlaying}
+            loading={loadingTrackId === currentTrack.id}
+            audioRef={audioRef}
+            onToggle={togglePlayback}
+            onSkip={skipTrack}
+            onOpen={() => openOverlay("music")}
+            onStop={stopVinyl}
+          />}
         </header>
 
         <aside className="pet-status">
@@ -3621,6 +3637,7 @@ export default function Home() {
                     onSkip={skipTrack}
                     onSeek={seekTrack}
                     onVolume={setVolume}
+                    onHint={(track) => { if (track.neteaseAccount) void window.gameUpdater?.netease?.prefetch([track.id]).catch(() => undefined); }}
                   /> : <div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div>}
                 </>
               )}

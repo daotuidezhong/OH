@@ -141,7 +141,12 @@ export default function NeteaseShelf({ api, onSelect, onLogout }: {
         <input type="search" aria-label="搜索网易云歌曲" placeholder="搜歌名或歌手" maxLength={100} value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
         <button type="submit" disabled={busy || !query.trim()} aria-label="搜索">搜索</button>
       </form>
-      <button type="button" className="netease-quiet" disabled={busy} onClick={() => void run(async () => setLists(await api.playlists()))} aria-label="刷新歌单">刷新</button>
+      <button type="button" className="netease-quiet" disabled={busy} onClick={() => void run(async () => {
+        // 歌单列表和正在看的这张歌单都重新取一遍（平时切歌单会用十分钟内取过的）
+        const [next, current] = await Promise.all([api.playlists(), listId ? api.tracks(Number(listId), true) : Promise.resolve(null)]);
+        setLists(next);
+        if (current) onSelect(current);
+      })} aria-label="刷新歌单">刷新</button>
       <button type="button" className="netease-quiet" disabled={busy} onClick={() => void run(async () => {
         await api.logout();
         setNickname("");

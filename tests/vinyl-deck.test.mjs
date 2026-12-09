@@ -45,7 +45,7 @@ test("while a record plays, the arm is down, the label spins and the row shows t
   const html = render({ currentTrack: playlist.tracks[0], isPlaying: true, together: true });
   assert.match(html, /class="vinyl-deck is-playing"/);
   assert.match(html, /class="deck-record current playing"/);
-  assert.match(html, /class="deck-arm on"/);
+  assert.match(html, /class="deck-tonearm on"/, "放歌时唱臂落下");
   assert.match(html, /NOW SPINNING/);
   assert.match(html, /class="crate-row current playing"[\s\S]*crate-eq/);
   assert.match(html, /和 TA 一起听/);
@@ -57,4 +57,51 @@ test("the page hands seeking to the player and shares the new spot with TA", () 
   const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
   assert.match(page, /<VinylDeck[\s\S]*together=\{studyOpen && studyTogether\}[\s\S]*onSeek=\{seekTrack\}/);
   assert.match(page, /function seekTrack\(seconds: number\) \{[\s\S]*audio\.currentTime = Math\.max\(0, seconds\);[\s\S]*studyMusicLink\.current\?\.\(\{ type: "play", playing: true, trackId: currentTrack\.id, positionMs: audio\.currentTime \* 1000 \}\)/);
+});
+
+test("asks NetEase for small covers sized to where they are shown", () => {
+  const { coverAt } = compiled.exports;
+  assert.equal(coverAt("https://p1.music.126.net/a/b.jpg", 96), "https://p1.music.126.net/a/b.jpg?param=96y96");
+  assert.equal(coverAt("https://p1.music.126.net/a/b.jpg?x=1", 300), "https://p1.music.126.net/a/b.jpg?x=1&param=300y300");
+  assert.equal(coverAt("https://p1.music.126.net/a/b.jpg?param=40y40", 96), "https://p1.music.126.net/a/b.jpg?param=40y40");
+  assert.equal(coverAt("https://example.test/1.jpg", 96), "https://example.test/1.jpg");
+  assert.equal(coverAt("", 96), "");
+});
+
+test("a long playlist draws its first rows at once and the rest while scrolling", () => {
+  const many = Array.from({ length: 1000 }, (_, index) => track(index + 1, `歌 ${index + 1}`));
+  const big = { ...playlist, trackCount: many.length, tracks: many };
+  const html = render({ playlist: big });
+  assert.equal((html.match(/class="crate-row/g) ?? []).length, 150);
+  assert.match(html, /全部 <i>1000<\/i>/);
+  // 正在放第 600 首：至少画到它后面一点，好让列表滚到它那里
+  const playing = render({ playlist: big, currentTrack: many[599], isPlaying: true });
+  assert.equal((playing.match(/class="crate-row/g) ?? []).length, 619);
+  assert.match(playing, />600<\/span>|crate-eq/);
+});
+
+// 主界面左上角的“正在播放”小牌子
+const nowFile = fileURLToPath(new URL("../app/game/NowPlaying.tsx", import.meta.url));
+const nowSource = ts.transpileModule(readFileSync(nowFile, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+const nowCompiled = { exports: {} };
+new Function("require", "module", "exports", nowSource)((name) => (name === "./VinylDeck" ? compiled.exports : require(name)), nowCompiled, nowCompiled.exports);
+const NowPlaying = nowCompiled.exports.default;
+
+test("outside the study room the main screen shows what is playing, with pause and skip", () => {
+  const props = { track: { ...playlist.tracks[0], cover: "https://p1.music.126.net/c.jpg" }, loading: false, audioRef: { current: null }, onToggle() {}, onSkip() {}, onOpen() {}, onStop() {} };
+  const playingHtml = renderToStaticMarkup(React.createElement(NowPlaying, { ...props, isPlaying: true }));
+  assert.match(playingHtml, /class="now-playing is-playing"/);
+  assert.match(playingHtml, /正在播放/);
+  assert.match(playingHtml, /Beauté/);
+  assert.match(playingHtml, /歌手 1/);
+  assert.match(playingHtml, /aria-label="暂停"/);
+  assert.match(playingHtml, /aria-label="上一首"[\s\S]*aria-label="下一首"/);
+  assert.match(playingHtml, /c\.jpg\?param=96y96/);
+  const paused = renderToStaticMarkup(React.createElement(NowPlaying, { ...props, isPlaying: false }));
+  assert.match(paused, /class="now-playing"/);
+  assert.match(paused, /已暂停/);
+  assert.match(paused, /aria-label="播放"/);
+
+  const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
+  assert.match(page, /\{currentTrack && !studyOpen && overlay !== "music" && <NowPlaying[\s\S]*onToggle=\{togglePlayback\}[\s\S]*onOpen=\{\(\) => openOverlay\("music"\)\}[\s\S]*onStop=\{stopVinyl\}/);
 });

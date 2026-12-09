@@ -3,7 +3,7 @@
 // 黑胶唱片机界面：左边一台唱片机（唱片转、唱臂落下、进度可拖动），右边一排唱片架（默认只列能放的歌）。
 // 播放本身（audio 元素、和 TA 一起听的同步）仍在 page.tsx，这里只负责画面和把操作交回去。
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { canPlayTrack, type Playlist, type PlaylistTrack } from "./music";
 
 type Props = {
@@ -17,6 +17,8 @@ type Props = {
   /** 在自习室里、TA 也在：操作会同步给 TA */
   together: boolean;
   onPlay: (track: PlaylistTrack) => void;
+  /** 鼠标移到一首歌上：可以先去取它的播放地址 */
+  onHint?: (track: PlaylistTrack) => void;
   onToggle: () => void;
   onSkip: (offset: number) => void;
   onSeek: (seconds: number) => void;
@@ -24,6 +26,125 @@ type Props = {
 };
 
 type Filter = "playable" | "all";
+
+// 唱臂：和唱片用同一套坐标（整个机座 130 × 100，唱盘圆心 (52, 49.6)、唱片半径约 39）。
+// 支点在右上 (112, 20)，臂长 64：放歌时转 37.4° 唱针正好落在离圆心 30 的唱纹上；停下时转回 -6.3° 搁在右边的托架上。
+const ARM_PIVOT = { x: 112, y: 20 };
+function Tonearm({ on }: { on: boolean }) {
+  return <svg className={`deck-tonearm ${on ? "on" : ""}`} viewBox="0 0 130 100" aria-hidden="true">
+    <defs>
+      <linearGradient id="deck-arm-metal" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0" stopColor="#8f8a84" /><stop offset=".45" stopColor="#f4f1ec" /><stop offset=".6" stopColor="#d9d4cd" /><stop offset="1" stopColor="#7d7872" />
+      </linearGradient>
+      <radialGradient id="deck-arm-base" cx=".38" cy=".35" r=".7">
+        <stop offset="0" stopColor="#5c5853" /><stop offset=".7" stopColor="#2f2b28" /><stop offset="1" stopColor="#1c1917" />
+      </radialGradient>
+      <radialGradient id="deck-arm-cap" cx=".35" cy=".3" r=".75">
+        <stop offset="0" stopColor="#ffffff" /><stop offset=".5" stopColor="#cfc9c1" /><stop offset="1" stopColor="#77716b" />
+      </radialGradient>
+    </defs>
+    {/* 托架：停着的时候唱臂搁在这里 */}
+    <g className="deck-arm-rest">
+      <rect x="113.4" y="57.5" width="4" height="6.5" rx="1" fill="#2a2522" />
+      <path d="M112.2 57.6 h6.4 v1.4 a3.2 2.2 0 0 1 -6.4 0 z" fill="#b9b2a9" stroke="#2a2522" strokeWidth=".5" />
+    </g>
+    {/* 底座 */}
+    <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r="10.5" fill="#24201d" />
+    <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r="9" fill="url(#deck-arm-base)" stroke="#6e6a66" strokeWidth=".8" />
+    {[45, 135, 225, 315].map((angle) => <circle key={angle} cx={ARM_PIVOT.x + 7 * Math.cos(angle * Math.PI / 180)} cy={ARM_PIVOT.y + 7 * Math.sin(angle * Math.PI / 180)} r=".7" fill="#8a847d" />)}
+    {/* 转动的部分：在本地坐标里画，支点在原点，唱针在 (0, 64) */}
+    <g className="deck-arm-swing">
+      <g transform={`translate(${ARM_PIVOT.x} ${ARM_PIVOT.y})`}>
+        {/* 配重 */}
+        <rect x="-4.6" y="-17" width="9.2" height="10" rx="2" fill="url(#deck-arm-metal)" stroke="#2a2522" strokeWidth=".6" />
+        <path d="M-4.6 -14 h9.2 M-4.6 -11.5 h9.2" stroke="#6f6a64" strokeWidth=".45" />
+        <rect x="-1.1" y="-8" width="2.2" height="4" fill="#8f8a84" />
+        {/* 臂管 */}
+        <rect x="-1.5" y="-2" width="3" height="54" rx="1.5" fill="url(#deck-arm-metal)" stroke="#2a2522" strokeWidth=".5" />
+        <path d="M-.3 0 v50" stroke="#ffffff" strokeOpacity=".7" strokeWidth=".5" />
+        {/* 唱头壳：往里偏一点角度，唱针尖正好在 (0, 64) */}
+        <g transform="rotate(22 0 64)">
+          <path d="M-1.5 50 L-3.4 54 h6.8 L1.5 50 z" fill="#d9d4cd" stroke="#2a2522" strokeWidth=".45" />
+          <rect x="-3.6" y="53.6" width="7.2" height="9" rx="1.2" fill="#2f2a27" stroke="#141110" strokeWidth=".5" />
+          <rect x="-2.6" y="55" width="5.2" height="4.4" rx=".6" fill="#e2586b" />
+          <path d="M3.6 55.5 h2.8 a1 1 0 0 1 0 2 h-2.8" fill="none" stroke="#cfc9c1" strokeWidth=".8" strokeLinecap="round" />
+          <path d="M-.6 62.6 L0 64.2 L.6 62.6 z" fill="#f2c464" />
+        </g>
+      </g>
+    </g>
+    {/* 支点盖 */}
+    <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r="4.2" fill="url(#deck-arm-cap)" stroke="#2a2522" strokeWidth=".6" />
+    <circle cx={ARM_PIVOT.x} cy={ARM_PIVOT.y} r="1.2" fill="#3a3531" />
+  </svg>;
+}
+
+/** 网易云封面原图常有上千像素：按要显示的大小要一张小图，列表一下就出来 */
+export function coverAt(url: string, size: number) {
+  if (!/^https?:\/\/[^/]*music\.126\.net\//.test(url) || url.includes("param=")) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}param=${size}y${size}`;
+}
+
+const CRATE_FIRST = 150;
+const CRATE_MORE = 200;
+
+type CrateProps = {
+  listRef: RefObject<HTMLOListElement | null>;
+  name: string;
+  tracks: PlaylistTrack[];
+  numbers: Map<number, number>;
+  currentId: number | null;
+  loadingId: number | null;
+  isPlaying: boolean;
+  onPlay: (track: PlaylistTrack) => void;
+  onToggle: () => void;
+  onHint?: (track: PlaylistTrack) => void;
+};
+
+/**
+ * 唱片架的歌单。单独拎出来并 memo：播放进度每秒变好几次，不让它带着几千行一起重画。
+ * 几千首的歌单先画前 150 行，往下滚快到底了再接着画。
+ */
+const CrateList = memo(function CrateList({ listRef, name, tracks, numbers, currentId, loadingId, isPlaying, onPlay, onToggle, onHint }: CrateProps) {
+  const currentAt = currentId === null ? -1 : tracks.findIndex((track) => track.id === currentId);
+  const [limit, setLimit] = useState(CRATE_FIRST);
+  const [listKey, setListKey] = useState(tracks);
+  if (listKey !== tracks) {
+    setListKey(tracks);
+    setLimit(CRATE_FIRST);
+  }
+  const shownCount = Math.min(tracks.length, Math.max(limit, currentAt + 20));
+  const hintTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(hintTimer.current), []);
+  const hint = (track: PlaylistTrack) => {
+    if (!onHint) return;
+    window.clearTimeout(hintTimer.current);
+    hintTimer.current = window.setTimeout(() => onHint(track), 120);
+  };
+  return <ol className="crate-list" ref={listRef} aria-label={`${name}，${tracks.length} 首`} onScroll={(event) => {
+    const list = event.currentTarget;
+    if (shownCount < tracks.length && list.scrollTop + list.clientHeight > list.scrollHeight - 600) setLimit(shownCount + CRATE_MORE);
+  }}>
+    {tracks.slice(0, shownCount).map((track) => {
+      const current = currentId === track.id;
+      const loading = loadingId === track.id;
+      const playable = canPlayTrack(track);
+      return <li key={track.id}>
+        <button
+          type="button"
+          className={classes("crate-row", (current || loading) && "current", current && isPlaying && "playing", loading && "loading", !playable && "unavailable")}
+          onClick={() => (current && playable ? onToggle() : onPlay(track))}
+          onPointerEnter={() => { if (playable && !current) hint(track); }}
+          aria-label={playable ? `${current && isPlaying ? "暂停" : "播放"} ${track.name}，${track.artist}` : `${track.name}，当前受网易云版权或会员限制`}
+        >
+          <span className="crate-index">{loading ? <span className="crate-spinner" aria-label="正在取唱片" /> : current && isPlaying ? <span className="crate-eq" aria-hidden="true"><i /><i /><i /></span> : String(numbers.get(track.id) ?? 0).padStart(2, "0")}</span>
+          <span className="crate-cover">{track.cover ? <img src={coverAt(track.cover, 96)} alt="" loading="lazy" decoding="async" /> : null}</span>
+          <span className="crate-text"><b>{track.name}</b><small>{track.artist}</small></span>
+          <span className="crate-meta">{!playable ? <em>暂不可播</em> : track.duration ? formatClock(track.duration / 1000) : ""}</span>
+        </button>
+      </li>;
+    })}
+  </ol>;
+});
 
 function classes(...names: unknown[]) {
   return names.filter((name): name is string => typeof name === "string" && name !== "").join(" ");
@@ -65,7 +186,7 @@ function Icon({ name }: { name: "prev" | "next" | "play" | "pause" | "volume" })
   return <svg viewBox="0 0 20 20" aria-hidden="true" className={`deck-icon deck-icon-${name}`}><path d={paths[name]} /></svg>;
 }
 
-export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume }: Props) {
+export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume, onHint }: Props) {
   const playableCount = playlist.tracks.filter(canPlayTrack).length;
   const loadingTrack = loadingTrackId === null ? null : playlist.tracks.find((track) => track.id === loadingTrackId) ?? (currentTrack?.id === loadingTrackId ? currentTrack : null);
   // 正在取的那首先上唱片机（封面、歌名），响了以后就是 currentTrack
@@ -74,7 +195,9 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
   const { time, duration } = useProgress(audioRef, (currentTrack?.duration ?? 0) / 1000);
   const [dragging, setDragging] = useState<number | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const shown = filter === "playable" ? playlist.tracks.filter(canPlayTrack) : playlist.tracks;
+  const shown = useMemo(() => (filter === "playable" ? playlist.tracks.filter(canPlayTrack) : playlist.tracks), [filter, playlist.tracks]);
+  // 每首歌在歌单里是第几首：算一次（原来每行都在整张歌单里找一遍，几千首时很卡）
+  const numbers = useMemo(() => new Map(playlist.tracks.map((track, index) => [track.id, index + 1])), [playlist.tracks]);
   const position = dragging ?? time;
   const progress = duration ? Math.min(1, position / duration) : 0;
 
@@ -97,10 +220,10 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
       <div className="deck-plinth">
         <div className="deck-platter">
           <div className={classes("deck-record", shownTrack && "current", isPlaying && !loadingTrack && "playing", loadingTrack && "loading")}>
-            <span className="deck-label">{shownTrack?.cover ? <img src={shownTrack.cover} alt="" /> : <b>OH</b>}</span>
+            <span className="deck-label">{shownTrack?.cover ? <img src={coverAt(shownTrack.cover, 300)} alt="" /> : <b>OH</b>}</span>
           </div>
         </div>
-        <span className={`deck-arm ${isPlaying ? "on" : ""}`} aria-hidden="true"><i /></span>
+        <Tonearm on={isPlaying} />
         <span className="deck-light" aria-hidden="true" />
       </div>
 
@@ -142,27 +265,7 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
           <button type="button" role="tab" aria-selected={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>全部 <i>{playlist.tracks.length}</i></button>
         </div>
       </header>
-      <ol className="crate-list" ref={listRef} aria-label={`${playlist.name}，${shown.length} 首`}>
-        {shown.map((track) => {
-          const index = playlist.tracks.indexOf(track);
-          const current = currentTrack?.id === track.id;
-          const loading = loadingTrackId === track.id;
-          const playable = canPlayTrack(track);
-          return <li key={track.id}>
-            <button
-              type="button"
-              className={classes("crate-row", (current || loading) && "current", current && isPlaying && "playing", loading && "loading", !playable && "unavailable")}
-              onClick={() => (current && playable ? onToggle() : onPlay(track))}
-              aria-label={playable ? `${current && isPlaying ? "暂停" : "播放"} ${track.name}，${track.artist}` : `${track.name}，当前受网易云版权或会员限制`}
-            >
-              <span className="crate-index">{loading ? <span className="crate-spinner" aria-label="正在取唱片" /> : current && isPlaying ? <span className="crate-eq" aria-hidden="true"><i /><i /><i /></span> : String(index + 1).padStart(2, "0")}</span>
-              <span className="crate-cover">{track.cover ? <img src={track.cover} alt="" loading="lazy" /> : null}</span>
-              <span className="crate-text"><b>{track.name}</b><small>{track.artist}</small></span>
-              <span className="crate-meta">{!playable ? <em>暂不可播</em> : track.duration ? formatClock(track.duration / 1000) : ""}</span>
-            </button>
-          </li>;
-        })}
-      </ol>
+      <CrateList listRef={listRef} name={playlist.name} tracks={shown} numbers={numbers} currentId={currentTrack?.id ?? null} loadingId={loadingTrackId} isPlaying={isPlaying} onPlay={onPlay} onToggle={onToggle} onHint={onHint} />
     </div>
   </section>;
 }

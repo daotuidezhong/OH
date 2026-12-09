@@ -10,7 +10,7 @@ export type NeteaseAccount = {
   checkLogin(): Promise<{ code: 800 | 801 | 802 } | { code: 803; nickname: string }>;
   logout(): Promise<void>;
   playlists(): Promise<NeteasePlaylist[]>;
-  tracks(id: number): Promise<Playlist>;
+  tracks(id: number, fresh?: boolean): Promise<Playlist>;
   search(query: string, page: number): Promise<{ playlist: Playlist; more: boolean }>;
   track(id: number): Promise<PlaylistTrack | null>;
   stream(id: number, fresh?: boolean): Promise<string | null>;

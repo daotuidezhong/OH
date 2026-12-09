@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,7 +65,7 @@ test("NetEase keeps credentials local, loads all playlist pages, and resolves ac
   assert.equal((await client.playlists()).length, 52);
   assert.deepEqual(playlistCalls, [0, 50]);
   const playlist = await client.tracks(1);
-  assert.deepEqual(trackCalls, [100, 3]);
+  assert.deepEqual(trackCalls, [103], "一批最多 500 首");
   assert.equal(playlist.tracks.length, 103);
   assert.deepEqual(playlist.tracks.slice(0, 2).map((track) => track.id), [1, 2]);
   assert.equal(playlist.tracks[0].playbackUrl, null);
@@ -139,4 +139,43 @@ test("stream URLs are fetched in batches, shared while in flight, and an unplaya
   assert.deepEqual(calls.at(-1), "3", "放不了的歌一分钟后再点会重新问");
   await client.stream(2);
   assert.notEqual(calls.at(-1), "2", "能放的地址还在有效期内");
+});
+
+test("switching playlists is quick: details already in the playlist are reused, the rest load in parallel batches, and a list is remembered", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "oh-netease-lists-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const credentialFile = join(directory, "session.bin");
+  await writeFile(credentialFile, "sealed");
+  const calls = [];
+  const song = (id) => ({ id, name: `Song ${id}`, ar: [{ name: "Artist" }], al: { picUrl: "" }, dt: 1000 });
+  let detailCalls = 0;
+  const client = createNeteaseAccount({
+    credentialFile,
+    safeStorage: { isEncryptionAvailable: () => true, decryptString: () => "MUSIC_U=x" },
+    loadApi: () => ({
+      login_status: async () => ({ body: { code: 200, data: { code: 200, account: { id: 1 }, profile: { userId: 1, nickname: "n" } } } }),
+      playlist_detail: async () => {
+        detailCalls += 1;
+        // 前 100 首详情随歌单一起回来，其余 1100 首只有编号
+        return { body: { code: 200, playlist: { name: "Big", trackIds: Array.from({ length: 1200 }, (_, i) => ({ id: i + 1 })), tracks: Array.from({ length: 100 }, (_, i) => song(i + 1)) } } };
+      },
+      song_detail: async ({ ids }) => {
+        const values = ids.split(",").map(Number);
+        calls.push(values.length);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { body: { code: 200, songs: values.map(song) } };
+      },
+    }),
+  });
+  const started = Date.now();
+  const list = await client.tracks(7);
+  assert.equal(list.tracks.length, 1200);
+  assert.deepEqual(list.tracks.slice(0, 3).map((track) => track.id), [1, 2, 3]);
+  assert.equal(list.tracks[1199].id, 1200, "顺序不乱");
+  assert.deepEqual(calls.sort((a, b) => b - a), [500, 500, 100], "只问缺的 1100 首，每批 500");
+  assert.ok(Date.now() - started < 55, "三批同时问");
+  await client.tracks(7);
+  assert.equal(detailCalls, 1, "切回来直接用记住的");
+  await client.tracks(7, true);
+  assert.equal(detailCalls, 2, "刷新时重新取");
 });

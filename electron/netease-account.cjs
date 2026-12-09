@@ -5,6 +5,9 @@ const LOGIN_EXPIRY_MS = 5 * 60_000;
 // 播放地址网易云大约 20 分钟后失效：缓存 12 分钟，点播放时多半不用再等一次网络
 const STREAM_TTL_MS = 12 * 60_000;
 const MISS_TTL_MS = 60_000;
+const LIST_TTL_MS = 10 * 60_000;
+const DETAIL_BATCH = 500;
+const DETAIL_PARALLEL = 3;
 const PREFETCH_BATCH = 50;
 
 function httpsUrl(value) {
@@ -41,9 +44,12 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
   const streams = new Map();
   /** 歌曲编号 → 正在问的那一批请求：同一首歌同时只问一次（预取和点播放撞在一起时，点播放直接等预取） */
   const pending = new Map();
+  /** 歌单编号 → { at, playlist }：取过的歌单 */
+  const listCache = new Map();
   function resetStreams() {
     streams.clear();
     pending.clear();
+    listCache.clear();
   }
   try {
     if (safeStorage.isEncryptionAvailable()) cookie = safeStorage.decryptString(fs.readFileSync(credentialFile));
@@ -192,25 +198,36 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
       }
       return [...lists.values()];
     },
-    async tracks(id) {
+    /** 一个歌单的全部歌曲。歌单详情里自带的歌直接用；剩下的每批 500 首、同时问 3 批；取到的歌单记 10 分钟，切回来不用再等 */
+    async tracks(id, fresh = false) {
       const value = songId(id);
       await requireAccount();
+      const cached = listCache.get(value);
+      if (!fresh && cached && Date.now() - cached.at < LIST_TTL_MS) return cached.playlist;
       const current = revision;
       const { playlist } = await success("playlist_detail", { id: value, cookie, timestamp: Date.now() });
       if (!playlist) throw new Error("没有找到这个网易云歌单");
       const ids = [...new Set((playlist.trackIds ?? playlist.tracks ?? []).map(({ id }) => songId(id)))];
-      const tracks = [];
-      for (let offset = 0; offset < ids.length; offset += 100) {
-        if (current !== revision) throw new Error("网易云账号已切换，请重新加载");
-        const page = ids.slice(offset, offset + 100);
-        const { songs } = await success("song_detail", { ids: page.join(","), cookie });
-        const byId = new Map((songs ?? []).map((song) => [song.id, song]));
-        tracks.push(...page.flatMap((id) => byId.has(id) ? [mapTrack(byId.get(id))] : []));
-      }
+      const known = new Map((playlist.tracks ?? []).filter((song) => song?.id && song.name).map((song) => [songId(song.id), song]));
+      const missing = ids.filter((one) => !known.has(one));
+      const batches = [];
+      for (let offset = 0; offset < missing.length; offset += DETAIL_BATCH) batches.push(missing.slice(offset, offset + DETAIL_BATCH));
+      let next = 0;
+      const worker = async () => {
+        while (next < batches.length) {
+          const batch = batches[next++];
+          const { songs } = await success("song_detail", { ids: batch.join(","), cookie });
+          if (current !== revision) throw new Error("网易云账号已切换，请重新加载");
+          for (const song of songs ?? []) known.set(songId(song.id), song);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(DETAIL_PARALLEL, batches.length) }, worker));
       if (current !== revision) throw new Error("网易云账号已切换，请重新加载");
-      return { id: String(value), name: playlist.name, trackCount: tracks.length, tracks };
-    },
-    async search(query, page) {
+      const tracks = ids.flatMap((one) => known.has(one) ? [mapTrack(known.get(one))] : []);
+      const result = { id: String(value), name: playlist.name, trackCount: tracks.length, tracks };
+      listCache.set(value, { at: Date.now(), playlist: result });
+      return result;
+    },    async search(query, page) {
       const keywords = typeof query === "string" ? query.trim() : "";
       if (!keywords || keywords.length > 100) throw new Error("请输入 1 至 100 个字符的歌名或歌手");
       if (!Number.isSafeInteger(page) || page < 0 || page > 999) throw new Error("搜索页码无效");

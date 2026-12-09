@@ -201,10 +201,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .deck-record.playing::before, .deck-record.playing .deck-label { animation-play-state: running; }
 @keyframes vinyl-groove-spin { to { transform: rotate(360deg); } }
 /* 唱臂：转轴在右上角，放歌时落到唱片上 */
-.deck-arm { position: absolute; z-index: 2; right: 7%; top: 9%; width: 13%; aspect-ratio: 1; border: 3px solid var(--deck-ink); border-radius: 50%; background: radial-gradient(circle, #d9d2c8 0 30%, #9c948a 32%); transform-origin: 50% 50%; transform: rotate(-24deg); transition: transform .9s cubic-bezier(.34, 1.3, .5, 1); }
-.deck-arm i { position: absolute; left: 38%; top: 55%; width: 24%; height: 470%; border: 2px solid var(--deck-ink); border-radius: 4px; background: linear-gradient(90deg, #cfc7bb, #f1ebe2 50%, #b4ab9f); transform-origin: 50% 0; transform: rotate(14deg); }
-.deck-arm i::after { position: absolute; left: -70%; bottom: -14%; width: 240%; height: 22%; border: 2px solid var(--deck-ink); border-radius: 3px; background: var(--deck-berry); content: ""; }
-.deck-arm.on { transform: rotate(6deg); }
+/* 唱臂：SVG 和机座同一套坐标，绕支点 (112, 20) 转；抬着的时候影子远一点，落下贴近 */
+.deck-tonearm { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.deck-arm-swing { transform-box: view-box; transform-origin: 112px 20px; transform: rotate(-6.3deg); filter: drop-shadow(2.4px 3.4px 1.6px rgba(10, 4, 2, .55)); transition: transform 1.1s cubic-bezier(.45, .05, .25, 1), filter 1.1s ease; }
+.deck-tonearm.on .deck-arm-swing { transform: rotate(37.4deg); filter: drop-shadow(1px 1.4px .8px rgba(10, 4, 2, .6)); }
 .deck-light { position: absolute; left: 6%; bottom: 7%; width: 4.5%; aspect-ratio: 1; border-radius: 50%; background: #6b3b2b; box-shadow: inset 0 0 0 2px var(--deck-ink); }
 .vinyl-deck.is-playing .deck-light { background: #9dff8a; box-shadow: inset 0 0 0 2px var(--deck-ink), 0 0 10px #9dff8a; }
 .deck-now { min-width: 0; text-align: center; }
@@ -259,7 +259,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .crate-eq i:nth-child(2) { animation-delay: -.3s; }
 .crate-eq i:nth-child(3) { animation-delay: -.6s; }
 @keyframes crate-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .deck-record::before, .deck-label, .crate-eq i { animation: none; } .deck-arm { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .deck-record::before, .deck-label, .crate-eq i { animation: none; } .deck-arm-swing { transition: none; } }
 .playlist-empty, .bar-preview { min-height: 230px; padding: 45px 30px; display: grid; place-content: center; border: 3px dashed #cda77f; border-radius: 18px; background: #fff4dd; text-align: center; }
 .playlist-empty b, .bar-preview h2 { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 25px; }
 .playlist-empty p, .bar-preview p { max-width: 470px; color: var(--muted); line-height: 1.8; }
@@ -319,7 +319,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 }
 .pixel-icon { display: block; filter: drop-shadow(1px 2px 0 rgba(74, 40, 20, .22)); }
 
-.scene-context, .hud-counters > div, .pet-status, .game-dock, .decorate-tools {
+.scene-context, .hud-counters > div, .pet-status, .game-dock, .decorate-tools, .now-playing {
   border: 3px solid;
   border-color: var(--hud-border);
   background: var(--hud-paper-grain), var(--hud-surface);
@@ -344,6 +344,38 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .christmas-stocking { width: 26px; height: 28px; background: linear-gradient(#fff4d7 0 22%, #ae3d36 22% 72%, #dd7358 72%); filter: drop-shadow(0 2px 0 #672b21); clip-path: polygon(0 0, 64% 0, 64% 11%, 58% 11%, 58% 53%, 82% 53%, 82% 61%, 95% 61%, 95% 85%, 85% 85%, 85% 97%, 18% 97%, 18% 89%, 7% 89%, 7% 22%, 0 22%); }
 .christmas-play-state { position: absolute; right: 4px; bottom: 4px; width: 12px; height: 12px; background: #532d1a; clip-path: polygon(23% 0, 97% 50%, 23% 100%); }
 .christmas-music-toggle[aria-pressed="true"] .christmas-play-state { clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 100% 0, 100% 100%, 64% 100%, 64% 0); }
+/* 主界面的“正在播放”小牌子：和左上角其它木牌一个样子，左边一张会转的小唱片 */
+.now-playing { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px; width: clamp(290px, 24vw, 360px); min-height: 66px; padding: 6px 6px 9px 7px; border-radius: 5px; pointer-events: auto; overflow: hidden; animation: now-playing-in .32s var(--ease-out) both; }
+.now-playing button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; }
+.now-playing-open { min-width: 0; display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 9px; padding: 0; text-align: left; }
+.now-playing-disc { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, transparent 0 41%, rgba(255, 255, 255, .07) 42% 43%, transparent 44% 52%, rgba(255, 255, 255, .06) 53% 54%, transparent 55% 63%, rgba(255, 255, 255, .07) 64% 65%, transparent 66%), conic-gradient(from 30deg, #1c1513, #3a2c26 12%, #161110 25%, #322621 40%, #120d0c 55%, #3a2c26 70%, #1a1412 85%, #1c1513); box-shadow: 0 0 0 2px var(--hud-outline), 2px 3px 0 rgba(58, 34, 20, .3); animation: now-playing-spin 3.6s linear infinite; animation-play-state: paused; }
+.now-playing.is-playing .now-playing-disc { animation-play-state: running; }
+.now-playing-label { width: 19px; height: 19px; overflow: hidden; border-radius: 50%; background: #d1574a; box-shadow: 0 0 0 1.5px #0d0908; }
+.now-playing-label img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.now-playing-disc::after { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #f1e1c3; content: ""; }
+.now-playing-text { min-width: 0; display: grid; gap: 1px; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; line-height: 1.25; }
+.now-playing-text small { color: #9a6a3e; font-size: 10px; letter-spacing: .08em; }
+.now-playing.is-playing .now-playing-text small { color: #b4492f; }
+.now-playing-text b, .now-playing-text em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-playing-text b { color: #4a2814; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 15px; font-weight: 400; }
+.now-playing-text em { color: #7a5233; font-size: 12px; font-style: normal; }
+.now-playing-open:hover b { color: #a5442c; }
+.now-playing-controls { display: flex; align-items: center; gap: 1px; }
+.now-playing-controls button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; color: #6a3d1f; transition: background .15s ease, transform .15s ease; }
+.now-playing-controls button:hover { background: rgba(122, 67, 34, .14); }
+.now-playing-controls button:active { transform: scale(.92); }
+.now-playing-controls svg { width: 12px; height: 12px; fill: currentColor; }
+.now-playing-controls .now-playing-toggle { width: 32px; height: 32px; border: 2px solid var(--hud-outline); background: linear-gradient(#c4834a, #a5622f); box-shadow: inset 0 1px 0 rgba(255, 236, 205, .5), 0 2px 0 rgba(58, 34, 20, .35); color: #fff6e4; }
+.now-playing-controls .now-playing-toggle:hover { background: linear-gradient(#d0915a, #b06b36); }
+.now-playing-controls .now-playing-toggle svg { width: 13px; height: 13px; }
+.now-playing-stop { align-self: start; width: 18px; height: 18px; padding: 0; border-radius: 50%; color: #9a6a3e !important; font-size: 15px !important; line-height: 1; }
+.now-playing-stop:hover { background: rgba(122, 67, 34, .14) !important; color: #4a2814 !important; }
+.now-playing button:focus-visible { outline: 2px solid #b4492f; outline-offset: 1px; }
+.now-playing-progress { position: absolute; left: 7px; right: 7px; bottom: 4px; height: 3px; overflow: hidden; border-radius: 2px; background: rgba(122, 67, 34, .18); }
+.now-playing-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c4834a, #b4492f); transition: width .25s linear; }
+@keyframes now-playing-spin { to { transform: rotate(360deg); } }
+@keyframes now-playing-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .now-playing, .now-playing-disc { animation: none; } }
 .christmas-view { width: max-content; max-width: 94vw; max-height: 94vh; margin: auto; padding: 0; overflow: hidden; border: 4px solid #744629; border-radius: 7px; background: #382820; }
 .christmas-view::backdrop { background: #261d19bd; }
 .christmas-view img { display: block; max-width: 100%; max-height: calc(94vh - 50px); object-fit: contain; }

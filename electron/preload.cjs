@@ -67,7 +67,7 @@ contextBridge.exposeInMainWorld("gameUpdater", {
     checkLogin: () => ipcRenderer.invoke("netease:checkLogin"),
     logout: () => ipcRenderer.invoke("netease:logout"),
     playlists: () => ipcRenderer.invoke("netease:playlists"),
-    tracks: (id) => ipcRenderer.invoke("netease:tracks", id),
+    tracks: (id, fresh) => ipcRenderer.invoke("netease:tracks", id, fresh),
     search: (query, page) => ipcRenderer.invoke("netease:search", query, page),
     track: (id) => ipcRenderer.invoke("netease:track", id),
     stream: (id, fresh) => ipcRenderer.invoke("netease:stream", id, fresh),

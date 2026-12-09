@@ -851,7 +851,7 @@ test("keeps desktop records in update-safe local storage and uses daily ratings"
   assert.match(css, /@media \(max-width: 1240px\) \{\s*\.game-dock \{ left: auto; right: 20px; transform: none; \}/);
   assert.match(css, /\.room-hint::after \{[^}]*content: attr\(data-hint\)/);
   assert.match(css, /--hud-surface: #f1e1c3;[\s\S]*--hud-border: var\(--hud-wood-light\) var\(--hud-wood-dark\)[\s\S]*\.scene-context \{[^}]*border-radius: 5px[\s\S]*\.scene-context-home[^}]*Segoe UI Emoji[\s\S]*\.game-dock \.dock-icon[^}]*font-size: 24px/);
-  assert.match(css, /\.scene-context, \.hud-counters > div, \.pet-status, \.game-dock, \.decorate-tools \{[^}]*border: 3px solid;[^}]*background: var\(--hud-paper-grain\), var\(--hud-surface\);[^}]*box-shadow: var\(--hud-shadow\)/);
+  assert.match(css, /\.scene-context, \.hud-counters > div, \.pet-status, \.game-dock, \.decorate-tools(?:, [^{]+)? \{[^}]*border: 3px solid;[^}]*background: var\(--hud-paper-grain\), var\(--hud-surface\);[^}]*box-shadow: var\(--hud-shadow\)/);
   for (const animation of ["dock-orange-ring", "dock-cart-roll", "dock-cart-wheel", "dock-paw-one", "dock-paw-two", "dock-chair-lift"]) assert.match(css, new RegExp(animation));
   assert.match(source, /record-book[\s\S]*closed-book[\s\S]*closed-book-cover[\s\S]*open-book[\s\S]*open-book-page-left[\s\S]*open-book-spine[\s\S]*bag-body[\s\S]*bag-inner[\s\S]*zipper-track-left[\s\S]*bag-content[\s\S]*dock-paw-one[\s\S]*dock-paw-two/);
   assert.match(css, /\.closed-book, \.open-book \{[^}]*transition: transform 390ms[\s\S]*button:is\(:hover, :focus-visible\) \.closed-book \{[^}]*opacity: 0[\s\S]*button:is\(:hover, :focus-visible\) \.open-book \{[^}]*opacity: 1/);
