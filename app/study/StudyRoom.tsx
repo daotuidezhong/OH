@@ -52,7 +52,7 @@ type Props = {
   /** 收到 TA 的唱片：照着放，返回要提示的话。timing 说明这条进度是哪一刻的（performance.now() 的时间） */
   onMusicSignal: (signal: MusicSignal, timing: MusicTiming) => Promise<string>;
   /** 对表结果：TA 此刻放到 positionMs（at 时刻），我这边慢慢追上；返回我和 TA 还差多少毫秒（没在跟着放就是 null） */
-  onMusicClock?: (sample: { trackId: number; positionMs: number; at: number }) => number | null;
+  onMusicClock?: (sample: { trackId: number; positionMs: number; at: number; rtt: number }) => number | null;
   /** TA 在不在一起专注（橙子钟窗口上显示） */
   onTogetherChange?: (together: boolean) => void;
 };
@@ -366,8 +366,8 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
             if (now.playing && !now.following && now.trackId !== null) void bridge.send(encodeMusicPong(clock.id, now.trackId, now.positionMs));
           } else {
             const sample = musicClock.current.pong(clock.id, receivedAt);
-            if (!sample?.trusted) continue;
-            const drift = musicRef.current.onMusicClock?.({ trackId: clock.trackId, positionMs: clock.positionMs + sample.rtt / 2, at: receivedAt }) ?? null;
+            if (!sample) continue;
+            const drift = musicRef.current.onMusicClock?.({ trackId: clock.trackId, positionMs: clock.positionMs + sample.rtt / 2, at: receivedAt, rtt: sample.rtt }) ?? null;
             if (drift === null) continue;
             const seen = musicDrift.current;
             musicDrift.current = { trackId: clock.trackId, samples: seen.trackId === clock.trackId ? seen.samples + 1 : 1, drift: Math.abs(drift) };
@@ -468,7 +468,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     if (now.playing && now.trackId !== null) void bridge.send(encodeMusicSignal({ type: "state", playing: true, trackId: now.trackId, positionMs: now.positionMs, lead }));
     return () => registerMusicLink(null);
   }, [bridge, partnerOnline, lead, registerMusicLink]);
-  // 跟着 TA 放歌时隔一会儿对一次表：刚换歌、还没对准时每 1.5 秒一次，对准了就 8 秒一次
+  // 跟着 TA 放歌时隔一会儿对一次表：刚换歌、还没对准时每 1.5 秒一次，对准了就 4 秒一次
   useEffect(() => {
     if (!bridge || !partnerOnline) return;
     let lastPing = 0;
@@ -476,9 +476,9 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
       const now = musicRef.current.getMusicNow();
       if (!now.playing || !now.following || now.trackId === null) return;
       const seen = musicDrift.current;
-      const settled = seen.trackId === now.trackId && seen.samples >= 3 && seen.drift <= 80;
+      const settled = seen.trackId === now.trackId && seen.samples >= 3 && seen.drift <= 150;
       const at = performance.now();
-      if (at - lastPing < (settled ? 8000 : 1500)) return;
+      if (at - lastPing < (settled ? 4000 : 1500)) return;
       lastPing = at;
       void bridge.send(encodeMusicPing(musicClock.current.ping(at)));
     }, 250);

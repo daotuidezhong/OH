@@ -257,7 +257,7 @@ export const MUSIC_PREFIX = `${CONTROL}OH:MUSIC:`;
 export type MusicSignalType = "play" | "pause" | "state" | "cue";
 export type MusicSignal = { type: MusicSignalType; playing: boolean; trackId: number; positionMs: number; lead: boolean };
 /** 两边进度差多少以内就不去拖进度条（免得一卡一卡），交给下面的“对表”用快慢慢慢追 */
-export const MUSIC_DRIFT_MS = 1500;
+export const MUSIC_DRIFT_MS = 1000;
 
 export function encodeMusicSignal(signal: MusicSignal) {
   return `${MUSIC_PREFIX}${signal.type}:${signal.playing ? 1 : 0}:${signal.trackId}:${Math.max(0, Math.round(signal.positionMs))}:${signal.lead ? 1 : 0}`;
@@ -337,12 +337,20 @@ export function createMusicClock(keep = 6) {
   };
 }
 
-export const MUSIC_IN_SYNC_MS = 40;
+export const MUSIC_IN_SYNC_MS = 70;
+/** 攒几次对表再调 */
+export const MUSIC_CLOCK_SAMPLES = 4;
+
+export function medianOf(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
 /** 跳进度时多往后跳一点：跳过去要缓冲一下，缓冲完正好对上 */
-export const MUSIC_SEEK_LEAD_MS = 200;
+export const MUSIC_SEEK_LEAD_MS = 120;
 const MUSIC_CATCHUP_MS = 3000;
 const MUSIC_MIN_NUDGE = 0.015;
-const MUSIC_MAX_NUDGE = 0.08;
+const MUSIC_MAX_NUDGE = 0.06;
 
 /**
  * 我比 TA 慢 driftMs 毫秒（负数是快）时怎么追：

@@ -339,7 +339,7 @@ test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the 
 });
 
 test("listening together: TA's click is cued early, the follower checks the time and catches up gently", async () => {
-  const { createMusicClock, decodeMusicClock, decodeMusicSignal, encodeMusicPing, encodeMusicPong, encodeMusicSignal, musicCorrection, MUSIC_DRIFT_MS } = await import("../app/study/protocol.ts");
+  const { createMusicClock, medianOf, decodeMusicClock, decodeMusicSignal, encodeMusicPing, encodeMusicPong, encodeMusicSignal, musicCorrection, MUSIC_DRIFT_MS } = await import("../app/study/protocol.ts");
   // cue：TA 刚点、还没放起来，我先去取地址
   const cue = { type: "cue", playing: false, trackId: 42, positionMs: 0, lead: true };
   assert.deepEqual(decodeMusicSignal(encodeMusicSignal(cue)), cue);
@@ -358,10 +358,11 @@ test("listening together: TA's click is cued early, the follower checks the time
   assert.deepEqual(clock.pong(slow, 3200), { rtt: 1200, trusted: false });
   assert.equal(clock.oneWay(), 150);
   // 怎么追：差一点不动；差一些调速慢慢追；差太多直接跳
-  assert.deepEqual(musicCorrection(30), { seek: false, rate: 1, forMs: 0 });
+  assert.deepEqual(musicCorrection(60), { seek: false, rate: 1, forMs: 0 });
+  assert.equal(medianOf([300, -40, 20, 900]), 160);
   const behind = musicCorrection(300);
   assert.equal(behind.seek, false);
-  assert.ok(behind.rate > 1 && behind.rate <= 1.08);
+  assert.ok(behind.rate > 1 && behind.rate <= 1.06, "最多快 6%，听不出来");
   assert.ok(Math.abs((behind.rate - 1) * behind.forMs - 300) < 1, "按这个速度追 forMs 正好追平");
   assert.ok(musicCorrection(-600).rate < 1, "比 TA 快就放慢一点");
   assert.equal(musicCorrection(MUSIC_DRIFT_MS + 1).seek, true);
@@ -376,7 +377,11 @@ test("listening together: TA's click is cued early, the follower checks the time
   assert.match(page, /function syncStudyMusicClock[\s\S]*?audio\.preservesPitch = true;\s*audio\.playbackRate = fix\.rate;/);
   assert.match(page, /onMusicClock=\{syncStudyMusicClock\}/);
   assert.match(room, /clock\.type === "ping"[\s\S]*?now\.playing && !now\.following[\s\S]*?encodeMusicPong/);
-  assert.match(room, /settled \? 8000 : 1500/);
+  assert.match(room, /settled \? 4000 : 1500/);
+  // 攒几次取中间值；调速追赶时不量；跳过、卡过之后旧样本作废
+  assert.match(page, /if \(audio\.playbackRate !== 1\) return offset;/);
+  assert.match(page, /medianOf\(samples\.map\(\(item\) => item\.offset\)\)/);
+  assert.match(page, /\["seeked", "waiting", "playing", "emptied"\]/);
   const study = await read("../electron/study.cjs");
   assert.match(study, /const POLL_MS = 150;/);
 });

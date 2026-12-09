@@ -1,0 +1,26 @@
+
+  vinext start  (port 4173)
+
+[vinext] Production server running at http://0.0.0.0:4173
+[vinext] Route handler error: Error [ERR_UNSUPPORTED_ESM_URL_SCHEME]: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. Received protocol 'cloudflare:'
+    at throwIfUnsupportedURLScheme (node:internal/modules/esm/load:203:11)
+    at defaultLoadSync (node:internal/modules/esm/load:150:3)
+    at ModuleLoader.load (node:internal/modules/esm/loader:831:12)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:609:31)
+    at #createModuleJob (node:internal/modules/esm/loader:640:36)
+    at #getJobFromResolveResult (node:internal/modules/esm/loader:353:34)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
+  code: 'ERR_UNSUPPORTED_ESM_URL_SCHEME'
+}
+[vinext] Route handler error: Error [ERR_UNSUPPORTED_ESM_URL_SCHEME]: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. Received protocol 'cloudflare:'
+    at throwIfUnsupportedURLScheme (node:internal/modules/esm/load:203:11)
+    at defaultLoadSync (node:internal/modules/esm/load:150:3)
+    at ModuleLoader.load (node:internal/modules/esm/loader:831:12)
+    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:609:31)
+    at #createModuleJob (node:internal/modules/esm/loader:640:36)
+    at #getJobFromResolveResult (node:internal/modules/esm/loader:353:34)
+    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:321:41)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
+  code: 'ERR_UNSUPPORTED_ESM_URL_SCHEME'
+}

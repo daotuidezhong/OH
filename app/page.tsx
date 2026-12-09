@@ -33,7 +33,7 @@ import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
 import StudyRoom, { type MusicLink, type MusicNow, type MusicTiming, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
-import { adoptPomodoroSignal, MUSIC_SEEK_LEAD_MS, musicCorrection, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
+import { adoptPomodoroSignal, medianOf, MUSIC_CLOCK_SAMPLES, MUSIC_DRIFT_MS, MUSIC_SEEK_LEAD_MS, musicCorrection, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -1923,12 +1923,33 @@ export default function Home() {
     window.clearTimeout(musicNudge.current);
     if (audio && audio.playbackRate !== 1) audio.playbackRate = 1;
   }
-  function syncStudyMusicClock(sample: { trackId: number; positionMs: number; at: number }) {
+  // 对表样本：一次回话可能在路上多卡了一会儿，不准；攒够 4 次取中间值再调，调完重新攒
+  const musicDisruptedAt = useRef(0);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const disrupted = () => { musicDisruptedAt.current = performance.now(); };
+    for (const type of ["seeked", "waiting", "playing", "emptied"]) audio.addEventListener(type, disrupted);
+    return () => { for (const type of ["seeked", "waiting", "playing", "emptied"]) audio.removeEventListener(type, disrupted); };
+  }, []);
+  const musicSamples = useRef<{ trackId: number; rtt: number; offset: number; at: number }[]>([]);
+  function syncStudyMusicClock(sample: { trackId: number; positionMs: number; at: number; rtt: number }) {
     const audio = audioRef.current;
     if (!audio || audio.paused || audio.seeking || musicSource.current !== "vinyl" || vinylOrigin.current !== "partner") return null;
     if (audio.dataset.trackId !== String(sample.trackId) || audio.readyState < 3) return null;
-    const theirs = sample.positionMs + (performance.now() - sample.at);
-    const drift = theirs - audio.currentTime * 1000;
+    // offset：TA 比我快多少，按“我这边的播放进度”算（我调速时它会变，所以调完就清空重攒）
+    const offset = sample.positionMs + (performance.now() - sample.at) - audio.currentTime * 1000;
+    // 正在调速追赶：这时量到的差距一直在变，不算数；追完之后重新攒
+    if (audio.playbackRate !== 1) return offset;
+    // 我这边跳过进度、卡过、重新开始放之后，之前攒的样本就作废了
+    const samples = musicSamples.current.filter((item) => item.trackId === sample.trackId && sample.at - item.at < 20_000 && item.at > musicDisruptedAt.current);
+    samples.push({ trackId: sample.trackId, rtt: sample.rtt, offset, at: sample.at });
+    musicSamples.current = samples;
+    // 差得特别多（刚换歌、卡了一下）不用等，马上跳；否则攒够几次取中间值
+    if (Math.abs(offset) <= MUSIC_DRIFT_MS && samples.length < MUSIC_CLOCK_SAMPLES) return offset;
+    const drift = Math.abs(offset) > MUSIC_DRIFT_MS ? offset : medianOf(samples.map((item) => item.offset));
+    musicSamples.current = [];
+    const theirs = audio.currentTime * 1000 + drift;
     const fix = musicCorrection(drift);
     resetMusicNudge(audio);
     if (fix.seek) {
@@ -1937,7 +1958,11 @@ export default function Home() {
       audio.preservesPitch = true;
       audio.playbackRate = fix.rate;
       const request = vinylRequest.current;
-      musicNudge.current = window.setTimeout(() => { if (request === vinylRequest.current) audio.playbackRate = 1; }, Math.min(fix.forMs, 12_000));
+      musicNudge.current = window.setTimeout(() => {
+        if (request !== vinylRequest.current) return;
+        audio.playbackRate = 1;
+        musicDisruptedAt.current = performance.now();
+      }, Math.min(fix.forMs, 20_000));
     }
     return drift;
   }
