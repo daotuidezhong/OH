@@ -4,6 +4,7 @@ const PAGE_SIZE = 50;
 const LOGIN_EXPIRY_MS = 5 * 60_000;
 // 播放地址网易云大约 20 分钟后失效：缓存 12 分钟，点播放时多半不用再等一次网络
 const STREAM_TTL_MS = 12 * 60_000;
+const MISS_TTL_MS = 60_000;
 const PREFETCH_BATCH = 50;
 
 function httpsUrl(value) {
@@ -36,8 +37,14 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
   let account = null;
   let qr = null;
   let revision = 0;
-  /** 歌曲编号 → { url, at }：url 为 null 表示这首在这个账号下放不了（也缓存，免得反复去问） */
+  /** 歌曲编号 → { url, at, ttl }：url 为 null 表示这首暂时放不了（只记 1 分钟，之后再点会重新问） */
   const streams = new Map();
+  /** 歌曲编号 → 正在问的那一批请求：同一首歌同时只问一次（预取和点播放撞在一起时，点播放直接等预取） */
+  const pending = new Map();
+  function resetStreams() {
+    streams.clear();
+    pending.clear();
+  }
   try {
     if (safeStorage.isEncryptionAvailable()) cookie = safeStorage.decryptString(fs.readFileSync(credentialFile));
   } catch {
@@ -67,17 +74,29 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
 
   function cachedStream(id) {
     const hit = streams.get(id);
-    return hit && Date.now() - hit.at < STREAM_TTL_MS ? hit : null;
+    return hit && Date.now() - hit.at < hit.ttl ? hit : null;
   }
 
-  /** 一次问一批歌的播放地址，放进缓存 */
-  async function fillStreams(ids) {
+  /** 一次问一批歌的播放地址，放进缓存；网易云给了过期时间（expi，秒）就按它提前 1 分钟过期 */
+  function fillStreams(ids) {
     const current = revision;
-    const { data } = await success("song_url", { id: ids.length === 1 ? ids[0] : ids.join(","), br: 128000, cookie, timestamp: Date.now() });
-    if (current !== revision) throw new Error("网易云账号已切换，请重新播放");
-    const at = Date.now();
-    const byId = new Map((data ?? []).map((item) => [Number(item.id), item]));
-    for (const id of ids) streams.set(id, { url: playableUrl(byId.get(id)), at });
+    const job = (async () => {
+      const { data } = await success("song_url", { id: ids.length === 1 ? ids[0] : ids.join(","), br: 128000, cookie, timestamp: Date.now() });
+      if (current !== revision) throw new Error("网易云账号已切换，请重新播放");
+      const at = Date.now();
+      const byId = new Map((data ?? []).map((item) => [Number(item.id), item]));
+      for (const id of ids) {
+        const source = byId.get(id);
+        const url = playableUrl(source);
+        const expires = Number(source?.expi) > 0 ? Number(source.expi) * 1000 - 60_000 : STREAM_TTL_MS;
+        streams.set(id, { url, at, ttl: url ? Math.max(60_000, Math.min(STREAM_TTL_MS, expires)) : MISS_TTL_MS });
+      }
+    })();
+    const settled = job.finally(() => {
+      for (const id of ids) if (pending.get(id) === settled) pending.delete(id);
+    });
+    for (const id of ids) pending.set(id, settled);
+    return settled;
   }
 
   function saveCredential(value) {
@@ -140,6 +159,7 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
       const value = hasSession(headers) ? headers : body.cookie;
       if (!hasSession(value)) throw new Error("网易云未返回登录凭证，请重新扫码");
       saveCredential(value);
+      resetStreams();
       qr = null;
       account = null;
       const user = await requireAccount();
@@ -147,7 +167,7 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
     },
     logout() {
       revision += 1;
-      streams.clear();
+      resetStreams();
       qr = null;
       fs.rmSync(credentialFile, { force: true });
       cookie = "";
@@ -217,6 +237,8 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
     async stream(id, fresh = false) {
       const value = songId(id);
       if (!fresh) {
+        const inFlight = pending.get(value);
+        if (inFlight) await inFlight.catch(() => undefined);
         const hit = cachedStream(value);
         if (hit) return hit.url;
       }
@@ -226,8 +248,9 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
     /** 提前把一批歌的播放地址取好（打开歌单、放下一首之前），点播放时就不用等网络 */
     async prefetch(ids) {
       if (!Array.isArray(ids)) return 0;
-      const wanted = [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].filter((id) => !cachedStream(id)).slice(0, PREFETCH_BATCH);
-      if (!wanted.length || !cookie) return 0;
+      const wanted = [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].filter((id) => !cachedStream(id) && !pending.has(id)).slice(0, PREFETCH_BATCH);
+      // 没登录也能取（和 stream 一样，只是拿不到会员歌）：TA 放的歌在我这边也能先取好
+      if (!wanted.length) return 0;
       await fillStreams(wanted);
       return wanted.length;
     },

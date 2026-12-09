@@ -1,6 +1,6 @@
 {
   "name": "berry-workout-island",
-  "version": "0.9.28",
+  "version": "0.9.29",
   "private": true,
   "engines": {
     "node": ">=22.13.0"

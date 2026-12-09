@@ -133,7 +133,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.28";
+const RELEASE_VERSION = "0.9.29";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -141,6 +141,10 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.29", title: "拍一拍", highlights: [
+    { title: "拍一拍", detail: "点一下 TA 的玩偶就能拍拍 TA：玩偶晃两下，两边都会响一声，纸条本里也记着。", crop: [28, 34, 26, 27.2], art: STUDY_RELEASE_ART },
+    { title: "新的网易云歌单", detail: "扫码登录后，歌单变成唱片机上方的一排标签，点一下就换一张；点播放也快多了。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+  ], items: ["新的黑胶唱片机：左边转盘、右边唱片架，可以拖进度条", "有人进自习室时会响一声“叮咚”", "聊天气泡的字变大了", "修复打开纸条本后自习室画面消失、纸条本超出窗口的问题", "网易云歌曲提前取好播放地址，点了就放；还在取的时候唱片机上会提示", "本版提供 Windows x64 更新"] },
   { version: "0.9.28", title: "网易云唱片柜", highlights: [
     { title: "扫码连接网易云", detail: "打开自习室里的唱片柜，展开「网易云音乐」，扫码后就能选自己的歌单或搜索歌曲。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
   ], items: ["黑胶唱片柜加入网易云扫码登录、自建与收藏歌单、歌曲搜索，沿用原来的唱片界面与播放控件", "一起听时两台电脑分别加载同一首歌：游客可完整播放的歌可以直接跟听，受限曲目需要各自账号具备对应权限", "本版提供 Windows x64 更新"] },

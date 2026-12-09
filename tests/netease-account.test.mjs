@@ -105,3 +105,38 @@ test("a study guest resolves the offered track ID without a login or the host's 
   assert.equal(await guest.stream(43), null);
   await assert.rejects(guest.playlists(), /请先连接网易云音乐/);
 });
+
+test("stream URLs are fetched in batches, shared while in flight, and an unplayable song is asked again later", async (t) => {
+  const calls = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const client = createNeteaseAccount({
+    credentialFile: "",
+    safeStorage: { isEncryptionAvailable: () => false },
+    loadApi: () => ({
+      song_url: async ({ id }) => {
+        calls.push(String(id));
+        await gate;
+        const ids = String(id).split(",").map(Number);
+        return { body: { code: 200, data: ids.map((one) => (one === 3 ? { id: one, code: 404, url: null } : { id: one, code: 200, url: `https://example.com/${one}.mp3`, expi: 1200 })) } };
+      },
+    }),
+  });
+  const batch = client.prefetch([1, 2, 3]);
+  const clicked = client.stream(2);
+  release();
+  assert.equal(await batch, 3);
+  assert.equal(await clicked, "https://example.com/2.mp3");
+  assert.deepEqual(calls, ["1,2,3"], "点播放直接等那一批，不再单独问一次");
+  assert.equal(await client.prefetch([1, 2]), 0, "已经取好的不再问");
+  assert.equal(await client.stream(1), "https://example.com/1.mp3");
+  assert.equal(await client.stream(3), null);
+  assert.equal(calls.length, 1);
+  assert.equal(await client.stream(1, true), "https://example.com/1.mp3");
+  assert.deepEqual(calls.at(-1), "1", "播放出错时跳过缓存重新取");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61_000 });
+  await client.stream(3);
+  assert.deepEqual(calls.at(-1), "3", "放不了的歌一分钟后再点会重新问");
+  await client.stream(2);
+  assert.notEqual(calls.at(-1), "2", "能放的地址还在有效期内");
+});
