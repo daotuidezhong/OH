@@ -133,7 +133,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.29";
+const RELEASE_VERSION = "0.9.30";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -141,6 +141,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.30", title: "一起听更同步", highlights: [
+    { title: "两边听到同一秒", detail: "TA 点歌时两边同时开始取歌；之后会自动对时，差一点就悄悄调快或调慢一丁点追上，听不出跳动。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+  ], items: ["所有歌都走网易云账号播放，默认唱片登录后也能放全部歌曲（没登录时只能放游客可听的）", "安装包去掉了自带的歌曲文件，小了 100 多 MB", "一起听时跟着放的一边先放完，会安静等 TA 的下一首，不再先冒出一段背景音乐", "本版提供 Windows x64 更新"] },
   { version: "0.9.29", title: "拍一拍", highlights: [
     { title: "拍一拍", detail: "点一下 TA 的玩偶就能拍拍 TA：玩偶晃两下，两边都会响一声，纸条本里也记着。", crop: [28, 34, 26, 27.2], art: STUDY_RELEASE_ART },
     { title: "新的网易云歌单", detail: "扫码登录后，歌单变成唱片机上方的一排标签，点一下就换一张；点播放也快多了。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
