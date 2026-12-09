@@ -16,7 +16,7 @@ import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
 import PartnerPlanSheet from "./PartnerPlanSheet";
 import { BUBBLE, EMPTY_SEAT, GLASS_MASK, DOLL_NAME, ORANGE_CLOCK, otherSide, place, point, RECORD_PLAYER, seatOf, SPRITES, STAGE_H, STAGE_W, TURNTABLE, UI, WINDOW, type Side } from "./stageLayout";
 import { shanghaiMinutes, SKY_IMAGES, skyAt, skySrc } from "./windowSky";
-import { playStudySound } from "./sounds";
+import { playStudySound, preloadStudySounds } from "./sounds";
 import "./study.css";
 
 export type StudyStatus = { role: string; inRoom: boolean; members: number; line?: string; messages: { msg: string }[] };
@@ -284,6 +284,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   const [pattedAt, setPattedAt] = useState<Record<Side, number>>({ left: 0, right: 0 });
   const lastPatSent = useRef(0);
   const lastChime = useRef(0);
+  useEffect(() => { preloadStudySounds(); }, []);
   const chime = useCallback(() => {
     const at = Date.now();
     if (at - lastChime.current < CHIME_GAP_MS) return;
