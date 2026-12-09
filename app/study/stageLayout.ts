@@ -43,7 +43,7 @@ export const EMPTY_SEAT = { left: { x: 630, y: 515 }, right: { x: 1077, y: 515 }
 /** 界面元素（票根、右上按钮、聊天条），尺寸随舞台一起缩放。 */
 export const UI = {
   ticket: box(14, 838, 236, 87),
-  controls: box(1236, 14, 132, 196),
+  controls: box(1496, 773, 132, 152),
   chat: box(456, 862, 760, 62),
 } as const;
 
