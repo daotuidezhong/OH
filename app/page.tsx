@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
+import VinylDeck from "./game/VinylDeck";
 import { getFurnitureTarget, type Point } from "./game/furniture";
 import { getFoshanTimePeriod, type TimePeriod } from "./game/time-period";
 import { getWeatherKind, type WeatherKind } from "./game/weather";
@@ -2428,6 +2429,14 @@ export default function Home() {
     } else if (currentTrack) playTrack(currentTrack);
   }
 
+  // 拖动进度条：本地跳过去；正在放、TA 也在自习室时，把新位置发给 TA（TA 那边差得多就跟着跳）
+  function seekTrack(seconds: number) {
+    const audio = audioRef.current;
+    if (!audio || musicSource.current !== "vinyl" || !currentTrack || !Number.isFinite(seconds)) return;
+    audio.currentTime = Math.max(0, seconds);
+    if (!audio.paused) studyMusicLink.current?.({ type: "play", playing: true, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
+  }
+
   function skipTrack(offset: number) {
     const playableTracks = playlist?.tracks.filter((track) => track.playbackUrl) ?? [];
     if (!playableTracks.length) return;
@@ -3413,29 +3422,20 @@ export default function Home() {
 
               {overlay === "music" && (
                 <>
-                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>木质唱片柜</h1><p>只收藏《Deep Focus Mode》歌单中的全部唱片</p></div>
-                  {playlist ? <section className="vinyl-player">
-                    <div className="turntable-panel">
-                      <div className={`turntable-record ${playingTrackId ? "current" : ""} ${isPlaying ? "playing" : ""}`}><i>{playingTrackId ? "♪" : "OH"}</i></div>
-                      <div className="now-playing"><small>NOW SPINNING</small><h2>{currentTrack?.name ?? "挑一张唱片吧"}</h2><p>{currentTrack?.artist ?? `${playlist.name} · ${playlist.trackCount} 首`}</p></div>
-                      <div className="player-controls">
-                        <button type="button" onClick={() => skipTrack(-1)} aria-label="上一首">◀</button>
-                        <button type="button" className="play-toggle" onClick={togglePlayback} aria-label={isPlaying ? "暂停" : "继续播放"}>{isPlaying ? "Ⅱ" : "▶"}</button>
-                        <button type="button" onClick={() => skipTrack(1)} aria-label="下一首">▶</button>
-                        <label>音量<input aria-label="音量" type="range" min="0" max="1" step="0.05" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>
-                      </div>
-                    </div>
-                    <div className="record-cabinet" aria-label={`${playlist.name}，共 ${playlist.tracks.length} 首`}>
-                      <div className="cabinet-shelf">{playlist.tracks.map((track, index) => {
-                        const selected = playingTrackId === track.id;
-                        return <button type="button" key={track.id} className={`record-sleeve ${selected ? "selected" : ""} ${track.playbackUrl ? "" : "unavailable"}`} onClick={() => playTrack(track)} aria-label={track.playbackUrl ? `播放 ${track.name}，${track.artist}` : `${track.name}，当前受网易云版权或会员限制`}>
-                          <span className="sleeve-vinyl-slot"><span className={`sleeve-vinyl ${selected ? "current" : ""} ${selected && isPlaying ? "playing" : ""}`}><i /></span></span>
-                          <span className="sleeve-cover">{track.cover && <img src={track.cover} alt="" loading="lazy" />}<b>{String(index + 1).padStart(3, "0")}</b></span>
-                          <strong>{track.name}<small>{track.artist}{track.playbackUrl ? "" : " · 暂不可播"}</small></strong>
-                        </button>;
-                      })}</div>
-                    </div>
-                  </section> : <div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div>}
+                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>放一张唱片陪你自习；在自习室里，TA 也会听到同一首</p></div>
+                  {playlist ? <VinylDeck
+                    playlist={playlist}
+                    currentTrack={currentTrack}
+                    isPlaying={isPlaying}
+                    volume={volume}
+                    audioRef={audioRef}
+                    together={studyOpen && studyTogether}
+                    onPlay={(track) => playTrack(track)}
+                    onToggle={togglePlayback}
+                    onSkip={skipTrack}
+                    onSeek={seekTrack}
+                    onVolume={setVolume}
+                  /> : <div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div>}
                 </>
               )}
 

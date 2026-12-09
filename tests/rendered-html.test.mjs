@@ -419,9 +419,10 @@ test("keeps the room vinyl static without the rotating fragment", async () => {
 
 test("keeps the player vinyl perfectly round while only its clipped highlight rotates", async () => {
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.turntable-record, \.sleeve-vinyl \{[^}]*overflow: hidden[^}]*contain: paint[^}]*border-radius: 50%/);
-  assert.match(css, /\.turntable-record::before, \.sleeve-vinyl::before \{[^}]*inset: -14%[^}]*border-radius: 50%[^}]*animation: vinyl-groove-spin/);
-  assert.match(css, /\.current\.playing::before \{ animation-play-state: running; \}/);
+  assert.match(css, /\.deck-record \{[^}]*overflow: hidden[^}]*contain: paint[^}]*border-radius: 50%/);
+  assert.match(css, /\.deck-record::before \{[^}]*inset: -14%[^}]*border-radius: 50%[^}]*animation: vinyl-groove-spin/);
+  assert.doesNotMatch(css, /\.deck-record(\.playing)? \{[^}]*animation/, "唱片本身不转，只有反光和封面贴纸转");
+  assert.match(css, /\.deck-record\.playing::before, \.deck-record\.playing \.deck-label \{ animation-play-state: running; \}/);
   assert.doesNotMatch(css, /\.current \{[^}]*animation:/);
 });
 
