@@ -134,7 +134,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.31";
+const RELEASE_VERSION = "0.9.32";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -142,6 +142,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.32", title: "新唱片机", highlights: [
+    { title: "唱片机换了新样子", detail: "左边是会跟着封面变色的唱片机，唱针稳稳落在唱片上；右边是网易云和歌单，几千首的歌单也切得很快。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+  ], items: ["主界面左上角显示正在播放的歌，可以暂停、切歌，点一下回到唱片机", "切换歌单快了很多，十分钟内切回来直接出现；点“刷新”重新取当前歌单", "鼠标移到歌上就先准备好，点下去响得更快；上一首也提前准备", "本版提供 Windows x64 更新"] },
   { version: "0.9.31", title: "小猪和小猫", highlights: [
     { title: "进门哼哼，拍一拍喵一声", detail: "有人进出自习室时小猪哼哼几声，拍一拍时小猫喵一声，换成了真实的动物录音。", crop: [28, 34, 26, 27.2], art: STUDY_RELEASE_ART },
   ], items: ["我进自习室、TA 进来、TA 离开、我离开时都会听到小猪哼哼", "拍一拍（拍 TA 或被 TA 拍）时听到小猫喵一声", "本版提供 Windows x64 更新"] },
