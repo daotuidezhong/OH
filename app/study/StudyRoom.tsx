@@ -289,7 +289,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     const at = Date.now();
     if (at - lastChime.current < CHIME_GAP_MS) return;
     lastChime.current = at;
-    playStudySound("arrive");
+    playStudySound("door");
   }, []);
   const partnerSideRef = useRef<Side>("left");
   const assemble = useRef(createPlanAssembler());
@@ -319,7 +319,11 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
       setConfig(value?.config ?? null);
       setReady(true);
     });
-    return () => bridge.leave();
+    return () => {
+      bridge.leave();
+      // 我离开自习室：也哼一声
+      playStudySound("door");
+    };
   }, [bridge]);
 
   const addBubble = useCallback((side: Side, text: string) => {
@@ -446,7 +450,10 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
       chime();
       setNotice(`${PARTNER} 来自习啦，坐在你${partnerSideRef.current === "left" ? "左" : "右"}边`);
     }
-    if (!partnerOnline && partnerWasOnline.current) setNotice(`${PARTNER} 先离开自习室了`);
+    if (!partnerOnline && partnerWasOnline.current) {
+      chime();
+      setNotice(`${PARTNER} 先离开自习室了`);
+    }
     partnerWasOnline.current = partnerOnline;
   }, [partnerOnline, chime]);
   // 我自己进门（连上自习室）时也“叮咚”一声

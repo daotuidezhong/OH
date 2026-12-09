@@ -1,11 +1,11 @@
-// 自习室里的提示音：进门一声小奶猫“喵”，拍一拍小猪“哼哼”。
+// 自习室里的提示音：有人进门、离开时小猪“哼哼”，拍一拍时小猫“喵”。
 // 音频是 Freesound 上 CC0（公有领域）的录音剪出来的短片段，出处见 public/study/sounds/CREDITS.md。
 
-export type StudySound = "arrive" | "pat";
+export type StudySound = "door" | "pat";
 
 export const STUDY_SOUNDS: Record<StudySound, { src: string; volume: number }> = {
-  arrive: { src: "/study/sounds/meow.mp3", volume: 0.8 },
-  pat: { src: "/study/sounds/oink.mp3", volume: 0.85 },
+  door: { src: "/study/sounds/oink.mp3", volume: 0.85 },
+  pat: { src: "/study/sounds/meow.mp3", volume: 0.8 },
 };
 
 const loaded: Partial<Record<StudySound, HTMLAudioElement>> = {};

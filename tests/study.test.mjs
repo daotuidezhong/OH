@@ -127,7 +127,7 @@ test("the room bookshelf opens the study room, which holds the planner and the v
   assert.match(source, /<StudyRoom[\s\S]*bridge=\{typeof window !== "undefined" \? window\.gameUpdater\?\.study : undefined\}[\s\S]*onOpenMusic=\{\(\) => openOverlay\("music"\)\}/);
   assert.match(css, /\.study-hotspot \{ left: 83\.8%; top: 22\.5%; width: 11\.6%; height: 27\.5%; \}/);
   // 进门开始同步，离开（卸载）就停：在自习室里 = 在线
-  assert.match(room, /bridge\.enter\(\);[\s\S]*return \(\) => bridge\.leave\(\);/);
+  assert.match(room, /bridge\.enter\(\);[\s\S]*return \(\) => \{\s*bridge\.leave\(\);/);
   assert.match(room, /if \(page === "mine"\) onOpenPlanner\(rect\);\s*else setShowPartnerPlan\(true\);/);
 });
 
@@ -332,10 +332,12 @@ test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the 
   assert.match(room, /setPartnerArrivedAt\(Date\.now\(\)\);\s*chime\(\);/, "TA 进门响一声");
   assert.match(room, /if \(status\.inRoom\) chime\(\)/, "我进门也响一声");
   assert.match(sounds, /export function playStudySound\(kind: StudySound\)/);
-  assert.match(sounds, /arrive: \{ src: "\/study\/sounds\/meow\.mp3"/, "进门喵一声");
-  assert.match(sounds, /pat: \{ src: "\/study\/sounds\/oink\.mp3"/, "拍一拍小猪哼哼");
+  assert.match(sounds, /door: \{ src: "\/study\/sounds\/oink\.mp3"/, "进门、离开小猪哼哼");
+  assert.match(sounds, /pat: \{ src: "\/study\/sounds\/meow\.mp3"/, "拍一拍小猫喵");
+  assert.match(room, /if \(!partnerOnline && partnerWasOnline\.current\) \{\s*chime\(\);/, "TA 离开也响");
+  assert.match(room, /bridge\.leave\(\);\s*\/\/[^\n]*\n\s*playStudySound\("door"\);/, "我离开也响");
   for (const name of ["meow.mp3", "oink.mp3"]) await access(new URL(`../public/study/sounds/${name}`, import.meta.url));
-  assert.match(await read("../public/study/sounds/CREDITS.md"), /Creative Commons 0[\s\S]*freesound\.org\/people\/lolamadeus\/sounds\/196251[\s\S]*freesound\.org\/people\/krzpia\/sounds\/510974/);
+  assert.match(await read("../public/study/sounds/CREDITS.md"), /Creative Commons 0[\s\S]*oink\.mp3[\s\S]*freesound\.org\/people\/krzpia\/sounds\/510974[\s\S]*meow\.mp3[\s\S]*freesound\.org\/people\/Breviceps\/sounds\/448084/);
   assert.match(css, /\.study-doll\.patted \{ animation: study-doll-pat/);
   assert.doesNotMatch(room, /\.scrollIntoView\(/, "scrollIntoView 会把整个自习室滚走");
   assert.match(css, /\.study-sheet-layer \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/);
