@@ -1,7 +1,24 @@
 export const PLAYLIST_ID = "17961012548";
 
-export type PlaylistTrack = { id: number; name: string; artist: string; duration: number; cover: string; playbackUrl: string | null; playbackCode: number | null; playbackFee: number | null };
+export type PlaylistTrack = { id: number; name: string; artist: string; duration: number; cover: string; playbackUrl: string | null; playbackCode: number | null; playbackFee: number | null; neteaseAccount?: true };
 export type Playlist = { id: string; name: string; trackCount: number; tracks: PlaylistTrack[] };
+
+export type NeteasePlaylist = { id: number; name: string; trackCount: number };
+export type NeteaseAccount = {
+  status(): Promise<{ nickname: string } | null>;
+  beginLogin(): Promise<string>;
+  checkLogin(): Promise<{ code: 800 | 801 | 802 } | { code: 803; nickname: string }>;
+  logout(): Promise<void>;
+  playlists(): Promise<NeteasePlaylist[]>;
+  tracks(id: number): Promise<Playlist>;
+  search(query: string, page: number): Promise<{ playlist: Playlist; more: boolean }>;
+  track(id: number): Promise<PlaylistTrack | null>;
+  stream(id: number): Promise<string | null>;
+};
+
+export function canPlayTrack(track: PlaylistTrack) {
+  return Boolean(track.playbackUrl || track.neteaseAccount);
+}
 
 export const LOCAL_PLAYBACK_PATHS: Record<number, string> = {
   2623215876: "/music/tracks/2623215876.mp3",

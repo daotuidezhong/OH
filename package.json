@@ -1,6 +1,6 @@
 {
   "name": "berry-workout-island",
-  "version": "0.9.27",
+  "version": "0.9.28",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -21,6 +21,7 @@
   "dependencies": {
     "drizzle-orm": "0.45.2",
     "electron-updater": "6.8.9",
+    "NeteaseCloudMusicApi": "4.32.0",
     "next": "16.3.3",
     "react": "19.2.8",
     "react-dom": "19.2.8"

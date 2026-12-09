@@ -78,4 +78,4 @@ async function loadDesktopPlaylist(root, fetchImpl) {
   }
 }
 
-module.exports = { LOCAL_PLAYBACK_PATHS, PLAYLIST_ID, loadDesktopPlaylist };
+module.exports = { LOCAL_PLAYBACK_PATHS, PLAYLIST_ID, loadDesktopPlaylist, ...require("./netease-account.cjs") };

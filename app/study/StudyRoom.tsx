@@ -49,7 +49,7 @@ type Props = {
   /** 我这边唱片机现在在放什么 */
   getMusicNow: () => MusicNow;
   /** 收到 TA 的唱片：照着放，返回要提示的话 */
-  onMusicSignal: (signal: MusicSignal) => string;
+  onMusicSignal: (signal: MusicSignal) => Promise<string>;
   /** TA 在不在一起专注（橙子钟窗口上显示） */
   onTogetherChange?: (together: boolean) => void;
 };
@@ -314,7 +314,9 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
 
   useEffect(() => {
     if (!bridge) return;
-    return bridge.onState((next) => {
+    let active = true;
+    let musicMessage = 0;
+    const unsubscribe = bridge.onState((next) => {
       setStatus(next);
       for (const { msg } of next.messages) {
         const message = parseStudyMessage(msg);
@@ -326,8 +328,10 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
         }
         if (message.kind === "music") {
           if (!shouldAdoptMusic(message.signal, musicRef.current.getMusicNow().playing)) continue;
-          const said = musicRef.current.onMusicSignal(message.signal);
-          if (said) setNotice(said);
+          const current = ++musicMessage;
+          void musicRef.current.onMusicSignal(message.signal).then((said) => {
+            if (active && current === musicMessage && said) setNotice(said);
+          });
           continue;
         }
         if (message.kind === "pomodoro") {
@@ -345,6 +349,10 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
         }
       }
     });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [bridge, addBubble, addLog]);
 
   // 我的计划分享给 TA：TA 一进门发一次；我改了计划（停手半秒后）马上再发，正在发的时候又改了就发完再补一次；两人都在时每 3 分钟补发一次

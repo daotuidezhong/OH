@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
-const { loadDesktopPlaylist } = require("./netease.cjs");
+const { createNeteaseAccount, loadDesktopPlaylist } = require("./netease.cjs");
 const { createStorage } = require("./storage.cjs");
 const { openTheaterTestPair, openTheaterWindow } = require("./theater.cjs");
 const { setupStudy } = require("./study.cjs");
@@ -77,6 +77,18 @@ if (singleInstance) app.whenReady().then(() => {
     },
   });
   mainWindow = window;
+  const netease = createNeteaseAccount({
+    credentialFile: path.join(userDataRoot, "netease-session.bin"),
+    safeStorage,
+  });
+  for (const [action, handler] of Object.entries(netease)) {
+    ipcMain.handle(`netease:${action}`, (event, ...args) => {
+      if (event.sender !== window.webContents || event.senderFrame?.url !== "berry://game/") {
+        throw new Error("仅限 OH 唱片柜使用");
+      }
+      return handler(...args);
+    });
+  }
   let pomodoroMiniWindow = null;
   let pomodoroMiniSnapshot = null;
   let pomodoroMiniDragOrigin = null;

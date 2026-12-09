@@ -192,6 +192,13 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .playlist-empty, .bar-preview { min-height: 230px; padding: 45px 30px; display: grid; place-content: center; border: 3px dashed #cda77f; border-radius: 18px; background: #fff4dd; text-align: center; }
 .playlist-empty b, .bar-preview h2 { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 25px; }
 .playlist-empty p, .bar-preview p { max-width: 470px; color: var(--muted); line-height: 1.8; }
+.netease-shelf { margin: 0 0 12px; font-size: 14px; color: #69432e; }
+.netease-shelf summary { display: list-item; width: fit-content; cursor: pointer; font-weight: 700; }
+.netease-shelf-panel { display: grid; justify-items: start; gap: 8px; padding: 10px; border: 1px solid #d4a77a; border-radius: 10px; background: #fff4dd; }
+.netease-shelf-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+.netease-shelf :is(input, select, button) { max-width: 100%; min-width: 0; padding: 5px 8px; border: 1px solid #b98960; border-radius: 6px; background: #fffbf2; color: inherit; font: inherit; }
+.netease-shelf button:disabled { opacity: .6; cursor: default; }
+.netease-qr { display: block; width: 144px; height: 144px; background: white; }
 .bar-preview span { color: var(--berry-dark); letter-spacing: 2px; }
 
 .farm-plot { position: absolute; padding: 0; border: 0; background: transparent; clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); transform: translate(-50%, -50%); }

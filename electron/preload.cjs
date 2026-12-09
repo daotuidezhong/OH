@@ -61,6 +61,17 @@ contextBridge.exposeInMainWorld("gameUpdater", {
   theater: {
     open: () => ipcRenderer.send("theater:open"),
   },
+  netease: {
+    status: () => ipcRenderer.invoke("netease:status"),
+    beginLogin: () => ipcRenderer.invoke("netease:beginLogin"),
+    checkLogin: () => ipcRenderer.invoke("netease:checkLogin"),
+    logout: () => ipcRenderer.invoke("netease:logout"),
+    playlists: () => ipcRenderer.invoke("netease:playlists"),
+    tracks: (id) => ipcRenderer.invoke("netease:tracks", id),
+    search: (query, page) => ipcRenderer.invoke("netease:search", query, page),
+    track: (id) => ipcRenderer.invoke("netease:track", id),
+    stream: (id) => ipcRenderer.invoke("netease:stream", id),
+  },
   // 自习室：画面在游戏窗口里，主进程只负责同步（进房、聊天、互相分享计划）
   study: {
     init: () => ipcRenderer.invoke("study:init"),
