@@ -5,10 +5,12 @@ function message(error: unknown) {
   return error instanceof Error ? error.message.replace(/^.*?: Error: /, "") : "网易云请求失败，请重试";
 }
 
-export default function NeteaseShelf({ api, onSelect, onLogout }: {
+export default function NeteaseShelf({ api, onSelect, onLogout, onAccount }: {
   api: NeteaseAccount;
   onSelect: (playlist: Playlist | null) => void;
   onLogout: () => void;
+  /** 登录状态变了就告诉外面：登录后默认唱片也能用账号放 */
+  onAccount?: (signedIn: boolean) => void;
 }) {
   const [nickname, setNickname] = useState("");
   const [qrImage, setQrImage] = useState("");
@@ -29,6 +31,8 @@ export default function NeteaseShelf({ api, onSelect, onLogout }: {
     });
     return () => { cancelled = true; };
   }, [api]);
+
+  useEffect(() => { onAccount?.(Boolean(nickname)); }, [nickname, onAccount]);
 
   useEffect(() => {
     if (!nickname) return;

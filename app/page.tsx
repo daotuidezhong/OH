@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
 import { getFurnitureTarget, type Point } from "./game/furniture";
@@ -764,7 +764,17 @@ export default function Home() {
   const [plotEffect, setPlotEffect] = useState<{ index: number; type: "seed" | "water" | "harvest" } | null>(null);
   const [defaultPlaylist, setPlaylist] = useState<Playlist | null>(null);
   const [accountPlaylist, setAccountPlaylist] = useState<Playlist | null>(null);
-  const playlist = accountPlaylist ?? defaultPlaylist;
+  // 登录了网易云：默认唱片里本地没有音频的歌，也走账号去取播放地址（原来这些歌一直显示“暂不可播”）
+  const [neteaseSignedIn, setNeteaseSignedIn] = useState(false);
+  const defaultShelf = useMemo(() => (neteaseSignedIn && defaultPlaylist
+    ? { ...defaultPlaylist, tracks: defaultPlaylist.tracks.map((track): PlaylistTrack => (track.playbackUrl ? track : { ...track, neteaseAccount: true })) }
+    : defaultPlaylist), [defaultPlaylist, neteaseSignedIn]);
+  const playlist = accountPlaylist ?? defaultShelf;
+  useEffect(() => {
+    let cancelled = false;
+    void window.gameUpdater?.netease?.status().then((account) => { if (!cancelled) setNeteaseSignedIn(Boolean(account)); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   const [playlistLoading, setPlaylistLoading] = useState(true);
   const [currentTrack, setCurrentTrack] = useState<PlaylistTrack | null>(null);
   const playingTrackId = currentTrack?.id ?? null;
@@ -3530,7 +3540,7 @@ export default function Home() {
               {overlay === "music" && (
                 <>
                   <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>{accountPlaylist ? `正在看：${accountPlaylist.name}` : "放一张唱片陪你自习；在自习室里，TA 也会听到同一首"}</p></div>
-                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} />}
+                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} onAccount={setNeteaseSignedIn} />}
                   {playlist ? <VinylDeck
                     playlist={playlist}
                     currentTrack={currentTrack}

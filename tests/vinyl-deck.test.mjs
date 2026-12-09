@@ -58,3 +58,12 @@ test("the page hands seeking to the player and shares the new spot with TA", () 
   assert.match(page, /<VinylDeck[\s\S]*together=\{studyOpen && studyTogether\}[\s\S]*onSeek=\{seekTrack\}/);
   assert.match(page, /function seekTrack\(seconds: number\) \{[\s\S]*audio\.currentTime = Math\.max\(0, seconds\);[\s\S]*studyMusicLink\.current\?\.\(\{ type: "play", playing: true, trackId: currentTrack\.id, positionMs: audio\.currentTime \* 1000 \}\)/);
 });
+
+test("after a NetEase login the default records play through the account too", () => {
+  const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
+  const shelf = readFileSync(fileURLToPath(new URL("../app/game/NeteaseShelf.tsx", import.meta.url)), "utf8");
+  assert.match(page, /neteaseSignedIn && defaultPlaylist[\s\S]*track\.playbackUrl \? track : \{ \.\.\.track, neteaseAccount: true \}/);
+  assert.match(page, /const playlist = accountPlaylist \?\? defaultShelf;/);
+  assert.match(page, /onAccount=\{setNeteaseSignedIn\}/);
+  assert.match(shelf, /onAccount\?\.\(Boolean\(nickname\)\)/);
+});
