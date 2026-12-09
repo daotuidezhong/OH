@@ -59,6 +59,7 @@ export type StudyMessage =
   | { kind: "pomodoro"; signal: PomodoroSignal }
   | { kind: "music"; signal: MusicSignal }
   | { kind: "poke" }
+  | { kind: "musicClock"; clock: MusicClockMessage }
   | { kind: "control" };
 
 /** 从自己的计划板生成要分享的计划：本周和下周的课程、待办（做完的也带上，打个勾）。 */
@@ -161,6 +162,10 @@ export function parseStudyMessage(raw: unknown): StudyMessage | null {
     return signal ? { kind: "pomodoro", signal } : null;
   }
   if (raw.startsWith(POKE_PREFIX)) return { kind: "poke" };
+  if (raw.startsWith(MUSIC_CLOCK_PREFIX)) {
+    const clock = decodeMusicClock(raw);
+    return clock ? { kind: "musicClock", clock } : null;
+  }
   // 其他控制信号（放映厅的牵手、“我在”等）都不显示
   if (raw.startsWith(CONTROL)) return { kind: "control" };
   const text = cleanChatText(raw);
@@ -248,17 +253,18 @@ export function chatLockedByFocus(state: PomodoroState) {
 // TA 进门时，如果我正在放歌，发一份“现状”；两边都在放，以创建房间的一边为准。
 
 export const MUSIC_PREFIX = `${CONTROL}OH:MUSIC:`;
-export type MusicSignalType = "play" | "pause" | "state";
+// cue：我刚点了一首、自己还在加载，先告诉 TA 去取播放地址（两边同时取，TA 不用等我放起来才开始取）
+export type MusicSignalType = "play" | "pause" | "state" | "cue";
 export type MusicSignal = { type: MusicSignalType; playing: boolean; trackId: number; positionMs: number; lead: boolean };
-/** 两边进度差多少以内就不去拖进度条（免得一卡一卡） */
-export const MUSIC_DRIFT_MS = 2500;
+/** 两边进度差多少以内就不去拖进度条（免得一卡一卡），交给下面的“对表”用快慢慢慢追 */
+export const MUSIC_DRIFT_MS = 1500;
 
 export function encodeMusicSignal(signal: MusicSignal) {
   return `${MUSIC_PREFIX}${signal.type}:${signal.playing ? 1 : 0}:${signal.trackId}:${Math.max(0, Math.round(signal.positionMs))}:${signal.lead ? 1 : 0}`;
 }
 
 export function decodeMusicSignal(raw: string): MusicSignal | null {
-  const match = /^(play|pause|state):([01]):(\d{1,15}):(\d{1,9}):([01])$/.exec(raw.slice(MUSIC_PREFIX.length));
+  const match = /^(play|pause|state|cue):([01]):(\d{1,15}):(\d{1,9}):([01])$/.exec(raw.slice(MUSIC_PREFIX.length));
   if (!match) return null;
   return { type: match[1] as MusicSignalType, playing: match[2] === "1", trackId: Number(match[3]), positionMs: Number(match[4]), lead: match[5] === "1" };
 }
@@ -271,4 +277,81 @@ export function shouldAdoptMusic(signal: MusicSignal, minePlaying: boolean) {
 /** 已经在放同一首时，要不要把进度拖到 TA 那里 */
 export function needsMusicSeek(currentMs: number, wantedMs: number) {
   return Math.abs(currentMs - wantedMs) > MUSIC_DRIFT_MS;
+}
+
+// ---- 一起听：对表 ----
+// 跟着放的一边隔一会儿问一次“你放到哪了”（ping），带头放的一边马上回“我在第几毫秒”（pong）。
+// 一来一回用了多久（rtt）自己量，TA 回话那一刻的进度 + rtt/2 就是 TA 现在的进度，不用对两台电脑的钟。
+// 差得少就把播放速度调快 / 调慢一点点慢慢追上（音调不变，听不出来）；差得多（超过 MUSIC_DRIFT_MS）才直接跳。
+
+export const MUSIC_CLOCK_PREFIX = `${CONTROL}OH:MCLK:`;
+export type MusicClockMessage = { type: "ping"; id: string } | { type: "pong"; id: string; trackId: number; positionMs: number };
+
+export function encodeMusicPing(id: string) {
+  return `${MUSIC_CLOCK_PREFIX}ping:${id}`;
+}
+
+export function encodeMusicPong(id: string, trackId: number, positionMs: number) {
+  return `${MUSIC_CLOCK_PREFIX}pong:${id}:${trackId}:${Math.max(0, Math.round(positionMs))}`;
+}
+
+export function decodeMusicClock(raw: string): MusicClockMessage | null {
+  const body = raw.slice(MUSIC_CLOCK_PREFIX.length);
+  const ping = /^ping:([0-9a-z]{1,16})$/.exec(body);
+  if (ping) return { type: "ping", id: ping[1] };
+  const pong = /^pong:([0-9a-z]{1,16}):(\d{1,15}):(\d{1,9})$/.exec(body);
+  return pong ? { type: "pong", id: pong[1], trackId: Number(pong[2]), positionMs: Number(pong[3]) } : null;
+}
+
+/** 量来回时间：问出去的记下时间，回来的算 rtt。只信比最近几次最快的那次慢不太多的回话（慢的那次多半是路上卡了，算出来不准）。 */
+export function createMusicClock(keep = 6) {
+  const sent = new Map<string, number>();
+  const recent: number[] = [];
+  let seq = 0;
+  return {
+    ping(now: number) {
+      const id = `${(seq += 1).toString(36)}${Math.floor(now % 1e6).toString(36)}`;
+      sent.set(id, now);
+      if (sent.size > 20) sent.delete(sent.keys().next().value as string);
+      return id;
+    },
+    pong(id: string, now: number): { rtt: number; trusted: boolean } | null {
+      const at = sent.get(id);
+      if (at === undefined) return null;
+      sent.delete(id);
+      const rtt = now - at;
+      if (rtt < 0 || rtt > 4000) return null;
+      const best = recent.length ? Math.min(...recent) : rtt;
+      recent.push(rtt);
+      if (recent.length > keep) recent.shift();
+      return { rtt, trusted: rtt <= best * 1.5 + 60 };
+    },
+    /** 单程大概要多久：最近最快那次来回的一半，还没量过就按 200 毫秒算 */
+    oneWay() {
+      return recent.length ? Math.min(...recent) / 2 : 200;
+    },
+    reset() {
+      sent.clear();
+      recent.length = 0;
+    },
+  };
+}
+
+export const MUSIC_IN_SYNC_MS = 40;
+/** 跳进度时多往后跳一点：跳过去要缓冲一下，缓冲完正好对上 */
+export const MUSIC_SEEK_LEAD_MS = 200;
+const MUSIC_CATCHUP_MS = 3000;
+const MUSIC_MIN_NUDGE = 0.015;
+const MUSIC_MAX_NUDGE = 0.08;
+
+/**
+ * 我比 TA 慢 driftMs 毫秒（负数是快）时怎么追：
+ * 差得多直接跳；差一点就把速度调到 1±几个百分点，追 forMs 毫秒正好追平，然后回到 1。
+ */
+export function musicCorrection(driftMs: number): { seek: boolean; rate: number; forMs: number } {
+  const size = Math.abs(driftMs);
+  if (size > MUSIC_DRIFT_MS) return { seek: true, rate: 1, forMs: 0 };
+  if (size <= MUSIC_IN_SYNC_MS) return { seek: false, rate: 1, forMs: 0 };
+  const nudge = Math.min(MUSIC_MAX_NUDGE, Math.max(MUSIC_MIN_NUDGE, size / MUSIC_CATCHUP_MS));
+  return { seek: false, rate: 1 + Math.sign(driftMs) * nudge, forMs: size / nudge };
 }

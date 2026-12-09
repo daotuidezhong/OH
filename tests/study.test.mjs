@@ -235,9 +235,9 @@ test("the vinyl plays in sync: same song, same second, and a pause stops both", 
   assert.equal(needsMusicSeek(10_000, 60_000), true);
   const source = await read("../app/page.tsx");
   // 我点的（播放、换歌、一首放完自动下一首、暂停）发给 TA；TA 的照着放，不再发回去
-  assert.match(source, /function playTrack\(track: PlaylistTrack, origin: "me" \| "partner" = "me", positionMs\?: number\)[\s\S]*?if \(origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "play"/);
+  assert.match(source, /function playTrack\(track: PlaylistTrack, origin: "me" \| "partner" = "me", positionMs\?: number, positionAt\?: number\)[\s\S]*?if \(origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "play"/);
   assert.match(source, /studyMusicLink\.current\?\.\(\{ type: "pause"[\s\S]*?restoreBackgroundMusic\(\);/);
-  assert.match(source, /function applyStudyMusic\(signal: MusicSignal\)[\s\S]*?\.track\(signal\.trackId\)[\s\S]*?playTrack\(track, "partner", signal\.positionMs\)/);
+  assert.match(source, /function applyStudyMusic\(signal: MusicSignal, timing\?: MusicTiming\)[\s\S]*?\.track\(signal\.trackId\)[\s\S]*?playTrack\(track, "partner", signal\.positionMs, timing\?\.positionAt\)/);
   assert.match(source, /onMusicSignal=\{applyStudyMusic\}/);
 });
 
@@ -258,7 +258,7 @@ test("starting a focus round tucks the window away and a break or pause brings i
   assert.doesNotMatch(css, /\.study-(record|board|clock):is\(:hover, :focus-visible\)( |::after )\{ box-shadow/);
 });
 
-test("the desktop app serves local songs in ranges so the player can jump to TA's second", async () => {
+test("the desktop app serves audio files in ranges so the player can jump to TA's second", async () => {
   const { isAudioFile, parseRange, serveAudio } = createRequire(import.meta.url)("../electron/media-range.cjs");
   assert.equal(isAudioFile("/x/music/tracks/1.mp3"), true);
   assert.equal(isAudioFile("/x/index.html"), false);
@@ -270,9 +270,11 @@ test("the desktop app serves local songs in ranges so the player can jump to TA'
   assert.equal(parseRange("bytes=1000-", 1000), null);
   assert.equal(parseRange("bytes=5-2", 1000), null);
   assert.equal(parseRange("items=0-1", 1000), null);
-  const file = new URL("../public/music/tracks/1352585027.mp3", import.meta.url);
-  const { fileURLToPath } = await import("node:url");
-  const path = fileURLToPath(file);
+  const { mkdtemp, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const path = join(await mkdtemp(join(tmpdir(), "oh-audio-")), "song.mp3");
+  await writeFile(path, Buffer.alloc(50_000, 7));
   const whole = serveAudio(path, null);
   assert.equal(whole.status, 200);
   assert.equal(whole.headers.get("accept-ranges"), "bytes");
@@ -334,4 +336,47 @@ test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the 
   assert.doesNotMatch(room, /\.scrollIntoView\(/, "scrollIntoView 会把整个自习室滚走");
   assert.match(css, /\.study-sheet-layer \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/);
   assert.match(css, /\.study-bubble \{[^}]*font-size: calc\(var\(--u\) \* 20\)/);
+});
+
+test("listening together: TA's click is cued early, the follower checks the time and catches up gently", async () => {
+  const { createMusicClock, decodeMusicClock, decodeMusicSignal, encodeMusicPing, encodeMusicPong, encodeMusicSignal, musicCorrection, MUSIC_DRIFT_MS } = await import("../app/study/protocol.ts");
+  // cue：TA 刚点、还没放起来，我先去取地址
+  const cue = { type: "cue", playing: false, trackId: 42, positionMs: 0, lead: true };
+  assert.deepEqual(decodeMusicSignal(encodeMusicSignal(cue)), cue);
+  // 对表消息不会显示成聊天
+  assert.deepEqual(parseStudyMessage(encodeMusicPing("a1")), { kind: "musicClock", clock: { type: "ping", id: "a1" } });
+  assert.deepEqual(decodeMusicClock(encodeMusicPong("a1", 42, 61_250.4)), { type: "pong", id: "a1", trackId: 42, positionMs: 61_250 });
+  assert.equal(decodeMusicClock("\u2063OH:MCLK:pong:a1:x:1"), null);
+  // 量来回时间：不认识的回话不算；比最快那次慢很多的回话不信
+  const clock = createMusicClock();
+  assert.equal(clock.oneWay(), 200);
+  const first = clock.ping(1000);
+  assert.deepEqual(clock.pong(first, 1300), { rtt: 300, trusted: true });
+  assert.equal(clock.pong(first, 1400), null, "同一次回话只算一次");
+  assert.equal(clock.pong("nope", 1400), null);
+  const slow = clock.ping(2000);
+  assert.deepEqual(clock.pong(slow, 3200), { rtt: 1200, trusted: false });
+  assert.equal(clock.oneWay(), 150);
+  // 怎么追：差一点不动；差一些调速慢慢追；差太多直接跳
+  assert.deepEqual(musicCorrection(30), { seek: false, rate: 1, forMs: 0 });
+  const behind = musicCorrection(300);
+  assert.equal(behind.seek, false);
+  assert.ok(behind.rate > 1 && behind.rate <= 1.08);
+  assert.ok(Math.abs((behind.rate - 1) * behind.forMs - 300) < 1, "按这个速度追 forMs 正好追平");
+  assert.ok(musicCorrection(-600).rate < 1, "比 TA 快就放慢一点");
+  assert.equal(musicCorrection(MUSIC_DRIFT_MS + 1).seek, true);
+  const page = await read("../app/page.tsx");
+  const room = await read("../app/study/StudyRoom.tsx");
+  // 我换歌先发 cue；TA 那边收到 cue 只取地址
+  assert.match(page, /if \(!sameTrack && origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "cue"/);
+  assert.match(page, /if \(signal\.type === "cue"\) \{\s*void window\.gameUpdater\?\.netease\?\.prefetch\(\[signal\.trackId\]\)/);
+  // 加载花掉的时间补上
+  assert.match(page, /const wantedMs = \(\) => \(positionMs \?\? 0\) \+ \(positionAt === undefined \? 0 : performance\.now\(\) - positionAt\)/);
+  // 跟着放的一边按对表结果调速，带头的一边马上回话
+  assert.match(page, /function syncStudyMusicClock[\s\S]*?audio\.preservesPitch = true;\s*audio\.playbackRate = fix\.rate;/);
+  assert.match(page, /onMusicClock=\{syncStudyMusicClock\}/);
+  assert.match(room, /clock\.type === "ping"[\s\S]*?now\.playing && !now\.following[\s\S]*?encodeMusicPong/);
+  assert.match(room, /settled \? 8000 : 1500/);
+  const study = await read("../electron/study.cjs");
+  assert.match(study, /const POLL_MS = 150;/);
 });

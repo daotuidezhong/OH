@@ -14,7 +14,7 @@ const SYNC_URL = "https://www.bilibili.com/robots.txt";
 // 宿主页面加载失败或 VideoTogether 起不来时，退回放映厅验证过的 B站首页（静音）。
 const FALLBACK_URL = "https://www.bilibili.com/";
 const FALLBACK_AFTER_MS = 20_000;
-const POLL_MS = 400;
+const POLL_MS = 150; // 收消息的间隔：一起听对表要靠它，越短两边越准
 // 离开时先发“再见”，留一小会儿让它发出去再关掉同步视图
 const GOODBYE_GRACE_MS = 600;
 const ROOM_CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;

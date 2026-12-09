@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { formatPomodoroTime, getPomodoroRemaining, type PomodoroState } from "../game/pomodoro";
 import type { PlannerState } from "../game/planner/planner";
 import {
-  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, encodeMusicSignal, encodePoke, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
+  buildSharedPlan, CHAT_MAX_LENGTH, chatLockedByFocus, createMusicClock, encodeMusicPing, encodeMusicPong, encodeMusicSignal, encodePoke, encodePomodoroSignal, shouldAdoptMusic, type MusicSignal, pomodoroSignal, shouldAdoptPomodoro, type PomodoroSignal, type PomodoroSignalType, cleanChatText, createPlanAssembler, decodeSharedPlan, encodeSharedPlan, formatRoomCode, generateRoomCode,
   normalizeRoomCode, parseStudyMessage, planMessages, type SharedPlan, type StudyConfig,
 } from "./protocol";
 import StudyPlannerBoard, { type BoardPage } from "./StudyPlannerBoard";
@@ -49,15 +49,19 @@ type Props = {
   registerMusicLink: (send: MusicLink | null) => void;
   /** 我这边唱片机现在在放什么 */
   getMusicNow: () => MusicNow;
-  /** 收到 TA 的唱片：照着放，返回要提示的话 */
-  onMusicSignal: (signal: MusicSignal) => Promise<string>;
+  /** 收到 TA 的唱片：照着放，返回要提示的话。timing 说明这条进度是哪一刻的（performance.now() 的时间） */
+  onMusicSignal: (signal: MusicSignal, timing: MusicTiming) => Promise<string>;
+  /** 对表结果：TA 此刻放到 positionMs（at 时刻），我这边慢慢追上；返回我和 TA 还差多少毫秒（没在跟着放就是 null） */
+  onMusicClock?: (sample: { trackId: number; positionMs: number; at: number }) => number | null;
   /** TA 在不在一起专注（橙子钟窗口上显示） */
   onTogetherChange?: (together: boolean) => void;
 };
 
 export type PomodoroLink = (type: PomodoroSignalType, state: PomodoroState) => void;
 /** 我这边唱片机现在的样子（TA 进门时发过去对齐） */
-export type MusicNow = { playing: boolean; trackId: number | null; positionMs: number };
+export type MusicNow = { playing: boolean; trackId: number | null; positionMs: number; following?: boolean };
+/** 一条唱片信号里的进度是 positionAt 这一刻（performance.now()）的进度 */
+export type MusicTiming = { positionAt: number };
 export type MusicLink = (signal: Omit<MusicSignal, "lead">) => void;
 
 type Bubble = { id: number; side: Side; text: string; at: number };
@@ -246,7 +250,7 @@ function ChatLog({ log, onClose }: { log: LogEntry[]; onClose: () => void }) {
   );
 }
 
-export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro, pomodoro, registerPomodoroLink, onPomodoroSignal, registerMusicLink, getMusicNow, onMusicSignal, onTogetherChange }: Props) {
+export default function StudyRoom({ planner, today, now, musicPlaying, bridge, onClose, onOpenPlanner, onOpenMusic, onOpenPomodoro, pomodoro, registerPomodoroLink, onPomodoroSignal, registerMusicLink, getMusicNow, onMusicSignal, onMusicClock, onTogetherChange }: Props) {
   // 窗外天色：每分钟按北京时间更新一次
   const [skyMinutes, setSkyMinutes] = useState(() => shanghaiMinutes());
   useEffect(() => {
@@ -292,8 +296,11 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   useEffect(() => { pomodoroRef.current = pomodoro; }, [pomodoro]);
   const onPomodoroSignalRef = useRef(onPomodoroSignal);
   useEffect(() => { onPomodoroSignalRef.current = onPomodoroSignal; }, [onPomodoroSignal]);
-  const musicRef = useRef({ getMusicNow, onMusicSignal });
-  useEffect(() => { musicRef.current = { getMusicNow, onMusicSignal }; }, [getMusicNow, onMusicSignal]);
+  const musicRef = useRef({ getMusicNow, onMusicSignal, onMusicClock });
+  useEffect(() => { musicRef.current = { getMusicNow, onMusicSignal, onMusicClock }; }, [getMusicNow, onMusicSignal, onMusicClock]);
+  const musicClock = useRef(createMusicClock());
+  /** 最近一次对表时我和 TA 差多少毫秒、对过几次：差得少了就问得没那么勤 */
+  const musicDrift = useRef({ trackId: -1, samples: 0, drift: Infinity });
 
   const desktop = Boolean(bridge);
   const partnerOnline = Boolean(config && status.inRoom && status.members >= 2);
@@ -333,6 +340,7 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     let musicMessage = 0;
     const unsubscribe = bridge.onState((next) => {
       setStatus(next);
+      const receivedAt = performance.now();
       for (const { msg } of next.messages) {
         const message = parseStudyMessage(msg);
         if (!message || message.kind === "control") continue;
@@ -350,10 +358,28 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
           addLog("partner", message.text);
           continue;
         }
+        if (message.kind === "musicClock") {
+          const { clock } = message;
+          if (clock.type === "ping") {
+            // TA 问我放到哪了：我是带头放的那一边就马上回
+            const now = musicRef.current.getMusicNow();
+            if (now.playing && !now.following && now.trackId !== null) void bridge.send(encodeMusicPong(clock.id, now.trackId, now.positionMs));
+          } else {
+            const sample = musicClock.current.pong(clock.id, receivedAt);
+            if (!sample?.trusted) continue;
+            const drift = musicRef.current.onMusicClock?.({ trackId: clock.trackId, positionMs: clock.positionMs + sample.rtt / 2, at: receivedAt }) ?? null;
+            if (drift === null) continue;
+            const seen = musicDrift.current;
+            musicDrift.current = { trackId: clock.trackId, samples: seen.trackId === clock.trackId ? seen.samples + 1 : 1, drift: Math.abs(drift) };
+          }
+          continue;
+        }
         if (message.kind === "music") {
+          const timing = { positionAt: receivedAt - musicClock.current.oneWay() };
+          if (message.signal.type === "cue") { void musicRef.current.onMusicSignal(message.signal, timing); continue; }
           if (!shouldAdoptMusic(message.signal, musicRef.current.getMusicNow().playing)) continue;
           const current = ++musicMessage;
-          void musicRef.current.onMusicSignal(message.signal).then((said) => {
+          void musicRef.current.onMusicSignal(message.signal, timing).then((said) => {
             if (active && current === musicMessage && said) setNotice(said);
           });
           continue;
@@ -442,6 +468,22 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
     if (now.playing && now.trackId !== null) void bridge.send(encodeMusicSignal({ type: "state", playing: true, trackId: now.trackId, positionMs: now.positionMs, lead }));
     return () => registerMusicLink(null);
   }, [bridge, partnerOnline, lead, registerMusicLink]);
+  // 跟着 TA 放歌时隔一会儿对一次表：刚换歌、还没对准时每 1.5 秒一次，对准了就 8 秒一次
+  useEffect(() => {
+    if (!bridge || !partnerOnline) return;
+    let lastPing = 0;
+    const timer = window.setInterval(() => {
+      const now = musicRef.current.getMusicNow();
+      if (!now.playing || !now.following || now.trackId === null) return;
+      const seen = musicDrift.current;
+      const settled = seen.trackId === now.trackId && seen.samples >= 3 && seen.drift <= 80;
+      const at = performance.now();
+      if (at - lastPing < (settled ? 8000 : 1500)) return;
+      lastPing = at;
+      void bridge.send(encodeMusicPing(musicClock.current.ping(at)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [bridge, partnerOnline]);
   useEffect(() => {
     onTogetherChange?.(partnerOnline);
   }, [partnerOnline, onTogetherChange]);

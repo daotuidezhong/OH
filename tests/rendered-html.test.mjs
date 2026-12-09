@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { CAT_BOUNDS, clampCatPosition, getFurnitureTarget } from "../app/game/furniture.ts";
-import { fetchPlaylist, isRemotePlaybackUrl, LOCAL_PLAYBACK_PATHS, PLAYLIST_ID, resolvePlaybackUrl } from "../app/game/music.ts";
+import { fetchPlaylist, isRemotePlaybackUrl, PLAYLIST_ID, resolvePlaybackUrl } from "../app/game/music.ts";
 import { getFoshanTimePeriod, getTimePeriod } from "../app/game/time-period.ts";
 import { CHRISTMAS_GARLAND_BULBS, CHRISTMAS_TREE_BOX, CHRISTMAS_TREE_GLINTS, CHRISTMAS_TREE_LIGHTS, CHRISTMAS_TREE_OUTLINE, CHRISTMAS_TREE_STAR, christmasFoods, getChristmasSceneAsset, getTreeSpan, isInsideTree, YARD_GARLAND_BULBS } from "../app/game/christmas.ts";
 import { getRoomAsset, getWeatherKind, getYardAsset, ROOM_ASSET_BY_WEATHER } from "../app/game/weather.ts";
@@ -41,7 +41,7 @@ import {
 } from "../app/game/cocktails.ts";
 
 const { createStorage } = createRequire(import.meta.url)("../electron/storage.cjs");
-const { LOCAL_PLAYBACK_PATHS: DESKTOP_PLAYBACK_PATHS, loadDesktopPlaylist } = createRequire(import.meta.url)("../electron/netease.cjs");
+const { loadDesktopPlaylist } = createRequire(import.meta.url)("../electron/netease.cjs");
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -426,17 +426,13 @@ test("keeps the player vinyl perfectly round while only its clipped highlight ro
   assert.doesNotMatch(css, /\.current \{[^}]*animation:/);
 });
 
-test("uses the requested NetEase playlist and local fallbacks for its unavailable tracks", async () => {
+test("uses the requested NetEase playlist and ships no audio of its own", async () => {
   assert.equal(PLAYLIST_ID, "17961012548");
-  assert.equal(Object.keys(LOCAL_PLAYBACK_PATHS).length, 23);
-  assert.equal(resolvePlaybackUrl(2623215876, null), "/music/tracks/2623215876.mp3");
-  assert.equal(resolvePlaybackUrl(1352585027, null), "/music/tracks/1352585027.mp3");
-  assert.equal(resolvePlaybackUrl(2008736389, "http://example.com/song.mp3"), "https://example.com/song.mp3");
-  await Promise.all(Object.values(LOCAL_PLAYBACK_PATHS).map((playbackPath) =>
-    access(new URL(`../public${playbackPath}`, import.meta.url))));
-  const beaute = await readFile(new URL("../public/music/tracks/2623215876.mp3", import.meta.url));
-  assert.equal(beaute.subarray(0, 3).toString("ascii"), "ID3");
-  assert.ok(beaute.length > 4_000_000);
+  assert.equal(resolvePlaybackUrl(null), null);
+  assert.equal(resolvePlaybackUrl("http://example.com/song.mp3"), "https://example.com/song.mp3");
+  await assert.rejects(access(new URL("../public/music/tracks", import.meta.url)), { code: "ENOENT" });
+  const music = await readFile(new URL("../app/game/music.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(music, /LOCAL_PLAYBACK_PATHS|\/music\/tracks\//);
 });
 
 test("refreshes expiring NetEase playback URLs without reusing a cached playlist", async () => {
@@ -451,7 +447,7 @@ test("refreshes expiring NetEase playback URLs without reusing a cached playlist
   assert.equal(requestedCache, "no-store");
   assert.equal(playlist.tracks.length, 1);
   assert.equal(isRemotePlaybackUrl(playlist.tracks[0].playbackUrl), true);
-  assert.equal(isRemotePlaybackUrl(LOCAL_PLAYBACK_PATHS[1352585027]), false);
+  assert.equal(isRemotePlaybackUrl("/music/song.mp3"), false);
 });
 
 test("opens the desktop record cabinet from its bundled playlist when NetEase is unavailable", async () => {
@@ -461,9 +457,9 @@ test("opens the desktop record cabinet from its bundled playlist when NetEase is
   assert.equal(playlist.trackCount, 118);
   assert.equal(playlist.tracks.length, 118);
   assert.equal(playlist.tracks[0].name, "Beauté");
-  assert.equal(playlist.tracks[0].playbackUrl, "/music/tracks/2623215876.mp3");
-  assert.equal(playlist.tracks.filter((track) => track.playbackUrl).length, 23);
-  assert.deepEqual(DESKTOP_PLAYBACK_PATHS, LOCAL_PLAYBACK_PATHS);
+  // 没有本地音频：每首都走网易云账号（或游客）去取地址
+  assert.equal(playlist.tracks.filter((track) => track.playbackUrl).length, 0);
+  assert.ok(playlist.tracks.every((track) => track.neteaseAccount === true));
   const electronMain = await readFile(new URL("../electron/main.cjs", import.meta.url), "utf8");
   assert.match(electronMain, /pathname === "\/api\/netease-playlist"[\s\S]*loadDesktopPlaylist\(root, net\.fetch\)/);
   assert.match(electronMain, /supportFetchAPI: true, stream: true/);

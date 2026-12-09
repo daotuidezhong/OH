@@ -35,7 +35,7 @@ export async function GET() {
       artist: song.artists?.map((artist) => artist.name).join(" / ") || "未知歌手",
       duration: song.duration ?? 0,
       cover: song.album?.picUrl ?? "",
-      playbackUrl: resolvePlaybackUrl(song.id, stream?.url),
+      playbackUrl: resolvePlaybackUrl(stream?.url),
       playbackCode: stream?.code ?? null,
       playbackFee: stream?.fee ?? null,
     }] : [];

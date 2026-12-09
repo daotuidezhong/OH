@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
 import { getFurnitureTarget, type Point } from "./game/furniture";
@@ -32,8 +32,8 @@ import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
-import StudyRoom, { type MusicLink, type MusicNow, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
-import { adoptPomodoroSignal, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
+import StudyRoom, { type MusicLink, type MusicNow, type MusicTiming, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
+import { adoptPomodoroSignal, MUSIC_SEEK_LEAD_MS, musicCorrection, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -764,17 +764,7 @@ export default function Home() {
   const [plotEffect, setPlotEffect] = useState<{ index: number; type: "seed" | "water" | "harvest" } | null>(null);
   const [defaultPlaylist, setPlaylist] = useState<Playlist | null>(null);
   const [accountPlaylist, setAccountPlaylist] = useState<Playlist | null>(null);
-  // 登录了网易云：默认唱片里本地没有音频的歌，也走账号去取播放地址（原来这些歌一直显示“暂不可播”）
-  const [neteaseSignedIn, setNeteaseSignedIn] = useState(false);
-  const defaultShelf = useMemo(() => (neteaseSignedIn && defaultPlaylist
-    ? { ...defaultPlaylist, tracks: defaultPlaylist.tracks.map((track): PlaylistTrack => (track.playbackUrl ? track : { ...track, neteaseAccount: true })) }
-    : defaultPlaylist), [defaultPlaylist, neteaseSignedIn]);
-  const playlist = accountPlaylist ?? defaultShelf;
-  useEffect(() => {
-    let cancelled = false;
-    void window.gameUpdater?.netease?.status().then((account) => { if (!cancelled) setNeteaseSignedIn(Boolean(account)); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
+  const playlist = accountPlaylist ?? defaultPlaylist;
   const [playlistLoading, setPlaylistLoading] = useState(true);
   const [currentTrack, setCurrentTrack] = useState<PlaylistTrack | null>(null);
   const playingTrackId = currentTrack?.id ?? null;
@@ -1924,11 +1914,41 @@ export default function Home() {
   function getStudyMusicNow(): MusicNow {
     const audio = audioRef.current;
     const playing = musicSource.current === "vinyl" && Boolean(audio && !audio.paused);
-    return { playing, trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0 };
+    return { playing, trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0, following: playing && vinylOrigin.current === "partner" };
   }
 
-  async function applyStudyMusic(signal: MusicSignal) {
+  // 一起听·对表：TA 此刻放到 sample.positionMs。差得少就把速度调快 / 调慢一点慢慢追（音调不变），差得多才跳过去
+  const musicNudge = useRef(0);
+  function resetMusicNudge(audio = audioRef.current) {
+    window.clearTimeout(musicNudge.current);
+    if (audio && audio.playbackRate !== 1) audio.playbackRate = 1;
+  }
+  function syncStudyMusicClock(sample: { trackId: number; positionMs: number; at: number }) {
     const audio = audioRef.current;
+    if (!audio || audio.paused || audio.seeking || musicSource.current !== "vinyl" || vinylOrigin.current !== "partner") return null;
+    if (audio.dataset.trackId !== String(sample.trackId) || audio.readyState < 3) return null;
+    const theirs = sample.positionMs + (performance.now() - sample.at);
+    const drift = theirs - audio.currentTime * 1000;
+    const fix = musicCorrection(drift);
+    resetMusicNudge(audio);
+    if (fix.seek) {
+      audio.currentTime = Math.min((theirs + MUSIC_SEEK_LEAD_MS) / 1000, Math.max(0, audio.duration - .25));
+    } else if (fix.rate !== 1) {
+      audio.preservesPitch = true;
+      audio.playbackRate = fix.rate;
+      const request = vinylRequest.current;
+      musicNudge.current = window.setTimeout(() => { if (request === vinylRequest.current) audio.playbackRate = 1; }, Math.min(fix.forMs, 12_000));
+    }
+    return drift;
+  }
+
+  async function applyStudyMusic(signal: MusicSignal, timing?: MusicTiming) {
+    const audio = audioRef.current;
+    // TA 刚点了一首、还在加载：我这边先去取播放地址，等 TA 真放起来时我就不用再等网络
+    if (signal.type === "cue") {
+      void window.gameUpdater?.netease?.prefetch([signal.trackId]).catch(() => undefined);
+      return "";
+    }
     // TA 放的歌：先把播放地址取上（和读歌曲信息同时进行），少等一轮网络
     if (signal.playing) void window.gameUpdater?.netease?.prefetch([signal.trackId]).catch(() => undefined);
     if (!signal.playing) {
@@ -1949,7 +1969,7 @@ export default function Home() {
     }
     if (selection !== vinylSelection.current) return "";
     if (!track) return "这首歌在你这边暂时无法播放";
-    const playing = await playTrack(track, "partner", signal.positionMs);
+    const playing = await playTrack(track, "partner", signal.positionMs, timing?.positionAt);
     if (playing === null) return "";
     if (!playing) return `《${track.name}》在你这边暂时无法播放，请检查网易云登录和歌曲权限`;
     return signal.type === "state" ? `和 TA 一起听《${track.name}》` : `TA 放了《${track.name}》`;
@@ -2385,17 +2405,19 @@ export default function Home() {
   }
 
   // 点了一首还没响之前：唱片机上先换好唱片、显示“正在取唱片”，不让人以为没点上
-  async function playTrack(track: PlaylistTrack, origin: "me" | "partner" = "me", positionMs?: number) {
+  async function playTrack(track: PlaylistTrack, origin: "me" | "partner" = "me", positionMs?: number, positionAt?: number) {
     const sameTrack = audioRef.current?.dataset.trackId === String(track.id) && !audioRef.current?.error;
     if (!sameTrack) setLoadingTrackId(track.id);
+    // 我换了一首：先给 TA 打个招呼，两边同时去取这首歌
+    if (!sameTrack && origin === "me") studyMusicLink.current?.({ type: "cue", playing: false, trackId: track.id, positionMs: 0 });
     try {
-      return await loadAndPlayTrack(track, origin, positionMs);
+      return await loadAndPlayTrack(track, origin, positionMs, positionAt);
     } finally {
       setLoadingTrackId((id) => (id === track.id ? null : id));
     }
   }
 
-  async function loadAndPlayTrack(track: PlaylistTrack, origin: "me" | "partner", positionMs?: number) {
+  async function loadAndPlayTrack(track: PlaylistTrack, origin: "me" | "partner", positionMs?: number, positionAt?: number) {
     const audio = audioRef.current;
     if (!audio) return false;
     const selection = ++vinylSelection.current;
@@ -2416,6 +2438,7 @@ export default function Home() {
     }
     const request = takeOverForVinyl();
     vinylOrigin.current = origin;
+    resetMusicNudge(audio);
     setCurrentTrack(track);
     if (!sameTrack && playbackUrl) {
       lastPlaybackRecovery.current = null;
@@ -2423,10 +2446,13 @@ export default function Home() {
       audio.src = playbackUrl;
       audio.load();
     }
-    if (positionMs !== undefined && (!sameTrack || needsMusicSeek(audio.currentTime * 1000, positionMs))) {
+    // TA 的进度是 positionAt 那一刻的：我这边取地址、加载花了多久，就往后多跳多久（新加载的歌再多留一点缓冲的时间）
+    const wantedMs = () => (positionMs ?? 0) + (positionAt === undefined ? 0 : performance.now() - positionAt);
+    if (positionMs !== undefined && (!sameTrack || needsMusicSeek(audio.currentTime * 1000, wantedMs()))) {
       const seek = () => {
         if (request === vinylRequest.current && Number.isFinite(audio.duration)) {
-          audio.currentTime = Math.min(positionMs / 1000, Math.max(0, audio.duration - .25));
+          const lead = positionAt === undefined || sameTrack ? 0 : MUSIC_SEEK_LEAD_MS;
+          audio.currentTime = Math.min((wantedMs() + lead) / 1000, Math.max(0, audio.duration - .25));
         }
       };
       if (audio.readyState) seek();
@@ -2514,6 +2540,7 @@ export default function Home() {
       if (firstTrack) void playTrack(firstTrack);
       return;
     }
+    resetMusicNudge(audio);
     if (musicSource.current === "vinyl") {
       if (currentTrack) studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
       restoreBackgroundMusic();
@@ -2525,6 +2552,9 @@ export default function Home() {
     const audio = audioRef.current;
     if (!audio || musicSource.current !== "vinyl" || !currentTrack || !Number.isFinite(seconds)) return;
     audio.currentTime = Math.max(0, seconds);
+    // 我拖了进度条：这首改由我带头，TA 跟着我
+    resetMusicNudge(audio);
+    vinylOrigin.current = "me";
     if (!audio.paused) studyMusicLink.current?.({ type: "play", playing: true, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
   }
 
@@ -2543,8 +2573,13 @@ export default function Home() {
       skipTrack(1);
       return;
     }
-    musicSource.current = "background";
-    if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
+    // 跟着 TA 放的这首先放完了：安静等几秒 TA 的下一首（TA 那边换歌会发过来），别先冒出一段小屋背景音乐
+    const request = vinylRequest.current;
+    window.setTimeout(() => {
+      if (request !== vinylRequest.current || musicSource.current !== "vinyl" || !audioRef.current?.ended) return;
+      musicSource.current = "background";
+      if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
+    }, 6000);
   }
 
   function exitNeteaseShelf() {
@@ -3383,6 +3418,7 @@ export default function Home() {
             registerMusicLink={registerStudyMusicLink}
             getMusicNow={getStudyMusicNow}
             onMusicSignal={applyStudyMusic}
+            onMusicClock={syncStudyMusicClock}
             onTogetherChange={setStudyTogether}
           />
         )}
@@ -3540,7 +3576,7 @@ export default function Home() {
               {overlay === "music" && (
                 <>
                   <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>{accountPlaylist ? `正在看：${accountPlaylist.name}` : "放一张唱片陪你自习；在自习室里，TA 也会听到同一首"}</p></div>
-                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} onAccount={setNeteaseSignedIn} />}
+                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} />}
                   {playlist ? <VinylDeck
                     playlist={playlist}
                     currentTrack={currentTrack}
