@@ -12,7 +12,9 @@ const require = createRequire(import.meta.url);
 const file = fileURLToPath(new URL("../app/game/VinylDeck.tsx", import.meta.url));
 const source = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const compiled = { exports: {} };
-new Function("require", "module", "exports", source)((name) => (name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
+// VinylDeck 只从 ./music 拿 canPlayTrack，这里照着同一个规则给一份
+const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount) };
+new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
 const { default: VinylDeck, formatClock } = compiled.exports;
 
 const track = (id, name, playable = true) => ({ id, name, artist: `歌手 ${id}`, duration: 166_000, cover: `https://example.test/${id}.jpg`, playbackUrl: playable ? `/music/tracks/${id}.mp3` : null, playbackCode: null, playbackFee: null });
@@ -45,7 +47,7 @@ test("while a record plays, the arm is down, the label spins and the row shows t
   assert.match(html, /class="deck-record current playing"/);
   assert.match(html, /class="deck-arm on"/);
   assert.match(html, /NOW SPINNING/);
-  assert.match(html, /class="crate-row current playing "[\s\S]*crate-eq/);
+  assert.match(html, /class="crate-row current playing"[\s\S]*crate-eq/);
   assert.match(html, /和 TA 一起听/);
   assert.match(html, /aria-label="暂停"/);
   assert.match(html, /aria-label="播放进度"/);

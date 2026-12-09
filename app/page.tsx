@@ -22,7 +22,8 @@ import {
 import { canPetMove, decayPetStatsByTime, formatSleepRemaining, getSleepRemainingMs, PET_STAT_DECAY_MS, settlePetSleep, SLEEP_DURATION_MS } from "./game/pet-stats";
 import { getJournalReward } from "./game/journal-reward";
 import { getJournalStreak, localDate } from "./game/journal";
-import { fetchPlaylist, isRemotePlaybackUrl, type Playlist, type PlaylistTrack } from "./game/music";
+import { canPlayTrack, fetchPlaylist, isRemotePlaybackUrl, type NeteaseAccount, type Playlist, type PlaylistTrack } from "./game/music";
+import NeteaseShelf from "./game/NeteaseShelf";
 import { getWalkDirection, WALK_DIRECTION_ROW, WALK_REST_FRAME, type WalkDirection } from "./game/movement-direction";
 import { advanceFeeding, beginFeeding, DEFAULT_BOWL_POSITION, EMPTY_FEEDING, findBowlPlacement, normalizeBowlPosition } from "./game/feeding";
 import { EatingSprite, FoodBowl } from "./game/FeedingSprites";
@@ -132,7 +133,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.27";
+const RELEASE_VERSION = "0.9.28";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -140,6 +141,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.28", title: "网易云唱片柜", highlights: [
+    { title: "扫码连接网易云", detail: "打开自习室里的唱片柜，展开「网易云音乐」，扫码后就能选自己的歌单或搜索歌曲。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+  ], items: ["黑胶唱片柜加入网易云扫码登录、自建与收藏歌单、歌曲搜索，沿用原来的唱片界面与播放控件", "一起听时两台电脑分别加载同一首歌：游客可完整播放的歌可以直接跟听，受限曲目需要各自账号具备对应权限", "本版提供 Windows x64 更新"] },
   { version: "0.9.27", title: "像素风自习室", highlights: [
     { title: "新的像素风自习室", detail: "拼在一起的书桌、小熊的笔记本电脑、小兔的猫猫杯，窗外还是那片随时间变化的雪林。", crop: [22, 35, 56, 62.2], art: STUDY_RELEASE_ART },
     { title: "谁是谁固定不变", detail: "生成自习室码的那台电脑永远是蓝色小熊，加入的那台永远是粉色小兔，谁先进门都一样。", crop: [30, 34, 40, 44.4], art: STUDY_RELEASE_ART },
@@ -232,6 +236,7 @@ declare global {
         refreshCache: () => Record<string, string>;
       };
       theater?: { open: () => void };
+      netease?: NeteaseAccount;
       focusWindow?: { enter: () => void; leave: () => void };
       study?: StudyBridge;
       journalPhotos?: {
@@ -753,9 +758,13 @@ export default function Home() {
   const [scratching, setScratching] = useState(false);
   const [scratchFrame, setScratchFrame] = useState(0);
   const [plotEffect, setPlotEffect] = useState<{ index: number; type: "seed" | "water" | "harvest" } | null>(null);
-  const [playlist, setPlaylist] = useState<Playlist | null>(null);
+  const [defaultPlaylist, setPlaylist] = useState<Playlist | null>(null);
+  const [accountPlaylist, setAccountPlaylist] = useState<Playlist | null>(null);
+  const playlist = accountPlaylist ?? defaultPlaylist;
   const [playlistLoading, setPlaylistLoading] = useState(true);
-  const [playingTrackId, setPlayingTrackId] = useState<number | null>(null);
+  const [currentTrack, setCurrentTrack] = useState<PlaylistTrack | null>(null);
+  const playingTrackId = currentTrack?.id ?? null;
+  const [loadingTrackId, setLoadingTrackId] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [backgroundPlaying, setBackgroundPlaying] = useState(false);
   const [forestOpen, setForestOpen] = useState(false);
@@ -789,6 +798,17 @@ export default function Home() {
   const backgroundAudioRef = useRef<HTMLAudioElement>(null);
   const backgroundEnabled = useRef(true);
   const musicSource = useRef<"background" | "vinyl">("background");
+  const vinylSelection = useRef(0);
+  const vinylOrigin = useRef<"me" | "partner">("me");
+  // 网易云歌单：打开时先把前面一批歌的播放地址取好；正在放的那首之后的几首也提前取好（切歌、自动下一首时不用等）
+  useEffect(() => {
+    const netease = window.gameUpdater?.netease;
+    if (!netease || !playlist) return;
+    const ids = playlist.tracks.filter((track) => track.neteaseAccount).map((track) => track.id);
+    const at = currentTrack ? ids.indexOf(currentTrack.id) : -1;
+    const wanted = at >= 0 ? ids.slice(at + 1, at + 4) : ids.slice(0, 30);
+    if (wanted.length) void netease.prefetch(wanted).catch(() => undefined);
+  }, [playlist, currentTrack]);
   const vinylRequest = useRef(0);
   const forestDialogRef = useRef<HTMLDialogElement>(null);
   const pomodoroAudioContextRef = useRef<AudioContext | null>(null);
@@ -812,7 +832,6 @@ export default function Home() {
   const legacyJournal = useRef<{ lastCheckin: string | null; lastActivity: string | null }>({ lastCheckin: null, lastActivity: null });
   const handledPomodoroDeadline = useRef<number | null>(null);
   const desiredCatStatus = getCatStatus(game.energy, game.sleepiness);
-  const currentTrack = playlist?.tracks.find((track) => track.id === playingTrackId) ?? null;
   const sceneAsset = getChristmasSceneAsset(game.scene, timePeriod);
   useRoomDepth(roomRef, walking);
 
@@ -1875,6 +1894,7 @@ export default function Home() {
   // 离开自习室：橙子钟跟着收掉（计时清零、橙子钟窗口和小窗都关上，专注时收起的窗口恢复）。
   // 只收自己的，不发给 TA：TA 还在自习室，TA 的橙子钟照常走。
   function leaveStudyRoom() {
+    vinylSelection.current += 1;
     setStudyOpen(false);
     setPlannerOpen(false);
     pendingStudyPomodoro.current = null;
@@ -1893,24 +1913,31 @@ export default function Home() {
     return { playing, trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0 };
   }
 
-  function applyStudyMusic(signal: MusicSignal) {
+  async function applyStudyMusic(signal: MusicSignal) {
     const audio = audioRef.current;
-    const track = playlist?.tracks.find((item) => item.id === signal.trackId);
+    // TA 放的歌：先把播放地址取上（和读歌曲信息同时进行），少等一轮网络
+    if (signal.playing) void window.gameUpdater?.netease?.prefetch([signal.trackId]).catch(() => undefined);
     if (!signal.playing) {
       if (musicSource.current === "vinyl") restoreBackgroundMusic();
+      else vinylSelection.current += 1;
       return "TA 停下了唱片";
     }
-    if (!audio || !track?.playbackUrl) return `TA 在放《${track?.name ?? "一首歌"}》，这首在你这边放不了`;
-    const seconds = signal.positionMs / 1000;
-    const sameTrack = audio.dataset.trackId === String(track.id) && !audio.error;
-    playTrack(track, "partner");
-    if (sameTrack) {
-      if (needsMusicSeek(audio.currentTime * 1000, signal.positionMs)) audio.currentTime = seconds;
-    } else if (seconds > 1) {
-      audio.addEventListener("loadedmetadata", () => {
-        if (audio.dataset.trackId === String(track.id) && Number.isFinite(audio.duration)) audio.currentTime = Math.min(seconds, Math.max(0, audio.duration - .25));
-      }, { once: true });
+    if (!audio) return "";
+    const selection = ++vinylSelection.current;
+    const local = defaultPlaylist?.tracks.find((item) => item.id === signal.trackId && item.playbackUrl);
+    const known = playlist?.tracks.find((item) => item.id === signal.trackId && canPlayTrack(item));
+    let track = local ?? known ?? (currentTrack?.id === signal.trackId ? currentTrack : null);
+    try {
+      if (!track) track = await window.gameUpdater?.netease?.track(signal.trackId) ?? null;
+    } catch {
+      if (selection === vinylSelection.current) return "暂时无法读取 TA 的唱片，请稍后重试";
+      return "";
     }
+    if (selection !== vinylSelection.current) return "";
+    if (!track) return "这首歌在你这边暂时无法播放";
+    const playing = await playTrack(track, "partner", signal.positionMs);
+    if (playing === null) return "";
+    if (!playing) return `《${track.name}》在你这边暂时无法播放，请检查网易云登录和歌曲权限`;
     return signal.type === "state" ? `和 TA 一起听《${track.name}》` : `TA 放了《${track.name}》`;
   }
 
@@ -2318,6 +2345,7 @@ export default function Home() {
 
   function restoreBackgroundMusic() {
     vinylRequest.current += 1;
+    vinylSelection.current += 1;
     audioRef.current?.pause();
     musicSource.current = "background";
     if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
@@ -2342,36 +2370,75 @@ export default function Home() {
     return vinylRequest.current;
   }
 
-  function playTrack(track: PlaylistTrack, origin: "me" | "partner" = "me") {
+  // 点了一首还没响之前：唱片机上先换好唱片、显示“正在取唱片”，不让人以为没点上
+  async function playTrack(track: PlaylistTrack, origin: "me" | "partner" = "me", positionMs?: number) {
+    const sameTrack = audioRef.current?.dataset.trackId === String(track.id) && !audioRef.current?.error;
+    if (!sameTrack) setLoadingTrackId(track.id);
+    try {
+      return await loadAndPlayTrack(track, origin, positionMs);
+    } finally {
+      setLoadingTrackId((id) => (id === track.id ? null : id));
+    }
+  }
+
+  async function loadAndPlayTrack(track: PlaylistTrack, origin: "me" | "partner", positionMs?: number) {
     const audio = audioRef.current;
-    if (!audio) return;
-    if (!track.playbackUrl) {
-      setToast(`${track.name} 受网易云版权或会员限制，当前无法直接播放`);
-      return;
+    if (!audio) return false;
+    const selection = ++vinylSelection.current;
+    const sameTrack = audio.dataset.trackId === String(track.id) && !audio.error;
+    let playbackUrl = track.playbackUrl;
+    if (!sameTrack && track.neteaseAccount) {
+      try {
+        playbackUrl = await window.gameUpdater?.netease?.stream(track.id) ?? null;
+      } catch {
+        if (selection !== vinylSelection.current) return null;
+      }
+      if (selection !== vinylSelection.current) return null;
+    }
+    if (!sameTrack && !playbackUrl) {
+      if (origin === "me") setToast(`${track.name} 暂不可播，请检查网易云登录和歌曲权限`);
+      else if (vinylOrigin.current === "partner" && musicSource.current === "vinyl") restoreBackgroundMusic();
+      return false;
     }
     const request = takeOverForVinyl();
-    const resumeAtMs = audio.dataset.trackId === String(track.id) && !audio.error && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0;
-    if (origin === "me") studyMusicLink.current?.({ type: "play", playing: true, trackId: track.id, positionMs: resumeAtMs });
-    if (audio.dataset.trackId !== String(track.id) || audio.error) {
+    vinylOrigin.current = origin;
+    setCurrentTrack(track);
+    if (!sameTrack && playbackUrl) {
       lastPlaybackRecovery.current = null;
       audio.dataset.trackId = String(track.id);
-      audio.src = track.playbackUrl;
+      audio.src = playbackUrl;
       audio.load();
-      setPlayingTrackId(track.id);
     }
-    audio.play().catch((error) => {
-      if (request !== vinylRequest.current || (error instanceof DOMException && error.name === "AbortError") || audio.error) return;
-      setToast("这首歌暂时无法播放，请稍后再试");
-      restoreBackgroundMusic();
-    });
+    if (positionMs !== undefined && (!sameTrack || needsMusicSeek(audio.currentTime * 1000, positionMs))) {
+      const seek = () => {
+        if (request === vinylRequest.current && Number.isFinite(audio.duration)) {
+          audio.currentTime = Math.min(positionMs / 1000, Math.max(0, audio.duration - .25));
+        }
+      };
+      if (audio.readyState) seek();
+      else audio.addEventListener("loadedmetadata", seek, { once: true });
+    }
+    try {
+      await audio.play();
+    } catch (error) {
+      if (request !== vinylRequest.current || selection !== vinylSelection.current) return null;
+      if (!(error instanceof DOMException && error.name === "AbortError") && !audio.error) {
+        if (origin === "me") setToast("这首歌暂时无法播放，请稍后再试");
+        restoreBackgroundMusic();
+      }
+      return false;
+    }
+    if (request !== vinylRequest.current || selection !== vinylSelection.current) return null;
+    if (origin === "me") studyMusicLink.current?.({ type: "play", playing: true, trackId: track.id, positionMs: audio.currentTime * 1000 });
+    return true;
   }
 
   async function recoverPlayback() {
     const audio = audioRef.current;
     if (musicSource.current !== "vinyl") return;
     const request = vinylRequest.current;
-    const track = playlist?.tracks.find((item) => String(item.id) === audio?.dataset.trackId);
-    if (!audio || !track || !isRemotePlaybackUrl(track.playbackUrl)) {
+    const track = currentTrack?.id === Number(audio?.dataset.trackId) ? currentTrack : null;
+    if (!audio || !track || (!isRemotePlaybackUrl(track.playbackUrl) && !track.neteaseAccount)) {
       setIsPlaying(false);
       setToast("歌曲加载失败，请重试或切换下一首");
       restoreBackgroundMusic();
@@ -2393,15 +2460,25 @@ export default function Home() {
     setIsPlaying(false);
     setToast("播放地址已过期，正在自动刷新…");
     try {
-      const refreshedPlaylist = await fetchPlaylist();
+      let playbackUrl: string | null | undefined;
+      if (track.neteaseAccount) {
+        playbackUrl = await window.gameUpdater?.netease?.stream(track.id, true);
+      } else {
+        const refreshedPlaylist = await fetchPlaylist();
+        if (request !== vinylRequest.current) return;
+        const refreshedTrack = refreshedPlaylist.tracks.find((item) => item.id === track.id);
+        playbackUrl = refreshedTrack?.playbackUrl;
+        if (playbackUrl && refreshedTrack) {
+          setPlaylist(refreshedPlaylist);
+          setCurrentTrack(refreshedTrack);
+        }
+      }
       if (request !== vinylRequest.current) return;
-      const refreshedTrack = refreshedPlaylist.tracks.find((item) => item.id === track.id);
-      if (!refreshedTrack?.playbackUrl) throw new Error("没有新的播放地址");
-      setPlaylist(refreshedPlaylist);
+      if (!playbackUrl) throw new Error("没有新的播放地址");
       audio.addEventListener("loadedmetadata", () => {
         if (request === vinylRequest.current && resumeAt > 0 && Number.isFinite(audio.duration)) audio.currentTime = Math.min(resumeAt, Math.max(0, audio.duration - .25));
       }, { once: true });
-      audio.src = refreshedTrack.playbackUrl;
+      audio.src = playbackUrl;
       audio.load();
       await audio.play();
       if (request === vinylRequest.current) setToast(`${track.name} 已恢复播放`);
@@ -2419,14 +2496,14 @@ export default function Home() {
     const audio = audioRef.current;
     if (!audio) return;
     if (!playingTrackId) {
-      const firstTrack = playlist?.tracks.find((track) => track.playbackUrl);
-      if (firstTrack) playTrack(firstTrack);
+      const firstTrack = playlist?.tracks.find(canPlayTrack);
+      if (firstTrack) void playTrack(firstTrack);
       return;
     }
     if (musicSource.current === "vinyl") {
       if (currentTrack) studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
       restoreBackgroundMusic();
-    } else if (currentTrack) playTrack(currentTrack);
+    } else if (currentTrack) void playTrack(currentTrack);
   }
 
   // 拖动进度条：本地跳过去；正在放、TA 也在自习室时，把新位置发给 TA（TA 那边差得多就跟着跳）
@@ -2438,11 +2515,37 @@ export default function Home() {
   }
 
   function skipTrack(offset: number) {
-    const playableTracks = playlist?.tracks.filter((track) => track.playbackUrl) ?? [];
+    const playableTracks = playlist?.tracks.filter(canPlayTrack) ?? [];
     if (!playableTracks.length) return;
     const currentIndex = playableTracks.findIndex((track) => track.id === playingTrackId);
     const nextIndex = currentIndex < 0 ? (offset > 0 ? 0 : playableTracks.length - 1) : (currentIndex + offset + playableTracks.length) % playableTracks.length;
-    playTrack(playableTracks[nextIndex]);
+    void playTrack(playableTracks[nextIndex]);
+  }
+
+  function finishVinylTrack() {
+    if (musicSource.current !== "vinyl") return;
+    setIsPlaying(false);
+    if (vinylOrigin.current === "me") {
+      skipTrack(1);
+      return;
+    }
+    musicSource.current = "background";
+    if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
+  }
+
+  function exitNeteaseShelf() {
+    if (!currentTrack?.neteaseAccount) return;
+    if (musicSource.current === "vinyl" && vinylOrigin.current === "me") {
+      studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: 0 });
+    }
+    restoreBackgroundMusic();
+    const audio = audioRef.current;
+    if (audio) {
+      delete audio.dataset.trackId;
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    setCurrentTrack(null);
   }
 
   function moveCat(event: React.PointerEvent<HTMLDivElement>) {
@@ -3011,7 +3114,7 @@ export default function Home() {
         </div>
       )}
       <section className="game-stage" aria-label="OH 像素生活小屋">
-        <audio ref={audioRef} onPlaying={() => setIsPlaying(musicSource.current === "vinyl")} onPause={() => setIsPlaying(false)} onEnded={(event) => { if (musicSource.current === "vinyl" && event.currentTarget.ended) skipTrack(1); }} onError={() => { void recoverPlayback(); }} />
+        <audio ref={audioRef} onPlaying={() => setIsPlaying(musicSource.current === "vinyl")} onPause={() => setIsPlaying(false)} onEnded={(event) => { if (event.currentTarget.ended) finishVinylTrack(); }} onError={() => { void recoverPlayback(); }} />
         <audio ref={backgroundAudioRef} src={CHRISTMAS_MUSIC} loop onPlaying={() => setBackgroundPlaying(true)} onPause={() => setBackgroundPlaying(false)} />
         <div
           className={`game-room scene-${game.scene} ${decorating ? "decorating" : ""} ${sceneTransition ? "scene-fading" : ""} ${selectedSeed ? "seed-selected" : ""} ${watering ? "watering-selected" : ""} ${plannerOpen ? "planner-background" : ""}`}
@@ -3422,15 +3525,17 @@ export default function Home() {
 
               {overlay === "music" && (
                 <>
-                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>放一张唱片陪你自习；在自习室里，TA 也会听到同一首</p></div>
+                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>{accountPlaylist ? `正在看：${accountPlaylist.name}` : "放一张唱片陪你自习；在自习室里，TA 也会听到同一首"}</p></div>
+                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} />}
                   {playlist ? <VinylDeck
                     playlist={playlist}
                     currentTrack={currentTrack}
                     isPlaying={isPlaying}
+                    loadingTrackId={loadingTrackId}
                     volume={volume}
                     audioRef={audioRef}
                     together={studyOpen && studyTogether}
-                    onPlay={(track) => playTrack(track)}
+                    onPlay={(track) => void playTrack(track)}
                     onToggle={togglePlayback}
                     onSkip={skipTrack}
                     onSeek={seekTrack}

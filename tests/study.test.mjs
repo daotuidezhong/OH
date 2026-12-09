@@ -209,7 +209,7 @@ test("the windowsill orange clock opens the focus clock, and the page relays but
   assert.match(room, /study-clock[\s\S]{0,200}style=\{place\(ORANGE_CLOCK\)\} onClick=\{onOpenPomodoro\}/);
   assert.match(room, /disabled=\{!desktop \|\| focusLocked\}/);
   for (const [fn, type] of [["startPomodoroTimer", "start"], ["pausePomodoroTimer", "pause"], ["resetPomodoroTimer", "reset"], ["skipCurrentBreak", "skip"]]) {
-    assert.match(source, new RegExp(`function ${fn}\\(\\) \\{\\n[^\\n]*pendingStudyPomodoro\\.current = "${type}";`));
+    assert.match(source, new RegExp(`function ${fn}\\(\\) \\{\\r?\\n[^\\n]*pendingStudyPomodoro\\.current = "${type}";`));
   }
   // TA 的信号照着改，不再发回去
   assert.match(source, /function applyStudyPomodoro\(signal: PomodoroSignal\) \{[\s\S]*?pendingStudyPomodoro\.current = null;/);
@@ -235,9 +235,9 @@ test("the vinyl plays in sync: same song, same second, and a pause stops both", 
   assert.equal(needsMusicSeek(10_000, 60_000), true);
   const source = await read("../app/page.tsx");
   // 我点的（播放、换歌、一首放完自动下一首、暂停）发给 TA；TA 的照着放，不再发回去
-  assert.match(source, /function playTrack\(track: PlaylistTrack, origin: "me" \| "partner" = "me"\)[\s\S]*?if \(origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "play"/);
+  assert.match(source, /function playTrack\(track: PlaylistTrack, origin: "me" \| "partner" = "me", positionMs\?: number\)[\s\S]*?if \(origin === "me"\) studyMusicLink\.current\?\.\(\{ type: "play"/);
   assert.match(source, /studyMusicLink\.current\?\.\(\{ type: "pause"[\s\S]*?restoreBackgroundMusic\(\);/);
-  assert.match(source, /function applyStudyMusic\(signal: MusicSignal\)[\s\S]*?playTrack\(track, "partner"\)/);
+  assert.match(source, /function applyStudyMusic\(signal: MusicSignal\)[\s\S]*?\.track\(signal\.trackId\)[\s\S]*?playTrack\(track, "partner", signal\.positionMs\)/);
   assert.match(source, /onMusicSignal=\{applyStudyMusic\}/);
 });
 

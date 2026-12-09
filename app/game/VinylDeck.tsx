@@ -4,12 +4,14 @@
 // 播放本身（audio 元素、和 TA 一起听的同步）仍在 page.tsx，这里只负责画面和把操作交回去。
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { Playlist, PlaylistTrack } from "./music";
+import { canPlayTrack, type Playlist, type PlaylistTrack } from "./music";
 
 type Props = {
   playlist: Playlist;
   currentTrack: PlaylistTrack | null;
   isPlaying: boolean;
+  /** 点了还没响的那首（正在取播放地址、缓冲） */
+  loadingTrackId?: number | null;
   volume: number;
   audioRef: RefObject<HTMLAudioElement | null>;
   /** 在自习室里、TA 也在：操作会同步给 TA */
@@ -22,6 +24,10 @@ type Props = {
 };
 
 type Filter = "playable" | "all";
+
+function classes(...names: unknown[]) {
+  return names.filter((name): name is string => typeof name === "string" && name !== "").join(" ");
+}
 
 export function formatClock(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -59,13 +65,16 @@ function Icon({ name }: { name: "prev" | "next" | "play" | "pause" | "volume" })
   return <svg viewBox="0 0 20 20" aria-hidden="true" className={`deck-icon deck-icon-${name}`}><path d={paths[name]} /></svg>;
 }
 
-export default function VinylDeck({ playlist, currentTrack, isPlaying, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume }: Props) {
-  const playableCount = playlist.tracks.filter((track) => track.playbackUrl).length;
+export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume }: Props) {
+  const playableCount = playlist.tracks.filter(canPlayTrack).length;
+  const loadingTrack = loadingTrackId === null ? null : playlist.tracks.find((track) => track.id === loadingTrackId) ?? (currentTrack?.id === loadingTrackId ? currentTrack : null);
+  // 正在取的那首先上唱片机（封面、歌名），响了以后就是 currentTrack
+  const shownTrack = loadingTrack ?? currentTrack;
   const [filter, setFilter] = useState<Filter>(playableCount ? "playable" : "all");
   const { time, duration } = useProgress(audioRef, (currentTrack?.duration ?? 0) / 1000);
   const [dragging, setDragging] = useState<number | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const shown = filter === "playable" ? playlist.tracks.filter((track) => track.playbackUrl) : playlist.tracks;
+  const shown = filter === "playable" ? playlist.tracks.filter(canPlayTrack) : playlist.tracks;
   const position = dragging ?? time;
   const progress = duration ? Math.min(1, position / duration) : 0;
 
@@ -84,8 +93,8 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, volume, a
       {together && <span className="deck-together"><i aria-hidden="true">🧸</i> 和 TA 一起听</span>}
       <div className="deck-plinth">
         <div className="deck-platter">
-          <div className={`deck-record ${currentTrack ? "current" : ""} ${isPlaying ? "playing" : ""}`}>
-            <span className="deck-label">{currentTrack?.cover ? <img src={currentTrack.cover} alt="" /> : <b>OH</b>}</span>
+          <div className={classes("deck-record", shownTrack && "current", isPlaying && !loadingTrack && "playing", loadingTrack && "loading")}>
+            <span className="deck-label">{shownTrack?.cover ? <img src={shownTrack.cover} alt="" /> : <b>OH</b>}</span>
           </div>
         </div>
         <span className={`deck-arm ${isPlaying ? "on" : ""}`} aria-hidden="true"><i /></span>
@@ -93,9 +102,9 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, volume, a
       </div>
 
       <div className="deck-now">
-        <small>{isPlaying ? "NOW SPINNING" : currentTrack ? "PAUSED" : "PICK A RECORD"}</small>
-        <h2 title={currentTrack?.name}>{currentTrack?.name ?? "挑一张唱片吧"}</h2>
-        <p>{currentTrack?.artist ?? `${playlist.name} · ${playableCount} 首能放`}</p>
+        <small>{loadingTrack ? "正在取唱片…" : isPlaying ? "NOW SPINNING" : currentTrack ? "PAUSED" : "PICK A RECORD"}</small>
+        <h2 title={shownTrack?.name}>{shownTrack?.name ?? "挑一张唱片吧"}</h2>
+        <p>{shownTrack?.artist ?? `${playlist.name} · ${playableCount} 首能放`}</p>
       </div>
 
       <div className="deck-progress">
@@ -134,18 +143,19 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, volume, a
         {shown.map((track) => {
           const index = playlist.tracks.indexOf(track);
           const current = currentTrack?.id === track.id;
-          const playable = Boolean(track.playbackUrl);
+          const loading = loadingTrackId === track.id;
+          const playable = canPlayTrack(track);
           return <li key={track.id}>
             <button
               type="button"
-              className={`crate-row ${current ? "current" : ""} ${current && isPlaying ? "playing" : ""} ${playable ? "" : "unavailable"}`}
+              className={classes("crate-row", (current || loading) && "current", current && isPlaying && "playing", loading && "loading", !playable && "unavailable")}
               onClick={() => (current && playable ? onToggle() : onPlay(track))}
               aria-label={playable ? `${current && isPlaying ? "暂停" : "播放"} ${track.name}，${track.artist}` : `${track.name}，当前受网易云版权或会员限制`}
             >
-              <span className="crate-index">{current && isPlaying ? <span className="crate-eq" aria-hidden="true"><i /><i /><i /></span> : String(index + 1).padStart(2, "0")}</span>
+              <span className="crate-index">{loading ? <span className="crate-spinner" aria-label="正在取唱片" /> : current && isPlaying ? <span className="crate-eq" aria-hidden="true"><i /><i /><i /></span> : String(index + 1).padStart(2, "0")}</span>
               <span className="crate-cover">{track.cover ? <img src={track.cover} alt="" loading="lazy" /> : null}</span>
               <span className="crate-text"><b>{track.name}</b><small>{track.artist}</small></span>
-              <span className="crate-meta">{playable ? formatClock(track.duration / 1000) : <em>暂不可播</em>}</span>
+              <span className="crate-meta">{!playable ? <em>暂不可播</em> : track.duration ? formatClock(track.duration / 1000) : ""}</span>
             </button>
           </li>;
         })}
