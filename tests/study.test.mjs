@@ -332,6 +332,7 @@ test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the 
   assert.match(room, /setPartnerArrivedAt\(Date\.now\(\)\);\s*chime\(\);/, "TA 进门响一声");
   assert.match(room, /if \(status\.inRoom\) chime\(\)/, "我进门也响一声");
   assert.match(sounds, /export function playStudySound\(kind: StudySound\)/);
+  assert.match(sounds, /if \(kind === "arrive"\) meow\(ctx, at, master\);\s*else oink\(ctx, at, master\);/, "进门喵一声，拍一拍小猪哼哼");
   assert.match(css, /\.study-doll\.patted \{ animation: study-doll-pat/);
   assert.doesNotMatch(room, /\.scrollIntoView\(/, "scrollIntoView 会把整个自习室滚走");
   assert.match(css, /\.study-sheet-layer \{[^}]*grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\)/);
