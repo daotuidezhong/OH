@@ -135,7 +135,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "0.9.32";
+const RELEASE_VERSION = "0.9.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -143,6 +143,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.33", title: "播放方式和任务动态", highlights: [
+    { title: "TA 做完了什么，你马上知道", detail: "在自习室里完成或删掉任务，TA 那边底部会弹出提示，纸条本里也记一笔。", crop: [28, 34, 26, 27.2], art: STUDY_RELEASE_ART },
+  ], items: ["唱片机左下角可以切换顺序播放、列表循环、单曲循环、随机播放，下次打开还记得", "随机播放时点上一首，回到刚才真正放过的那首", "一次删很多任务只提示一条，比如“删掉了「交报告」等 5 个任务”", "本版提供 Windows x64 更新"] },
   { version: "0.9.32", title: "新唱片机", highlights: [
     { title: "唱片机换了新样子", detail: "左边是会跟着封面变色的唱片机，唱针稳稳落在唱片上；右边是网易云和歌单，几千首的歌单也切得很快。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
   ], items: ["主界面左上角显示正在播放的歌，可以暂停、切歌，点一下回到唱片机", "切换歌单快了很多，十分钟内切回来直接出现；点“刷新”重新取当前歌单", "鼠标移到歌上就先准备好，点下去响得更快；上一首也提前准备", "本版提供 Windows x64 更新"] },
