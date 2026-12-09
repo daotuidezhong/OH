@@ -131,7 +131,7 @@ type GameState = {
 };
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
-const RELEASE_VERSION = "0.9.26";
+const RELEASE_VERSION = "0.9.27";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -139,6 +139,11 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.27", title: "像素风自习室", highlights: [
+    { title: "新的像素风自习室", detail: "拼在一起的书桌、小熊的笔记本电脑、小兔的猫猫杯，窗外还是那片随时间变化的雪林。", crop: [22, 35, 56, 62.2], art: STUDY_RELEASE_ART },
+    { title: "谁是谁固定不变", detail: "生成自习室码的那台电脑永远是蓝色小熊，加入的那台永远是粉色小兔，谁先进门都一样。", crop: [30, 34, 40, 44.4], art: STUDY_RELEASE_ART },
+    { title: "走了马上知道", detail: "TA 离开自习室，你这边玩偶马上离座；你离开时，自己的橙子钟也一起收好。", crop: [43, 24, 14, 15.5], art: STUDY_RELEASE_ART },
+  ], items: ["自习室换成像素风新场景：书桌拼在一起，小熊有笔记本电脑、小兔桌上有猫猫马克杯，窗外仍是随时间变化的雪林；宽屏和 16:10 屏幕都能看全计划板和唱片机", "身份固定：生成自习室码的电脑永远是右边的蓝色小熊，加入的电脑永远是左边的粉色小兔，左下角卡片上写着“我是谁”", "TA 离开自习室时，你这边玩偶马上离座（以前要等 20 秒）；直接关掉程序的话最多 10 秒", "离开自习室时，自己的橙子钟清零并关掉橙子钟窗口和小窗；TA 的橙子钟不受影响", "橙子钟、纸条本、离开自习室按钮挪到右下角", "计划表里去掉了单个任务的“专注”按钮"] },
   { version: "0.9.26", title: "一起听歌，安静专注", highlights: [
     { title: "唱片机一起听", detail: "在自习室里放歌、切歌、暂停，TA 那边同时响起同一首，进度也对齐。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
     { title: "专注时窗口自己收起", detail: "橙子钟开始专注，窗口自动最小化、音乐不停；到了休息或按暂停，窗口自己回来。", crop: [40, 32, 20, 20.9], art: STUDY_RELEASE_ART },
