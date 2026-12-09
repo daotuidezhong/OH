@@ -1,8 +1,8 @@
-// 自习室按参考图一比一还原：所有坐标都是参考图（1620×971）里的像素位置。
+// 自习室按参考图一比一还原：所有坐标都是参考图（1672×941）里的像素位置。
 // 素材由 build/art/study-ref/build_assets.py 从参考图切出来，玩偶的位置和那里生成的 layout.json 一致。
 
-export const STAGE_W = 1620;
-export const STAGE_H = 971;
+export const STAGE_W = 1672;
+export const STAGE_H = 941;
 
 export type Box = { x: number; y: number; w: number; h: number };
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
@@ -13,38 +13,38 @@ const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h }
  */
 export const SPRITES = {
   room: { src: "/study/room.webp", ...box(0, 0, STAGE_W, STAGE_H) },
-  dollLeft: { src: "/study/doll-left.webp", ...box(425, 462, 264, 331) },
-  dollRight: { src: "/study/doll-right.webp", ...box(954, 462, 203, 302) },
+  dollLeft: { src: "/study/doll-left.webp", ...box(515, 340, 233, 323) },
+  dollRight: { src: "/study/doll-right.webp", ...box(915, 330, 265, 349) },
 } as const;
 
 /** 窗户玻璃的外框（下雪动画只画在这里，再用 glass.webp 遮掉窗框和橙子钟）。 */
-export const WINDOW = box(505, 70, 612, 352);
+export const WINDOW = box(575, 97, 513, 210);
 export const GLASS_MASK = "/study/glass.webp";
 
 /** 窗台上的橙子钟：点它打开橙子专注钟（和 TA 一起专注），走着的时候上面挂一个小计时牌。 */
-export const ORANGE_CLOCK = box(776, 372, 74, 80);
+export const ORANGE_CLOCK = box(794, 252, 90, 92);
 
 /** 墙上计划板：整块（点击、左右滑动的范围）和里面的纸（画计划的地方）。 */
-export const PLANNER_BOARD = box(66, 204, 272, 236);
-export const PLANNER_PAPER = box(87, 257, 230, 162);
+export const PLANNER_BOARD = box(42, 40, 324, 276);
+export const PLANNER_PAPER = box(64, 120, 280, 172);
 /** 计划板下方的翻页标签 */
-export const PLANNER_TABS = { x: 202, y: 458 } as const;
+export const PLANNER_TABS = { x: 204, y: 334 } as const;
 
 /** 唱片机和唱片柜（点击打开黑胶唱片） */
-export const RECORD_PLAYER = box(1308, 340, 256, 440);
+export const RECORD_PLAYER = box(1345, 180, 290, 535);
 /** 唱机转盘的中心，放歌时音符从这里飘出来 */
-export const TURNTABLE = { x: 1420, y: 470 } as const;
+export const TURNTABLE = { x: 1455, y: 352 } as const;
 
 /** 气泡挂在头的外侧：左边座位的冒在小兔左边，右边座位的冒在小熊右边。 */
-export const BUBBLE = { left: { x: 490, y: 505 }, right: { x: 1112, y: 505 } } as const;
+export const BUBBLE = { left: { x: 520, y: 400 }, right: { x: 1168, y: 400 } } as const;
 /** 空座位上的提示（椅背上方） */
-export const EMPTY_SEAT = { left: { x: 586, y: 632 }, right: { x: 1052, y: 632 } } as const;
+export const EMPTY_SEAT = { left: { x: 630, y: 515 }, right: { x: 1077, y: 515 } } as const;
 
 /** 界面元素（票根、右上按钮、聊天条），尺寸随舞台一起缩放。 */
 export const UI = {
-  ticket: box(14, 18, 236, 87),
-  controls: box(1474, 18, 132, 196),
-  chat: box(430, 890, 760, 62),
+  ticket: box(14, 838, 236, 87),
+  controls: box(1236, 14, 132, 196),
+  chat: box(456, 862, 760, 62),
 } as const;
 
 export type Side = "left" | "right";

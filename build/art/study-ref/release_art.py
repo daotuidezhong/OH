@@ -11,7 +11,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 STUDY = os.path.join(ROOT, "public", "study")
-WINDOW = (505, 70, 612, 352)  # 和 app/study/stageLayout.ts 的 WINDOW 一致
+WINDOW = (575, 97, 513, 210)  # 和 app/study/stageLayout.ts 的 WINDOW 一致
 
 
 def main():

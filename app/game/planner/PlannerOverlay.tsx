@@ -19,7 +19,6 @@ type Props = {
   onChange: (update: (current: PlannerState) => PlannerState) => void;
   onClose: () => void;
   onCompleteTask: (taskId: string) => number;
-  onStartFocus: (taskId: string) => void;
   onWriteJournal: (title: string) => void;
 };
 
@@ -77,7 +76,7 @@ function useNarrowLayout() {
   return narrow;
 }
 
-function PlannerCard({ item, ghost, onPointerDown, onOpen, onFocus }: { item: PlannerItem; ghost?: boolean; onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void; onOpen?: () => void; onFocus?: () => void }) {
+function PlannerCard({ item, ghost, onPointerDown, onOpen }: { item: PlannerItem; ghost?: boolean; onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void; onOpen?: () => void }) {
   return <div
     className={`planner-card planner-color-${item.color} ${item.kind} ${ghost ? "ghost" : ""}`}
     data-card-key={item.key}
@@ -92,7 +91,6 @@ function PlannerCard({ item, ghost, onPointerDown, onOpen, onFocus }: { item: Pl
       <span>{item.kind === "course" ? "🎓 课程" : "✏️ 任务"}</span>
       {item.priority && <span className={`planner-tag ${item.priority}`}>{PRIORITY_LABELS[item.priority]}</span>}
       {item.location && <span className="planner-card-location">{item.location}</span>}
-      {item.kind === "task" && onFocus && <button type="button" className="planner-focus" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onFocus(); }} aria-label={`为「${item.title}」开始橙子专注`}>🍊 {item.pomodoros ? `×${item.pomodoros}` : "专注"}</button>}
     </span>
   </div>;
 }
@@ -106,7 +104,7 @@ export default function PlannerOverlay(props: Props) {
   return props.open ? <PlannerBook {...props} /> : null;
 }
 
-function PlannerBook({ origin, planner, today, now, onChange, onClose, onCompleteTask, onStartFocus, onWriteJournal }: Props) {
+function PlannerBook({ origin, planner, today, now, onChange, onClose, onCompleteTask, onWriteJournal }: Props) {
   const narrow = useNarrowLayout();
   const [anchor, setAnchor] = useState(today);
   const [focusDay, setFocusDay] = useState(today);
@@ -310,7 +308,7 @@ function PlannerBook({ origin, planner, today, now, onChange, onClose, onComplet
   const hotCell = drag?.target?.type === "cell" ? drag.target : null;
   const originX = origin ? origin.left + origin.width / 2 : window.innerWidth * .8;
   const originY = origin ? origin.top + origin.height / 2 : window.innerHeight * .25;
-  const card = (item: PlannerItem) => <PlannerCard key={item.key} item={item} ghost={drag?.item.key === item.key} onPointerDown={(event) => startPress(event, item)} onOpen={() => openEditor(item)} onFocus={item.kind === "task" ? () => onStartFocus(item.id) : undefined} />;
+  const card = (item: PlannerItem) => <PlannerCard key={item.key} item={item} ghost={drag?.item.key === item.key} onPointerDown={(event) => startPress(event, item)} onOpen={() => openEditor(item)} />;
   const expandedItems = expanded ? visible.filter((item) => sameCell(item, expanded.date, expanded.slot) && (!expanded.color || item.color === expanded.color)) : [];
 
   return <div className={`planner-layer ${drag ? "is-dragging" : ""}`} role="presentation" onPointerDown={() => { if (!drag) onClose(); }}>
@@ -443,7 +441,6 @@ function PlannerBook({ origin, planner, today, now, onChange, onClose, onComplet
           if (item.kind === "task") shredTask(item); else setScope({ action: "delete", item });
         } : undefined}
         onComplete={editor.mode === "edit" && editor.kind === "task" ? () => { const item = visible.find((entry) => entry.kind === "task" && entry.id === editor.id); setEditor(null); if (item) completeTask(item); } : undefined}
-        onFocus={editor.mode === "edit" && editor.kind === "task" ? () => { setEditor(null); onStartFocus(editor.id!); } : undefined}
       />}
     </section>
 

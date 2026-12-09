@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld("gameUpdater", {
   },
   pomodoroMini: {
     open: () => ipcRenderer.send("pomodoro-mini:open"),
+    close: () => ipcRenderer.send("pomodoro-mini:close"),
     sync: (snapshot) => ipcRenderer.send("pomodoro-mini:sync", snapshot),
     onState(callback) {
       const listener = (_event, snapshot) => callback(snapshot);

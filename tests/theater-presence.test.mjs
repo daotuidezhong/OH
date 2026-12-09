@@ -67,14 +67,37 @@ test("partner shows as online from the hidden 'I am here' signal even with no vi
   assert.equal(host.drain().members, 2, "收到观众的信号：TA 在线");
   assert.equal(guest.drain().members, 2, "收到房主的信号：TA 在线");
   assert.deepEqual(host.drain().messages, [], "信号不会显示成聊天气泡");
-  // 每 6 秒补发一次，一直在线
+  // 每隔几秒补发一次，一直在线
   for (let i = 0; i < 5; i += 1) { clockMs += 6000; host.drain(); guest.drain(); relay(); }
   assert.equal(host.drain().members, 2);
   assert.equal(host.drain().diag.partnerSignal, 0);
-  // 观众关掉放映厅：20 秒收不到信号就算离开
-  clockMs += 21000;
+  // 观众没打招呼就关掉了（比如程序崩了）：10 秒收不到信号就算离开
+  clockMs += 11000;
   host.drain(); relay();
   assert.equal(host.drain().members, 1, "TA 离开后座位空出来");
   // 聊天框不能伪造信号
   assert.equal(guest.api.send("⁣OH:HERE"), false);
+});
+
+test("leaving says goodbye, so the other side frees the seat at once instead of waiting for a timeout", () => {
+  clockMs = 2_000_000;
+  const host = side("master");
+  const guest = side("member");
+  const relay = () => {
+    for (const [from, to] of [[host, guest], [guest, host]]) for (const msg of from.sent.splice(0)) to.window.postMessage({ source: "VideoTogether", type: 31, data: { id: `from-${from === host ? "host" : "guest"}`, msg } });
+  };
+  host.drain(); guest.drain(); relay();
+  assert.equal(host.drain().members, 2);
+  // 服务器上的人数也是 2（有视频时），说完再见也不能再信它
+  host.window.videoTogetherExtension.ctxMemberCount = 2;
+  assert.equal(guest.api.leave(), true);
+  relay();
+  assert.equal(host.drain().members, 1, "TA 一说再见，座位马上空出来");
+  assert.deepEqual(host.drain().messages, [], "再见不会显示成聊天气泡");
+  // TA 又进来了：第一次“我在”就回到座位上
+  clockMs += 4000;
+  guest.drain(); relay();
+  assert.equal(host.drain().members, 2);
+  // 聊天框不能伪造再见
+  assert.equal(guest.api.send("\u2063OH:BYE"), false);
 });

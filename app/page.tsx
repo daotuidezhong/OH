@@ -248,6 +248,7 @@ declare global {
       };
       pomodoroMini?: {
         open: () => void;
+        close?: () => void;
         sync: (snapshot: PomodoroMiniSnapshot) => void;
         onState: (callback: (snapshot: PomodoroMiniSnapshot) => void) => () => void;
         onAction: (callback: (action: "start" | "pause") => void) => () => void;
@@ -1247,7 +1248,6 @@ export default function Home() {
       } : current);
 
       if (result.event === "focus") {
-        setPlanner((current) => current.focusTaskId ? { ...current, tasks: current.tasks.map((task) => task.id === current.focusTaskId ? { ...task, pomodoros: task.pomodoros + 1 } : task) } : current);
         setToast(`专注完成！获得 🍓 ${POMODORO_REWARD}，休息 5 分钟吧`);
         setPomodoroAlert("focus");
         playPomodoroChime("focus");
@@ -1683,7 +1683,6 @@ export default function Home() {
   const pomodoroStyle = { "--pomodoro-progress": `${pomodoroProgress * 360}deg` } as CSSProperties;
   const pomodoroActive = game.pomodoro.status === "running";
   const desktopPomodoroAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.pomodoro);
-  const focusedPlannerTask = planner.focusTaskId ? planner.tasks.find((task) => task.id === planner.focusTaskId && !task.completedAt) ?? null : null;
   const desktopDataAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.storage.exportBackup);
   const statusFrames = statusTransition ?? CAT_STATUS_ANIMATIONS[catStatus].frames;
   const currentStatusFrame: CatAnimationFrame = statusIdle
@@ -1867,6 +1866,21 @@ export default function Home() {
     if (signal.status === "running") preparePomodoroAudio();
   }
 
+  // 离开自习室：橙子钟跟着收掉（计时清零、橙子钟窗口和小窗都关上，专注时收起的窗口恢复）。
+  // 只收自己的，不发给 TA：TA 还在自习室，TA 的橙子钟照常走。
+  function leaveStudyRoom() {
+    setStudyOpen(false);
+    setPlannerOpen(false);
+    pendingStudyPomodoro.current = null;
+    if (game.pomodoro.status !== "idle" || game.pomodoro.phase !== "focus") {
+      setPomodoroNow(Date.now());
+      setGame((current) => ({ ...current, pomodoro: resetPomodoro(current.pomodoro) }));
+    }
+    setPomodoroAlert(null);
+    if (overlay === "pomodoro") setOverlay(null);
+    window.gameUpdater?.pomodoroMini?.close?.();
+  }
+
   function getStudyMusicNow(): MusicNow {
     const audio = audioRef.current;
     const playing = musicSource.current === "vinyl" && Boolean(audio && !audio.paused);
@@ -1948,16 +1962,6 @@ export default function Home() {
     }
     if (!resting && !wakingUp && !feedingBusy && !walking) setStatusIdle(false);
     return result.reward;
-  }
-
-  function startPlannerFocus(taskId: string) {
-    const task = planner.tasks.find((item) => item.id === taskId);
-    if (!task) return;
-    setPlanner((current) => ({ ...current, focusTaskId: taskId }));
-    setPlannerOpen(false);
-    openOverlay("pomodoro");
-    if (game.pomodoro.status === "idle" && game.pomodoro.phase === "focus") startPomodoroTimer();
-    setToast(`开始为「${task.title}」专注，完成后会记在这项任务上`);
   }
 
   function writePlannerJournal(title: string) {
@@ -3148,7 +3152,6 @@ export default function Home() {
           onChange={setPlanner}
           onClose={() => setPlannerOpen(false)}
           onCompleteTask={completePlannerTask}
-          onStartFocus={startPlannerFocus}
           onWriteJournal={writePlannerJournal}
         />
 
@@ -3239,7 +3242,7 @@ export default function Home() {
             now={plannerNow}
             musicPlaying={isPlaying}
             bridge={typeof window !== "undefined" ? window.gameUpdater?.study : undefined}
-            onClose={() => { setStudyOpen(false); setPlannerOpen(false); }}
+            onClose={leaveStudyRoom}
             onOpenPlanner={(rect) => { setPlannerOrigin(rect); setPlannerNow(Date.now()); setPlannerOpen(true); }}
             onOpenMusic={() => openOverlay("music")}
             onOpenPomodoro={() => openOverlay("pomodoro")}
@@ -3299,7 +3302,6 @@ export default function Home() {
                         {game.pomodoro.phase === "break" && <button type="button" onClick={skipCurrentBreak}>跳过休息</button>}
                       </div>
                       {studyOpen && studyTogether && <p className="pomodoro-together"><span aria-hidden="true">🧸</span> 和 TA 在自习室一起专注：开始、暂停、重置都会同步；专注时两人都不能递纸条</p>}
-                      {focusedPlannerTask && <p className="pomodoro-planner-task"><span>🗓️ 正在为「{focusedPlannerTask.title}」专注{focusedPlannerTask.pomodoros ? `，已完成 ${focusedPlannerTask.pomodoros} 轮` : ""}</span><button type="button" onClick={() => setPlanner((current) => ({ ...current, focusTaskId: null }))}>取消关联</button></p>}
                       {desktopPomodoroAvailable && <label className="pomodoro-minimize-toggle"><input type="checkbox" checked={focusMinimize} onChange={(event) => { setFocusMinimize(event.target.checked); window.localStorage.setItem(FOCUS_MINIMIZE_KEY, event.target.checked ? "1" : "0"); }} /> 专注时自动最小化窗口（音乐不停，休息或暂停时恢复）</label>}
                       <p className="pomodoro-background-note"><span aria-hidden="true">◉</span> 关闭橙子专注钟窗口或把游戏放到后台，计时都会继续</p>
                     </section>

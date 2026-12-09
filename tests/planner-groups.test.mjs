@@ -32,7 +32,7 @@ const PlannerOverlay = load(fileURLToPath(new URL("../app/game/planner/PlannerOv
 const task = (index, color = "berry") => ({ id: `task-${index}`, title: `作业 ${index}`, date: "2026-11-04", slot: "morning", startTime: null, endTime: null, location: "", note: "", priority: null, color, order: index, createdAt: "2026-11-04T00:00:00Z", completedAt: null, rewarded: false, pomodoros: 0 });
 const render = tasks => renderToStaticMarkup(React.createElement(PlannerOverlay, {
   open: true, origin: { left: 800, top: 100, width: 180, height: 100 }, planner: { ...INITIAL_PLANNER, tasks }, today: "2026-11-04", now: new Date("2026-11-04T07:00:00").getTime(),
-  onChange() {}, onClose() {}, onCompleteTask() { return 0; }, onStartFocus() {}, onWriteJournal() {},
+  onChange() {}, onClose() {}, onCompleteTask() { return 0; }, onWriteJournal() {},
 }));
 
 test("week cells render thirty matching tasks as one existing-color group", () => {
@@ -48,7 +48,7 @@ test("groups keep separate color controls while a single item retains its direct
   assert.match(html, /aria-label="展开莓果粉组，2项安排"/);
   assert.match(html, /aria-label="展开天空蓝组，2项安排"/);
   assert.match(html, /data-card-key="task:task-4"/);
-  assert.match(html, /为「作业 4」开始橙子专注/);
+  assert.doesNotMatch(html, /开始橙子专注|planner-focus/);
   assert.match(html, /data-expand-color="berry"/);
   assert.match(html, /data-expand-color="sky"/);
 });

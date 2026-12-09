@@ -95,7 +95,10 @@ function writeJson(key: string, value: unknown) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存不下就只留在这次 */ }
 }
 
-/** 舞台按“铺满”等比缩放；--u 是参考图里 1 像素对应的屏幕像素。 */
+/** 左右最多裁掉多少（参考图像素）：画面是 16:9，16:10 的屏幕铺满会把左边的计划板、右边的唱片机切掉。 */
+const MAX_SIDE_CROP = 30;
+
+/** 舞台按“铺满”等比缩放，但左右最多裁 MAX_SIDE_CROP；上下空出来的一点用墙色和地板色补上（见 .study-room 的背景）。--u 是参考图里 1 像素对应的屏幕像素。 */
 function useStageBox(rootRef: React.RefObject<HTMLElement | null>) {
   const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -103,7 +106,7 @@ function useStageBox(rootRef: React.RefObject<HTMLElement | null>) {
     if (!root) return;
     const update = () => {
       const { width: availableWidth, height: availableHeight } = root.getBoundingClientRect();
-      const scale = Math.max(availableWidth / STAGE_W, availableHeight / STAGE_H);
+      const scale = Math.min(Math.max(availableWidth / STAGE_W, availableHeight / STAGE_H), availableWidth / (STAGE_W - 2 * MAX_SIDE_CROP));
       const width = STAGE_W * scale;
       const height = STAGE_H * scale;
       setBox({ left: (availableWidth - width) / 2, top: (availableHeight - height) / 2, width, height });

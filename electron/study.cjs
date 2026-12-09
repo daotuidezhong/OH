@@ -15,6 +15,8 @@ const SYNC_URL = "https://www.bilibili.com/robots.txt";
 const FALLBACK_URL = "https://www.bilibili.com/";
 const FALLBACK_AFTER_MS = 20_000;
 const POLL_MS = 400;
+// 离开时先发“再见”，留一小会儿让它发出去再关掉同步视图
+const GOODBYE_GRACE_MS = 600;
 const ROOM_CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const VENDOR_DIR = path.join(__dirname, "vendor", "videotogether");
 
@@ -146,14 +148,26 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
     view.webContents.loadURL(SYNC_URL);
   };
 
-  const leave = () => {
+  const closeView = (view) => {
+    try { if (!window.isDestroyed()) window.contentView.removeChildView(view); } catch {}
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+  };
+
+  /** 离开自习室：先跟 TA 说“再见”（TA 那边玩偶马上离座），再关掉同步视图。graceful=false 时直接关（窗口已经没了）。 */
+  const leave = (graceful = true) => {
     clearInterval(state.timer);
     state.timer = null;
     const view = state.view;
     state.view = null;
-    if (!view) return;
-    try { if (!window.isDestroyed()) window.contentView.removeChildView(view); } catch {}
-    if (!view.webContents.isDestroyed()) view.webContents.close();
+    if (!view) return Promise.resolve();
+    if (!graceful || window.isDestroyed() || view.webContents.isDestroyed() || !isBilibiliUrl(view.webContents.getURL())) {
+      closeView(view);
+      return Promise.resolve();
+    }
+    return view.webContents.executeJavaScript("window.__ohTheater && window.__ohTheater.leave ? window.__ohTheater.leave() : false", true)
+      .catch(() => false)
+      .then((said) => new Promise((resolve) => setTimeout(resolve, said ? GOODBYE_GRACE_MS : 0)))
+      .then(() => closeView(view));
   };
 
   ipcMain.handle("study:init", (event) => (fromGame(event) ? { config: state.config } : null));
@@ -174,9 +188,16 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
   window.webContents.on("did-start-navigation", (details, _url, isInPlace, isMainFrame) => {
     const mainFrame = details && typeof details.isMainFrame === "boolean" ? details.isMainFrame : isMainFrame;
     const sameDocument = details && typeof details.isSameDocument === "boolean" ? details.isSameDocument : isInPlace;
-    if (mainFrame && !sameDocument) leave();
+    if (mainFrame && !sameDocument) leave(false);
   });
-  window.on("closed", leave);
+  // 关窗口时还在自习室：顺手发一句“再见”（不拦着关窗口，免得挡住退出和安装更新；没发出去的话 TA 那边 10 秒内也会看到你离开）
+  window.on("close", () => {
+    const view = state.view;
+    if (view && !view.webContents.isDestroyed() && isBilibiliUrl(view.webContents.getURL())) {
+      view.webContents.executeJavaScript("window.__ohTheater && window.__ohTheater.leave && window.__ohTheater.leave()", true).catch(() => {});
+    }
+  });
+  window.on("closed", () => leave(false));
 }
 
 module.exports = { setupStudy, studyRoomCredentials, STUDY_PARTITION, SYNC_URL };

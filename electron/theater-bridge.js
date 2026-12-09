@@ -8,10 +8,14 @@
   // 两个人都还在 B站首页时人数永远是 1。两边进房后每隔几秒互发一个隐藏信号（和聊天走同一条连接），
   // 收到对方的信号就算 TA 在线。
   const PRESENCE = "\u2063OH:HERE";
-  const PRESENCE_EVERY_MS = 6000;
-  const PRESENCE_TIMEOUT_MS = 20000;
+  // 离开时发一句“再见”：对方马上把 TA 的玩偶收起来，不用等“我在”信号超时
+  const GOODBYE = "\u2063OH:BYE";
+  const PRESENCE_EVERY_MS = 3000;
+  const PRESENCE_TIMEOUT_MS = 10000;
   let lastPresenceSentAt = 0;
   let partnerSeenAt = 0;
+  // 收到“再见”后，VideoTogether 服务器上的人数还要过很久才会掉，这段时间不信它，直到 TA 再发信号
+  let partnerLeft = false;
   const queue = [];
   const events = [];
   const sentIds = new Set();
@@ -49,6 +53,8 @@
     const msg = data.data && data.data.msg;
     if (typeof msg !== "string") return;
     if (id && sentIds.has(id)) { sentIds.delete(id); return; } // 自己发的回声，界面里已经显示过
+    if (msg === GOODBYE) { partnerSeenAt = 0; partnerLeft = true; return; }
+    partnerLeft = false;
     if (msg === PRESENCE) { partnerSeenAt = Date.now(); return; }
     // 对方发来任何消息也说明 TA 在
     partnerSeenAt = Date.now();
@@ -194,8 +200,14 @@
       join();
     },
     send(text) {
-      if (typeof text !== "string" || !text || text === PRESENCE) return false;
+      if (typeof text !== "string" || !text || text === PRESENCE || text === GOODBYE) return false;
       sendRaw(text);
+      return true;
+    },
+    /** 要离开了：告诉对方一声（只在已经进了我们的房间时发） */
+    leave() {
+      if (!inOurRoom()) return false;
+      sendRaw(GOODBYE);
       return true;
     },
     setSmall(next) {
@@ -211,7 +223,7 @@
         role,
         inRoom: Boolean(ext && config && ext.role !== ext.RoleEnum.Null && ext.roomName === config.name),
         // VideoTogether 的人数（有视频同步时才准）和“我在”信号取大的
-        members: Math.max(ext ? Number(ext.ctxMemberCount) || 0 : 0, partnerSeenAt && Date.now() - partnerSeenAt < PRESENCE_TIMEOUT_MS ? 2 : 0),
+        members: partnerLeft ? 1 : Math.max(ext ? Number(ext.ctxMemberCount) || 0 : 0, partnerSeenAt && Date.now() - partnerSeenAt < PRESENCE_TIMEOUT_MS ? 2 : 0),
         // 连的是哪条线路：两台电脑不一样就连不上
         line: pinnedHost ? (pinnedHost === MAIN_HOST ? "主线路" : "国内线路") : "",
         hasVideo: Boolean(document.querySelector("video")),

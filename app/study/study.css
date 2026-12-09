@@ -1,5 +1,5 @@
 /* OH 自习室：参考图一比一还原。舞台内的尺寸都用 var(--u)（参考图 1 像素）缩放。 */
-.study-room { --st-ink: #5a2a1c; --st-wine: #8a2f2a; --st-rose: #d9576a; --st-paper: #fdeee2; --st-ease: cubic-bezier(.22, 1, .36, 1); position: absolute; inset: 0; z-index: 160; overflow: hidden; background: #2a0f10; color: var(--st-paper); font-family: "ZCOOL KuaiLe", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; animation: study-in .45s var(--st-ease) both; }
+.study-room { --st-ink: #5a2a1c; --st-wine: #8a2f2a; --st-rose: #d9576a; --st-paper: #fdeee2; --st-ease: cubic-bezier(.22, 1, .36, 1); position: absolute; inset: 0; z-index: 160; overflow: hidden; background: linear-gradient(#f8bc83 50%, #cf6726 50%); /* 上下多出来的地方：上面接墙，下面接地板 */ color: var(--st-paper); font-family: "ZCOOL KuaiLe", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; animation: study-in .45s var(--st-ease) both; }
 @keyframes study-in { from { opacity: 0; } }
 .study-room button, .study-room input { font: inherit; }
 .study-stage { --u: 1px; position: absolute; }
@@ -8,16 +8,16 @@
 /* 窗外的雪：玻璃遮罩是整张舞台大小的图，挪到窗户这一块对齐 */
 /* 窗外的雪林：三张图（清晨 / 白天 / 傍晚）按时间交叉淡入，夜里再叠一层深蓝 */
 .study-sky { position: absolute; z-index: 2; pointer-events: none; overflow: hidden;
-  -webkit-mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat;
-          mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat; }
+  -webkit-mask: var(--glass-mask) calc(var(--u) * -575) calc(var(--u) * -97) / calc(var(--u) * 1672) calc(var(--u) * 941) no-repeat;
+          mask: var(--glass-mask) calc(var(--u) * -575) calc(var(--u) * -97) / calc(var(--u) * 1672) calc(var(--u) * 941) no-repeat; }
 .study-sky img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; transition: opacity 3s ease; user-select: none; }
 .study-sky i { position: absolute; inset: 0; z-index: 3; background: linear-gradient(180deg, #070b26 0%, #121845 70%, #1b2150 100%); transition: opacity 3s ease; }
 /* 白天窗户透进来的天光：从窗口往屋里散开的一片冷白光 */
 .study-daylight { position: absolute; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: soft-light; transition: opacity 3s ease;
   background: radial-gradient(ellipse 46% 52% at 50% 22%, rgba(225, 238, 255, .75) 0%, rgba(225, 238, 255, .32) 45%, rgba(225, 238, 255, 0) 100%); }
 .study-snow { position: absolute; z-index: 3; pointer-events: none;
-  -webkit-mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat;
-          mask: var(--glass-mask) calc(var(--u) * -505) calc(var(--u) * -70) / calc(var(--u) * 1620) calc(var(--u) * 971) no-repeat; }
+  -webkit-mask: var(--glass-mask) calc(var(--u) * -575) calc(var(--u) * -97) / calc(var(--u) * 1672) calc(var(--u) * 941) no-repeat;
+          mask: var(--glass-mask) calc(var(--u) * -575) calc(var(--u) * -97) / calc(var(--u) * 1672) calc(var(--u) * 941) no-repeat; }
 
 /* 玩偶：在自习室里就坐着，不在就淡出；进门时“刷新”到座位上，说话时轻轻一跳 */
 .study-doll { position: absolute; z-index: 4; pointer-events: none; user-select: none; opacity: 0; transform-origin: 50% 85%; transition: opacity .9s var(--st-ease); }

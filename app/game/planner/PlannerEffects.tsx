@@ -11,14 +11,13 @@ function seeded(seed: number) {
 }
 
 /** The static look of a card, reused by the draggable card and by every slice of a shredded copy. */
-export function CardFace({ item, focusLabel, className = "", style }: { item: PlannerItem; focusLabel?: boolean; className?: string; style?: CSSProperties }) {
+export function CardFace({ item, className = "", style }: { item: PlannerItem; className?: string; style?: CSSProperties }) {
   return <span className={`planner-card planner-card-face planner-color-${item.color} ${item.kind} ${className}`} style={style}>
     <span className="planner-card-top"><b>{item.title}</b>{item.startTime && <time>{item.startTime}</time>}</span>
     <span className="planner-card-meta">
       <span>{item.kind === "course" ? "🎓 课程" : "✏️ 任务"}</span>
       {item.priority && <span className={`planner-tag ${item.priority}`}>{PRIORITY_LABELS[item.priority]}</span>}
       {item.location && <span className="planner-card-location">{item.location}</span>}
-      {focusLabel && <span className="planner-focus">🍊 {item.pomodoros ? `×${item.pomodoros}` : "专注"}</span>}
     </span>
   </span>;
 }
@@ -49,8 +48,8 @@ function useSlices(seed: number, count = SHRED_SLICES) {
 export function SlicedCard({ item, seed, mode }: { item: PlannerItem; seed: number; mode: "in-place" | "feed" }) {
   const slices = useSlices(seed);
   return <span className={`planner-sliced ${mode}`} aria-hidden="true">
-    <CardFace item={item} className="planner-sliced-sizer" focusLabel={item.kind === "task"} />
-    {slices.map((style, index) => <span key={index} className="planner-slice" style={style}><CardFace item={item} focusLabel={item.kind === "task"} /></span>)}
+    <CardFace item={item} className="planner-sliced-sizer" />
+    {slices.map((style, index) => <span key={index} className="planner-slice" style={style}><CardFace item={item} /></span>)}
     {mode === "in-place" && <span className="planner-shred-flecks">{slices.slice(0, 8).map((_, index) => <i key={index} className={`planner-color-${item.color}`} style={{ "--fleck-x": `${(index - 3.5) * 9}px`, "--fleck-delay": `${index * 45}ms` } as CSSProperties} />)}</span>}
   </span>;
 }
@@ -69,7 +68,7 @@ export function ShredderFeed({ item, seed, geometry }: { item: PlannerItem; seed
   const inner = { width: geometry.width, height: geometry.height, scale: `${scale}`, transformOrigin: "0 0" } as CSSProperties;
   return <div className="planner-shred-feed" style={{ "--feed-height": `${height}px` } as CSSProperties} aria-hidden="true">
     <div className="feed-above" style={{ ...frame, top: geometry.slotY - height, height }}>
-      <div className="feed-travel"><span style={inner}><CardFace item={item} focusLabel={item.kind === "task"} style={{ width: "100%", height: "100%" }} /></span></div>
+      <div className="feed-travel"><span style={inner}><CardFace item={item} style={{ width: "100%", height: "100%" }} /></span></div>
     </div>
     {/* Inside the head the paper is hidden; it reappears below the cutting teeth already in slices. */}
     <div className="feed-below" style={{ ...frame, left: frame.left - 24, width: width + 48, top: geometry.exitY, height: geometry.binBottom - geometry.exitY }}>

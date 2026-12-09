@@ -115,7 +115,7 @@ test("study art is cut to the reference stage and the layout matches the build s
   assert.ok(PLANNER_PAPER.x > PLANNER_BOARD.x && PLANNER_PAPER.x + PLANNER_PAPER.w < PLANNER_BOARD.x + PLANNER_BOARD.w);
   assert.ok(WINDOW.x > 0 && WINDOW.x + WINDOW.w < STAGE_W);
   const css = await read("../app/study/study.css");
-  assert.match(css, /\.study-snow \{[^}]*mask: var\(--glass-mask\) calc\(var\(--u\) \* -505\) calc\(var\(--u\) \* -70\) \/ calc\(var\(--u\) \* 1620\) calc\(var\(--u\) \* 971\)/);
+  assert.match(css, /\.study-snow \{[^}]*mask: var\(--glass-mask\) calc\(var\(--u\) \* -575\) calc\(var\(--u\) \* -97\) \/ calc\(var\(--u\) \* 1672\) calc\(var\(--u\) \* 941\)/);
 });
 
 test("the room bookshelf opens the study room, which holds the planner and the vinyl player", async () => {
@@ -284,4 +284,29 @@ test("the desktop app serves local songs in ranges so the player can jump to TA'
   assert.equal(serveAudio(path, "bytes=999999999-").status, 416);
   const main = await read("../electron/main.cjs");
   assert.match(main, /if \(isAudioFile\(file\) && fs\.existsSync\(file\)\) return serveAudio\(file, request\.headers\.get\("range"\)\);/);
+});
+
+test("leaving the study room says goodbye first, and puts the orange clock away", async () => {
+  const study = await read("../electron/study.cjs");
+  const main = await read("../electron/main.cjs");
+  const preload = await read("../electron/preload.cjs");
+  const page = await read("../app/page.tsx");
+  // 先让 TA 那边知道，再关同步视图
+  assert.match(study, /__ohTheater\.leave\(\)[\s\S]*GOODBYE_GRACE_MS[\s\S]*closeView\(view\)/);
+  assert.match(study, /window\.on\("close", \(\) => \{[\s\S]*__ohTheater\.leave\(\)/);
+  assert.doesNotMatch(study, /window\.on\("close", \(event\)/, "不拦着关窗口（退出、安装更新要能直接关）");
+  // 自己离开：橙子钟清零、窗口和小窗都关；不发给 TA
+  assert.match(page, /onClose=\{leaveStudyRoom\}/);
+  assert.match(page, /function leaveStudyRoom\(\) \{[\s\S]*pendingStudyPomodoro\.current = null;[\s\S]*resetPomodoro\(current\.pomodoro\)[\s\S]*setOverlay\(null\)[\s\S]*pomodoroMini\?\.close\?\.\(\)/);
+  assert.match(preload, /close: \(\) => ipcRenderer\.send\("pomodoro-mini:close"\)/);
+  assert.match(main, /ipcMain\.on\("pomodoro-mini:close"[\s\S]*event\.sender === window\.webContents[\s\S]*pomodoroMiniWindow\.close\(\)/);
+});
+
+test("plan items no longer start their own focus round", async () => {
+  const page = await read("../app/page.tsx");
+  for (const file of ["PlannerOverlay.tsx", "PlannerEditor.tsx", "PlannerEffects.tsx"]) {
+    const source = await read(`../app/game/planner/${file}`);
+    assert.doesNotMatch(source, /onStartFocus|onFocus|planner-focus|开始橙子专注|🍊 专注/, file);
+  }
+  assert.doesNotMatch(page, /startPlannerFocus|focusedPlannerTask|pomodoro-planner-task|pomodoros: task\.pomodoros \+ 1/);
 });

@@ -92,8 +92,6 @@
 .planner-card-location { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .planner-tag { padding: 1px 6px; border-radius: 5px; background: rgba(78,53,47,.1); color: #6d5444; }
 .planner-tag.high { background: #f3c2bd; color: #8f3a31; }
-.planner-focus { margin-left: auto; padding: 1px 6px; border: 1.5px solid var(--pc-edge); border-radius: 5px; background: #fffdf6; color: #6d5444; cursor: pointer; font-size: 11px; }
-.planner-focus:hover { background: #fff1d6; }
 
 .planner-drag-card { position: fixed; z-index: 260; pointer-events: none; transform: rotate(-4deg) scale(1.06); transition: transform .14s ease; }
 .planner-drag-card .planner-card { box-shadow: 0 3px 0 var(--pc-edge), 0 16px 22px rgba(60,36,24,.32); }

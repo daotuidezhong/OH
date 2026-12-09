@@ -19,11 +19,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 OUT = os.path.join(ROOT, "public", "study")
 
-# 每只玩偶只在这些框里找差异（椅子、桌面一圈；左边还有台灯旁的猫猫马克杯，两张图里杯子位置不一样，跟着玩偶一起切）
-DOLL_BOXES = {"left": [(500, 462, 790, 800), (425, 545, 545, 625)], "right": [(900, 462, 1185, 800)]}
-# 四块玻璃（窗框以内），以及窗外的山从哪一行开始
-PANES = [(513, 75, 802, 236), (818, 75, 1108, 236), (513, 255, 802, 417), (818, 255, 1108, 417)]
-MOON = (1000, 150, 46)  # 圆心和半径：月亮不是“冷色”，单独算进玻璃
+# 每只玩偶只在这些框里找差异：左边小兔连同它的本子和笔（台灯和马克杯两张图里一样，不切），右边小熊连同笔记本电脑
+DOLL_BOXES = {"left": [(515, 340, 843, 720)], "right": [(905, 330, 1180, 720)]}
+# 八块玻璃（4 列 × 2 行，窗框以内）
+PANES = [
+    (577, 99, 697, 194), (710, 99, 829, 194), (846, 99, 960, 194), (972, 99, 1086, 194),
+    (577, 206, 697, 305), (710, 206, 829, 305), (846, 206, 960, 305), (972, 206, 1086, 305),
+]
+# 只有小熊的那张图里，左边空椅子底下有一团深色的东西：用只有小兔那张图里右边空椅子的同一块补上（两把椅子相距 SEAT_DX）
+SEAT_PATCH = (555, 595, 695, 648)
+# 窗台上的橙子钟（连叶子）挡住下排中间两块玻璃的范围
+CLOCK = (790, 248, 886, 306)
+SEAT_DX = 447
 
 
 def load(name, size=None):
@@ -86,77 +93,30 @@ def blend(under, over, alpha):
 
 
 def glass_mask(image):
-    """玻璃：四块窗格里的冷色像素（夜空、远山、地平线的粉光）和月亮，再按行补满；窗框、窗帘、橙子钟都不算。"""
+    """玻璃：八块窗格整块都算（窗外换成雪林，月亮、星星、树丛都不留），只有窗台上的橙子钟挡住的地方按颜色抠掉。"""
     h, w, _ = image.shape
     r, g, b = image[..., 0], image[..., 1], image[..., 2]
     cool = (b > r * 0.6) & (b > g * 1.5)
-    yy, xx = np.mgrid[0:h, 0:w]
-    moon = (xx - MOON[0]) ** 2 + (yy - MOON[1]) ** 2 < MOON[2] ** 2
-    inside = np.zeros((h, w), bool)
+    mask = np.zeros((h, w), bool)
     for x0, y0, x1, y1 in PANES:
-        inside[y0:y1, x0:x1] = True
-    mask = inside & (cool | moon)
-    # 窗外换成雪林后，月亮、星星这些暖色也得算玻璃：每块窗格里每一行从最左到最右的玻璃都补满
-    # （窗帘、橙子钟只挡在窗格边上，不会被补进去；窗台外那条积雪整行都不是玻璃，也保留）
-    for x0, y0, x1, y1 in PANES:
-        for y in range(y0, y1):
-            row = np.flatnonzero(mask[y, x0:x1])
-            if row.size:
-                mask[y, x0 + row[0]:x0 + row[-1] + 1] = True
+        mask[y0:y1, x0:x1] = True
+    x0, y0, x1, y1 = CLOCK
+    mask[y0:y1, x0:x1] &= cool[y0:y1, x0:x1]
     clean = Image.fromarray(np.where(mask, 255, 0).astype(np.uint8))
     clean = clean.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MinFilter(3))
     return np.asarray(clean.filter(ImageFilter.GaussianBlur(0.8))).astype(np.float32) / 255
 
 
-def snowy_view(image, glass):
-    """窗外改成雪夜：远山盖上雪（保留原来一层层的明暗）、窗台外积一层雪。"""
-    out = image.astype(np.float32).copy()
-    h, w, _ = image.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    r = image[..., 0]
-    lower = np.zeros((h, w), bool)
-    for x0, y0, x1, y1 in PANES[2:]:
-        lower[y0:y1, x0:x1] = True
-    # 山：下半窗格里、地平线粉光以下的深紫色
-    hills = lower & (yy > 318) & (r < 125) & (glass > 0.5)
-    lum = image[hills].mean(1)
-    lo, hi = np.percentile(lum, 3), np.percentile(lum, 97)
-    t = np.clip((lum - lo) / max(1, hi - lo), 0, 1)[:, None]
-    # 按原图亮度映射到雪色：暗的山坡是背光的蓝紫雪，亮的是被月光照到的雪
-    dark = np.array([92, 86, 150], np.float32)
-    light = np.array([196, 192, 232], np.float32)
-    snow = dark * (1 - t) + light * t
-    out[hills] = out[hills] * 0.3 + snow * 0.7
-    # 山脊：每列山顶往下两像素稍亮一点，像积雪的反光
-    soft = np.zeros((h, w), np.float32)
-    for x0, y0, x1, y1 in PANES[2:]:
-        for x in range(x0, x1):
-            column = hills[y0:y1, x]
-            if not column.any():
-                continue
-            top = y0 + int(np.argmax(column))
-            for k, strength in ((0, 0.35), (1, 0.22), (2, 0.1)):
-                if top + k < y1:
-                    soft[top + k, x] = max(soft[top + k, x], strength)
-    out = out * (1 - soft[..., None]) + np.array([232, 230, 250], np.float32) * soft[..., None]
-    # 窗台外的积雪：一层起伏的雪，顶边抗锯齿
-    rng = np.random.default_rng(7)
-    snow_top = np.array([236, 234, 250], np.float32)
-    snow_body = np.array([200, 198, 232], np.float32)
-    for index, (x0, y0, x1, y1) in enumerate(PANES):
-        base, wave = (10, 2.6) if index >= 2 else (4, 1.2)
-        phase = rng.uniform(0, 6)
-        for x in range(x0, x1):
-            height = base + wave * np.sin(x / 29 + phase) + wave * 0.5 * np.sin(x / 9.7 + phase * 2)
-            full = int(height)
-            for k in range(full + 1):
-                y = y1 - 1 - k
-                if y < y0 or glass[y, x] < 0.5:
-                    continue
-                coverage = 1.0 if k < full else height - full
-                tone = snow_body + (snow_top - snow_body) * (k / max(1, height))
-                out[y, x] = out[y, x] * (1 - coverage) + tone * coverage
-    return blend(image.astype(np.float32), out, glass)
+def patch_seat(room, donor):
+    """空出来的左边椅子底下补干净：从 donor（右边椅子空着的图）平移 SEAT_DX 取同一块，边缘羽化。"""
+    x0, y0, x1, y1 = SEAT_PATCH
+    h, w, _ = room.shape
+    mask = np.zeros((h, w), np.uint8)
+    mask[y0:y1, x0:x1] = 255
+    alpha = np.asarray(Image.fromarray(mask).filter(ImageFilter.GaussianBlur(4))).astype(np.float32)[..., None] / 255
+    shifted = np.zeros_like(room)
+    shifted[:, : w - SEAT_DX] = donor[:, SEAT_DX:]
+    return room * (1 - alpha) + shifted * alpha
 
 
 def save_webp(array, alpha, path, quality=92):
@@ -183,9 +143,10 @@ def main():
     right = doll_alpha(right_only, left_only, DOLL_BOXES["right"])
 
     room = blend(left_only.astype(np.float32), right_only.astype(np.float32), left)
+    # 小兔的玩偶叠上去时会盖住这块，所以只修空房间
+    room = patch_seat(room, left_only.astype(np.float32))
 
     glass = glass_mask(left_only)
-    room = snowy_view(room, glass)
     save_webp(room, None, os.path.join(OUT, "room.webp"))
     # 玻璃遮罩：下雪动画只落在玻璃上（窗框、橙子钟挡在前面）
     save_webp(np.full((h, w, 3), 255, np.float32), glass, os.path.join(OUT, "glass.webp"), quality=80)

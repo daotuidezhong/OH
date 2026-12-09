@@ -27,7 +27,6 @@ type Props = {
   onCancel: () => void;
   onDelete?: () => void;
   onComplete?: () => void;
-  onFocus?: () => void;
 };
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -42,7 +41,7 @@ function validate(draft: PlannerDraft) {
   return "";
 }
 
-export default function PlannerEditor({ draft: initial, onSave, onCancel, onDelete, onComplete, onFocus }: Props) {
+export default function PlannerEditor({ draft: initial, onSave, onCancel, onDelete, onComplete }: Props) {
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState("");
   const update = (patch: Partial<PlannerDraft>) => { setDraft((current) => ({ ...current, ...patch })); setError(""); };
@@ -95,7 +94,6 @@ export default function PlannerEditor({ draft: initial, onSave, onCancel, onDele
       {error && <p className="planner-dialog-error" role="alert">{error}</p>}
       <footer>
         {onDelete && <button type="button" className="danger" onClick={onDelete}>{isCourse ? "删除课程…" : "粉碎"}</button>}
-        {onFocus && <button type="button" onClick={onFocus}>🍊 专注</button>}
         {onComplete && <button type="button" onClick={onComplete}>完成</button>}
         <span />
         <button type="button" onClick={onCancel}>取消</button>

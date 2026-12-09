@@ -124,6 +124,10 @@ if (singleInstance) app.whenReady().then(() => {
   ipcMain.on("pomodoro-mini:open", (event) => {
     if (event.sender === window.webContents) openPomodoroMini();
   });
+  // 离开自习室时橙子钟收掉：小窗也一起关
+  ipcMain.on("pomodoro-mini:close", (event) => {
+    if (event.sender === window.webContents && pomodoroMiniWindow && !pomodoroMiniWindow.isDestroyed()) pomodoroMiniWindow.close();
+  });
   // 专注时自动最小化：开始专注就把游戏窗口收到任务栏（音乐照常放），桌面上留着橙子小窗可以随时暂停；
   // 转到休息或暂停时，把窗口恢复成原来的样子（原来是最大化的仍然是最大化）。只恢复我们自己收起来的窗口。
   let focusMinimized = false;
