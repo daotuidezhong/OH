@@ -1,9 +1,10 @@
 "use client";
 
-// 黑胶唱片机界面：左边一台唱片机（唱片转、唱臂落下、进度可拖动），右边一排唱片架（默认只列能放的歌）。
+// 黑胶唱片机界面：左边是一方暗色的小舞台，放着唱片机和正在放的歌（唱片转、唱臂落下、进度可拖动）；
+// 右边是唱片架：顶上是唱片来源（网易云），下面是歌单（默认只列能放的歌）。
 // 播放本身（audio 元素、和 TA 一起听的同步）仍在 page.tsx，这里只负责画面和把操作交回去。
 
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { canPlayTrack, type Playlist, type PlaylistTrack } from "./music";
 
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   onSkip: (offset: number) => void;
   onSeek: (seconds: number) => void;
   onVolume: (volume: number) => void;
+  /** 唱片架顶上的唱片来源（网易云登录、歌单、搜索） */
+  source?: ReactNode;
 };
 
 type Filter = "playable" | "all";
@@ -186,7 +189,7 @@ function Icon({ name }: { name: "prev" | "next" | "play" | "pause" | "volume" })
   return <svg viewBox="0 0 20 20" aria-hidden="true" className={`deck-icon deck-icon-${name}`}><path d={paths[name]} /></svg>;
 }
 
-export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume, onHint }: Props) {
+export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTrackId = null, volume, audioRef, together, onPlay, onToggle, onSkip, onSeek, onVolume, onHint, source }: Props) {
   const playableCount = playlist.tracks.filter(canPlayTrack).length;
   const loadingTrack = loadingTrackId === null ? null : playlist.tracks.find((track) => track.id === loadingTrackId) ?? (currentTrack?.id === loadingTrackId ? currentTrack : null);
   // 正在取的那首先上唱片机（封面、歌名），响了以后就是 currentTrack
@@ -214,27 +217,36 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
     setDragging(null);
   };
 
-  return <section className={`vinyl-deck ${isPlaying ? "is-playing" : ""}`}>
-    <div className="deck-turntable">
-      {together && <span className="deck-together"><i aria-hidden="true">🧸</i> 和 TA 一起听</span>}
-      <div className="deck-plinth">
-        <div className="deck-platter">
-          <div className={classes("deck-record", shownTrack && "current", isPlaying && !loadingTrack && "playing", loadingTrack && "loading")}>
-            <span className="deck-label">{shownTrack?.cover ? <img src={coverAt(shownTrack.cover, 300)} alt="" /> : <b>OH</b>}</span>
+  const status = loadingTrack ? "正在取唱片" : isPlaying ? "正在播放" : currentTrack ? "已暂停" : "待机中";
+  return <section className={classes("vinyl-deck", isPlaying && "is-playing")}>
+    <div className="deck-stage">
+      {/* 封面糊开当作舞台的灯光，换歌时颜色跟着变 */}
+      {shownTrack?.cover && <img key={shownTrack.id} className="deck-ambient" src={coverAt(shownTrack.cover, 96)} alt="" aria-hidden="true" />}
+      <header className="deck-stage-top">
+        <span className={classes("deck-status", isPlaying && !loadingTrack && "on", loadingTrack && "busy")}><i aria-hidden="true" />{status}</span>
+        {together && <span className="deck-together"><i aria-hidden="true">🧸</i> 和 TA 一起听</span>}
+      </header>
+
+      <div className="deck-stage-disc">
+        <div className="deck-plinth">
+          <div className="deck-platter">
+            <div className={classes("deck-record", shownTrack && "current", isPlaying && !loadingTrack && "playing", loadingTrack && "loading")}>
+              <span className="deck-label">{shownTrack?.cover ? <img src={coverAt(shownTrack.cover, 300)} alt="" /> : <b>OH</b>}</span>
+            </div>
           </div>
+          <Tonearm on={isPlaying} />
         </div>
-        <Tonearm on={isPlaying} />
-        <span className="deck-light" aria-hidden="true" />
       </div>
 
       <div className="deck-now">
-        <small>{loadingTrack ? "正在取唱片…" : isPlaying ? "NOW SPINNING" : currentTrack ? "PAUSED" : "PICK A RECORD"}</small>
-        <h2 title={shownTrack?.name}>{shownTrack?.name ?? "挑一张唱片吧"}</h2>
-        <p>{shownTrack?.artist ?? `${playlist.name} · ${playableCount} 首能放`}</p>
+        <span className="deck-now-cover" aria-hidden="true">{shownTrack?.cover ? <img src={coverAt(shownTrack.cover, 160)} alt="" /> : <i>♪</i>}</span>
+        <div className="deck-now-text">
+          <h2 title={shownTrack?.name}>{shownTrack?.name ?? "挑一张唱片吧"}</h2>
+          <p>{shownTrack?.artist ?? `${playlist.name} · ${playableCount} 首能放`}</p>
+        </div>
       </div>
 
       <div className="deck-progress">
-        <span>{formatClock(position)}</span>
         <input
           type="range" min={0} max={Math.max(1, duration)} step={0.5} value={Math.min(position, Math.max(1, duration))}
           disabled={!currentTrack || !duration}
@@ -243,13 +255,16 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
           onChange={(event) => setDragging(Number(event.target.value))}
           onPointerUp={commitSeek} onKeyUp={commitSeek} onBlur={commitSeek}
         />
+        <span>{formatClock(position)}</span>
         <span>{formatClock(duration)}</span>
       </div>
 
       <div className="deck-controls">
-        <button type="button" onClick={() => onSkip(-1)} aria-label="上一首"><Icon name="prev" /></button>
-        <button type="button" className="deck-play" onClick={onToggle} aria-label={isPlaying ? "暂停" : "播放"}><Icon name={isPlaying ? "pause" : "play"} /></button>
-        <button type="button" onClick={() => onSkip(1)} aria-label="下一首"><Icon name="next" /></button>
+        <span className="deck-controls-main">
+          <button type="button" onClick={() => onSkip(-1)} aria-label="上一首"><Icon name="prev" /></button>
+          <button type="button" className="deck-play" onClick={onToggle} aria-label={isPlaying ? "暂停" : "播放"}><Icon name={isPlaying ? "pause" : "play"} /></button>
+          <button type="button" onClick={() => onSkip(1)} aria-label="下一首"><Icon name="next" /></button>
+        </span>
         <label className="deck-volume">
           <Icon name="volume" />
           <input type="range" min="0" max="1" step="0.05" value={volume} style={{ "--progress": `${volume * 100}%` } as React.CSSProperties} aria-label="音量" onChange={(event) => onVolume(Number(event.target.value))} />
@@ -258,8 +273,9 @@ export default function VinylDeck({ playlist, currentTrack, isPlaying, loadingTr
     </div>
 
     <div className="deck-crate">
+      {source}
       <header className="crate-head">
-        <div><small>RECORD SHELF</small><h3>{playlist.name}</h3></div>
+        <div className="crate-title"><h3 title={playlist.name}>{playlist.name}</h3><small>{playlist.tracks.length} 首 · {playableCount} 首能放</small></div>
         <div className="crate-filter" role="tablist" aria-label="唱片架筛选">
           <button type="button" role="tab" aria-selected={filter === "playable"} className={filter === "playable" ? "active" : ""} onClick={() => setFilter("playable")}>能放的 <i>{playableCount}</i></button>
           <button type="button" role="tab" aria-selected={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>全部 <i>{playlist.tracks.length}</i></button>

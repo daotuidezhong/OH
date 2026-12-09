@@ -3620,11 +3620,12 @@ export default function Home() {
                 </>
               )}
 
-              {overlay === "music" && (
-                <>
-                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>{accountPlaylist ? `正在看：${accountPlaylist.name}` : "放一张唱片陪你自习；在自习室里，TA 也会听到同一首"}</p></div>
-                  {window.gameUpdater?.netease && <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} />}
+              {overlay === "music" && (() => {
+                const neteaseShelf = window.gameUpdater?.netease ? <NeteaseShelf api={window.gameUpdater.netease} onSelect={setAccountPlaylist} onLogout={exitNeteaseShelf} /> : null;
+                return <>
+                  <div className="window-heading music-heading"><small>VINYL CORNER</small><h1>黑胶唱片机</h1><p>放一张唱片陪你自习；在自习室里，TA 也会听到同一首</p></div>
                   {playlist ? <VinylDeck
+                    source={neteaseShelf}
                     playlist={playlist}
                     currentTrack={currentTrack}
                     isPlaying={isPlaying}
@@ -3638,9 +3639,9 @@ export default function Home() {
                     onSeek={seekTrack}
                     onVolume={setVolume}
                     onHint={(track) => { if (track.neteaseAccount) void window.gameUpdater?.netease?.prefetch([track.id]).catch(() => undefined); }}
-                  /> : <div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div>}
-                </>
-              )}
+                  /> : <>{neteaseShelf}<div className="playlist-empty"><b>{playlistLoading ? "正在整理全部唱片…" : "唱片柜暂时无法打开"}</b><p>歌曲只从指定的网易云歌单读取。</p></div></>}
+                </>;
+              })()}
 
               {overlay === "bar" && (
                 <>

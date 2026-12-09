@@ -46,7 +46,7 @@ test("while a record plays, the arm is down, the label spins and the row shows t
   assert.match(html, /class="vinyl-deck is-playing"/);
   assert.match(html, /class="deck-record current playing"/);
   assert.match(html, /class="deck-tonearm on"/, "放歌时唱臂落下");
-  assert.match(html, /NOW SPINNING/);
+  assert.match(html, /class="deck-status on"><i aria-hidden="true"><\/i>正在播放/);
   assert.match(html, /class="crate-row current playing"[\s\S]*crate-eq/);
   assert.match(html, /和 TA 一起听/);
   assert.match(html, /aria-label="暂停"/);
