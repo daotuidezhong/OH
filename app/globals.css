@@ -1125,7 +1125,7 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .pomodoro-rhythm b { font-size: 10px; }
 /* —— 橙子专注钟（新版）：和左上角木牌一个样子的纸卡；小猫和橙子坐在木架上，五片橙子当进度 —— */
 .pomodoro-layout :is(.pomodoro-clock-card, .pomodoro-memory) { border: 3px solid; border-color: var(--hud-border); border-radius: 12px; background: var(--hud-paper-grain), var(--hud-surface); box-shadow: var(--hud-shadow); }
-.pomodoro-layout .pomodoro-clock-card { padding: 18px 20px 16px; align-content: start; }
+.pomodoro-layout .pomodoro-clock-card { padding: 18px 20px 16px; align-content: center; }
 .orange-desk { --desk-accent: #e8742f; --desk-accent-light: #ffb257; --desk-sky: linear-gradient(180deg, #ffe9c9, #fbd5ae 70%, #f6c497); width: 100%; display: grid; justify-items: center; gap: 12px; }
 .phase-break .orange-desk { --desk-accent: #6aa857; --desk-accent-light: #b7df8a; --desk-sky: linear-gradient(180deg, #edf6dc, #d8ecc1 70%, #c4e0a9); }
 .orange-desk-tag { justify-self: start; padding: 5px 11px 5px 9px; display: inline-flex; gap: 7px; align-items: center; border: 2px solid var(--hud-outline); border-radius: 999px; background: #fff8e9; color: #5a3517; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 14px; box-shadow: 2px 2px 0 rgba(58, 34, 20, .25); }
@@ -1133,44 +1133,14 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .orange-desk.status-running .orange-desk-tag > i { background: var(--desk-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 25%, transparent); animation: orange-desk-blink 1.6s ease-in-out infinite; }
 .orange-desk-tag em { color: #9a6a3e; font-size: 12px; font-style: normal; }
 .orange-desk-tag em::before { margin: 0 6px 0 1px; content: "·"; }
-/* 小舞台：橙子切面像太阳一样升在地平线后面，前面一块软软的草地/沙地，小猫守着一颗小橙子 */
-.orange-desk-stage { --ground: 30%; position: relative; width: 100%; height: clamp(160px, 27vh, 220px); overflow: hidden; border: 3px solid var(--hud-outline); border-radius: 10px; background: radial-gradient(circle, rgba(255, 255, 255, .45) 1.2px, transparent 1.6px) 0 0 / 18px 18px, linear-gradient(180deg, #fff4e0, #ffe2bd); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
-.phase-break .orange-desk-stage { background: radial-gradient(circle, rgba(255, 255, 255, .45) 1.2px, transparent 1.6px) 0 0 / 18px 18px, linear-gradient(180deg, #f6fae6, #e2efc6); }
-.orange-desk-sun { position: absolute; left: 50%; bottom: calc(var(--ground) - 40%); width: min(66%, 260px); opacity: .82; aspect-ratio: 1; transform: translateX(-50%); filter: drop-shadow(0 0 18px rgba(255, 170, 70, .35)); }
-.phase-break .orange-desk-sun { filter: drop-shadow(0 0 18px rgba(150, 200, 90, .35)); }
-.orange-slice { display: block; width: 100%; height: 100%; }
-.orange-desk.status-running .orange-slice { animation: orange-slice-turn 40s linear infinite; }
-.orange-desk-ground { position: absolute; left: -10%; right: -10%; bottom: 0; height: var(--ground); border-radius: 50% 50% 0 0 / 40% 40% 0 0; background: radial-gradient(circle, rgba(255, 255, 255, .35) 1px, transparent 1.5px) 0 0 / 10px 10px, linear-gradient(180deg, #f6c98f, #eab070); box-shadow: 0 -3px 0 #d9945a, inset 0 3px 0 rgba(255, 255, 255, .35); }
-.phase-break .orange-desk-ground { background: radial-gradient(circle, rgba(255, 255, 255, .35) 1px, transparent 1.5px) 0 0 / 10px 10px, linear-gradient(180deg, #c5e09a, #a9cd7c); box-shadow: 0 -3px 0 #8db862, inset 0 3px 0 rgba(255, 255, 255, .35); }
-.orange-desk-stage img { position: absolute; image-rendering: pixelated; }
-.orange-desk-seat { position: absolute; left: 50%; bottom: 8%; width: 34%; max-width: 160px; aspect-ratio: 1.3; transform: translateX(-50%); }
-.orange-desk-cat { position: absolute; left: 0; bottom: 0; width: 77%; aspect-ratio: 1; filter: drop-shadow(0 4px 0 rgba(122, 67, 34, .18)); }
-.orange-desk-cat img { inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.orange-desk-cat img.breathe { opacity: 0; }
-.orange-desk.status-running .orange-desk-cat img.breathe { animation: orange-desk-breathe 2.4s steps(1) infinite; }
-/* 小橙子：和小猫差不多一只猫爪大，放在脚边；专注计时时轻轻滚一下 */
-.orange-desk-ball { right: 0; bottom: 2%; width: 30%; filter: drop-shadow(0 3px 0 rgba(122, 67, 34, .22)); transform-origin: 50% 90%; }
-.orange-desk.status-running .orange-desk-ball { animation: orange-desk-roll 3.2s var(--ease-in-out) infinite; }
-.orange-desk-seat.is-napping { width: 40%; aspect-ratio: 1.6; }
-.orange-desk-seat.is-napping .orange-desk-cat { left: 14%; bottom: -8%; width: 72%; }
-.orange-desk-seat.is-napping .orange-desk-ball { left: 0; right: auto; bottom: 4%; width: 24%; }
-.orange-desk-zzz { position: absolute; z-index: 3; right: 6%; top: 0; color: #6f8460; font-family: "Press Start 2P", monospace; }
-.orange-desk-zzz i { position: absolute; font-size: 10px; font-style: normal; opacity: 0; animation: orange-desk-zzz 2.7s ease-out infinite; }
-.orange-desk-zzz i:nth-child(2) { animation-delay: .9s; font-size: 12px; }
-.orange-desk-zzz i:nth-child(3) { animation-delay: 1.8s; font-size: 14px; }
-@keyframes orange-slice-turn { to { transform: rotate(360deg); } }
-@keyframes orange-desk-roll { 0%, 70%, 100% { transform: rotate(0) translateX(0); } 80% { transform: rotate(-14deg) translateX(-3px); } 90% { transform: rotate(6deg) translateX(1px); } }
-/* 时间：和木牌上的数字一样用像素字 */
-.orange-desk-time { color: #5a3517; font-family: "Press Start 2P", monospace; font-size: clamp(34px, 4.2vw, 46px); line-height: 1; letter-spacing: 2px; text-shadow: 0 4px 0 rgba(122, 67, 34, .18); font-variant-numeric: tabular-nums; }
-.orange-desk.status-paused .orange-desk-time { color: #9a7559; }
-/* 五片橙子：一片一片填满 */
-.orange-desk-slices { width: min(100%, 360px); display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.orange-desk-slices span { --slice-fill: 0%; position: relative; height: 22px; overflow: hidden; border: 2px solid var(--hud-outline); border-radius: 999px; background: #f3e0c4; box-shadow: inset 0 2px 0 rgba(122, 67, 34, .12), 0 2px 0 rgba(58, 34, 20, .2); }
-.orange-desk-slices span::before { position: absolute; inset: 0 auto 0 0; width: var(--slice-fill); background: repeating-linear-gradient(115deg, transparent 0 7px, rgba(255, 255, 255, .28) 7px 9px), linear-gradient(180deg, var(--desk-accent-light), var(--desk-accent)); content: ""; transition: width .6s linear; }
-.orange-desk-slices span::after { position: absolute; inset: 3px 5px auto; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .55); content: ""; }
-.orange-desk-hint { color: #8a654b; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 13px; }
-@keyframes orange-desk-breathe { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
-@keyframes orange-desk-zzz { 0% { opacity: 0; transform: translate(0, 10px); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(14px, -18px); } }
+/* 简约版：中间一颗像素橙子，计时时轻轻上下晃；下面一条进度条 */
+.orange-desk-fruit { width: clamp(110px, 16vh, 150px); margin: 6px 0 -4px; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(122, 67, 34, .16)); transform-origin: 50% 100%; }
+.orange-desk.status-running .orange-desk-fruit { animation: orange-desk-bob 2.6s var(--ease-in-out) infinite; }
+.orange-desk.status-paused .orange-desk-fruit { filter: drop-shadow(0 6px 0 rgba(122, 67, 34, .16)) saturate(.7); }
+.orange-desk-bar { position: relative; width: min(100%, 380px); height: 20px; overflow: hidden; border: 2px solid var(--hud-outline); border-radius: 999px; background: #f3e0c4; box-shadow: inset 0 2px 0 rgba(122, 67, 34, .12), 0 2px 0 rgba(58, 34, 20, .2); }
+.orange-desk-bar > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: repeating-linear-gradient(115deg, transparent 0 8px, rgba(255, 255, 255, .25) 8px 10px), linear-gradient(180deg, var(--desk-accent-light), var(--desk-accent)); transition: width .6s linear; }
+.orange-desk-bar::after { position: absolute; inset: 3px 8px auto; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .55); content: ""; }
+@keyframes orange-desk-bob { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-6px) scale(.98, 1.02); } }
 @keyframes orange-desk-blink { 50% { opacity: .45; } }
 /* 右边：同样的纸卡；数字用像素字配可爱的标签，再加一只“今天的橙子篮” */
 .pomodoro-layout .pomodoro-memory header h2 { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-weight: 400; }
@@ -1189,7 +1159,7 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .pomodoro-layout .pomodoro-rhythm small { font-size: 11px; }
 .pomodoro-layout .pomodoro-background-note { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 12px; }
 .pomodoro-layout .pomodoro-minimize-toggle { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; }
-@media (prefers-reduced-motion: reduce) { .orange-slice, .orange-desk-ball, .orange-desk-cat img.breathe, .orange-desk-zzz i, .orange-desk-tag > i, .pomodoro-basket img { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .orange-desk-fruit, .orange-desk-tag > i, .pomodoro-basket img { animation: none !important; } }
 .pomodoro-rhythm small { color: var(--muted); font-size: 7px; line-height: 1.5; }
 .pomodoro-rhythm > i { color: #aa765e; font-size: 17px; font-style: normal; }
 .pomodoro-notice-status { margin-top: 14px; padding: 13px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; border: 2px solid #91aa88; border-radius: 14px; background: #eef5e8; }
