@@ -137,7 +137,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "0.9.33";
+const RELEASE_VERSION = "0.9.34";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -145,6 +145,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "0.9.34", title: "橙子钟和鲜榨橙汁", highlights: [
+    { title: "专注换橙子，橙子榨橙汁", detail: "每专注一次收获 1 个橙子。6 个榨满一杯，3 个是半杯；喝掉后下一次专注多拿草莓。", crop: [0.5, 5, 99, 88], art: "/game/release-juice.webp" },
+  ], items: ["橙子钟换成简约风：一颗橙子、时间和一条进度条，不再用环形计时", "每个橙子榨 50ml，杯子装 300ml；每 50ml 下次专注 🍓+1，满杯再 +2，最多攒 12 颗", "榨汁机会一下一下压橙子，果汁流进杯子慢慢升高，满杯插上吸管", "休息阶段改名为“休息时间”", "老存档按以前完成的专注次数补发橙子", "本版提供 Windows x64 更新"] },
   { version: "0.9.33", title: "播放方式和任务动态", highlights: [
     { title: "TA 做完了什么，你马上知道", detail: "在自习室里完成或删掉任务，TA 那边底部会弹出提示，纸条本里也记一笔。", crop: [28, 34, 26, 27.2], art: STUDY_RELEASE_ART },
   ], items: ["唱片机左下角可以切换顺序播放、列表循环、单曲循环、随机播放，下次打开还记得", "随机播放时点上一首，回到刚才真正放过的那首", "一次删很多任务只提示一条，比如“删掉了「交报告」等 5 个任务”", "本版提供 Windows x64 更新"] },
