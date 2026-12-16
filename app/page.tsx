@@ -54,7 +54,7 @@ import {
   type PomodoroState,
 } from "./game/pomodoro";
 import { cupLabel, drinkJuice, JUICE_CUP_ML, JUICE_PER_ORANGE_ML, juiceEffect, maxSqueezable, ORANGES_PER_CUP, squeezeOranges } from "./game/juice";
-import JuiceStation from "./game/JuiceStation";
+import JuiceStation, { juiceMotionMs } from "./game/JuiceStation";
 import {
   COCKTAIL_METHOD_LABELS,
   INGREDIENT_CATEGORY_LABELS,
@@ -799,6 +799,7 @@ export default function Home() {
   const [pomodoroAlert, setPomodoroAlert] = useState<PomodoroPhase | null>(null);
   const [juicePick, setJuicePick] = useState(3);
   const [juiceMotion, setJuiceMotion] = useState<"squeeze" | "sip" | null>(null);
+  const [juicePresses, setJuicePresses] = useState(1);
   const juiceMotionTimer = useRef<number | null>(null);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [dataTransferBusy, setDataTransferBusy] = useState<"export" | "import" | null>(null);
@@ -1902,16 +1903,17 @@ export default function Home() {
     setPomodoroAlert(null);
   }
 
-  function playJuiceMotion(motion: "squeeze" | "sip") {
+  function playJuiceMotion(motion: "squeeze" | "sip", presses = 1) {
     if (juiceMotionTimer.current) window.clearTimeout(juiceMotionTimer.current);
+    setJuicePresses(presses);
     setJuiceMotion(motion);
-    juiceMotionTimer.current = window.setTimeout(() => setJuiceMotion(null), motion === "squeeze" ? 1500 : 1100);
+    juiceMotionTimer.current = window.setTimeout(() => setJuiceMotion(null), juiceMotionMs(motion, presses));
   }
 
   function squeezeJuice() {
     const oranges = Math.min(juicePick, maxSqueezable(game.pomodoro));
     if (!oranges || juiceMotion) return;
-    playJuiceMotion("squeeze");
+    playJuiceMotion("squeeze", oranges);
     setGame((current) => ({ ...current, pomodoro: squeezeOranges(current.pomodoro, oranges) }));
     const ml = Math.min(JUICE_CUP_ML, game.pomodoro.juiceMl + oranges * JUICE_PER_ORANGE_ML);
     setToast(`榨了 ${oranges} 个橙子，杯子里有 ${ml}ml（${cupLabel(ml)}）`);
@@ -3597,6 +3599,7 @@ export default function Home() {
                         state={game.pomodoro}
                         pick={juicePick}
                         motion={juiceMotion}
+                        presses={juicePresses}
                         onPick={(value) => setJuicePick(Math.min(ORANGES_PER_CUP, Math.max(1, value)))}
                         onSqueeze={squeezeJuice}
                         onDrink={drinkJuiceCup}

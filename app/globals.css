@@ -1162,24 +1162,45 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .juice-stock img { width: 22px; height: 22px; image-rendering: pixelated; }
 .juice-body { display: grid; grid-template-columns: minmax(170px, 1.15fr) minmax(150px, 1fr); gap: 12px; align-items: center; }
 .juice-stage { display: grid; justify-items: center; gap: 2px; }
-.juice-scene { width: 100%; max-width: 250px; height: auto; overflow: visible; }
+.juice-scene { width: 100%; max-width: 270px; height: auto; overflow: visible; }
 .juice-level { font-size: 12px; color: #8a5a35; }
 .juice-level b { font-family: "Press Start 2P", monospace; font-size: 10px; font-weight: 400; color: var(--juice-ink); }
-.juice-liquid { transition: transform 1.2s cubic-bezier(.3, .7, .3, 1); }
-.juice-scene.is-sip .juice-liquid { transition-duration: 1s; }
-.juice-stream { stroke-dasharray: 6 7; opacity: 0; }
-.juice-scene.is-squeeze .juice-stream { opacity: 1; animation: juice-pour .35s linear infinite; }
-.juicer-orange { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
-.juice-scene.is-squeeze .juicer-orange { opacity: 1; animation: juice-press 1.4s ease-in-out both; }
-.juice-scene.is-squeeze .juicer { animation: juice-shake .12s linear 10; }
-.juice-glass { transform-box: view-box; transform-origin: 172px 134px; transition: transform .3s ease; }
-.juice-scene.is-sip .juice-glass { animation: juice-sip 1s ease-in-out; }
-.juice-garnish { animation: juice-pop .4s var(--ease-out, ease-out) both; transform-box: fill-box; transform-origin: 50% 100%; }
-@keyframes juice-pour { to { stroke-dashoffset: -13; } }
-@keyframes juice-press { 0% { transform: translateY(-14px); } 20% { transform: translateY(0); } 40% { transform: scale(1.04, .9); } 60% { transform: scale(1, 1) rotate(8deg); } 80% { transform: scale(1.04, .85) rotate(-6deg); } 100% { transform: scale(1, .7); opacity: .4; } }
-@keyframes juice-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
-@keyframes juice-sip { 0%, 100% { transform: rotate(0); } 30%, 70% { transform: rotate(-12deg) translateY(-6px); } }
-@keyframes juice-pop { from { opacity: 0; transform: translateY(8px) scale(.6); } }
+.juice-liquid { transition: transform var(--pour-ms, 1.2s) cubic-bezier(.35, .2, .4, 1) .45s; }
+.juice-scene.is-sip .juice-liquid { transition: transform .9s ease-in .1s; }
+/* 压杆：平时抬起，榨汁时按橙子个数一下一下压下去 */
+.juicer-lever { transform-box: view-box; transform-origin: 22px 26px; transform: rotate(-22deg); }
+.juice-scene.is-squeeze .juicer-lever { animation: juicer-press var(--press-ms) ease-in-out .35s var(--presses) both; }
+.juicer-fruit { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
+.juice-scene.is-squeeze .juicer-fruit { animation: juicer-fruit var(--press-ms) ease-in-out .35s var(--presses) both; }
+.juice-scene.is-squeeze .juicer-body { transform-box: fill-box; transform-origin: 50% 100%; animation: juicer-squish var(--press-ms) ease-in-out .35s var(--presses); }
+.juice-drops circle { opacity: 0; }
+.juice-scene.is-squeeze .juice-drops circle { animation: juicer-drop var(--press-ms) ease-out .35s var(--presses); }
+.juicer-face-push { opacity: 0; }
+.juice-scene.is-squeeze .juicer-face-push { opacity: 1; }
+.juice-scene.is-squeeze .juicer-face-calm { opacity: 0; }
+.juice-stream { opacity: 0; stroke-dasharray: 5 5; }
+.juice-scene.is-squeeze .juice-stream { animation: juice-stream-on var(--pour-ms) linear .45s both, juice-pour .3s linear infinite; }
+.juice-wave { transform: translateX(0); }
+.juice-scene.is-squeeze .juice-wave { animation: juice-wave .5s linear infinite; }
+.juice-bubbles circle { fill: #fff3cf; opacity: 0; }
+.juice-scene.is-squeeze .juice-bubbles circle { animation: juice-bubble 1s ease-out .5s infinite; }
+.juice-cup { transform-box: view-box; transform-origin: 170px 148px; }
+.juice-scene.is-sip .juice-cup { animation: juice-sip 1.05s ease-in-out; }
+.juice-garnish { animation: juice-pop .45s cubic-bezier(.3, 1.5, .5, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
+.juice-scene.is-squeeze .juice-garnish { animation-delay: calc(var(--pour-ms) + .45s); }
+.juice-sparkle { transform-box: fill-box; transform-origin: 50% 50%; animation: juice-twinkle 1.6s ease-in-out infinite; }
+.juice-sparkle + .juice-sparkle { animation-delay: .8s; }
+@keyframes juicer-press { 0%, 18% { transform: rotate(-22deg); } 45%, 66% { transform: rotate(8deg); } 100% { transform: rotate(-22deg); } }
+@keyframes juicer-fruit { 0% { opacity: 0; transform: translateY(-30px); } 16% { opacity: 1; transform: translateY(0); } 22% { transform: translateY(0) scale(1.05, .92); } 30% { transform: none; } 45% { transform: scale(1.08, .6); } 66% { opacity: 1; transform: scale(1.12, .42); } 85%, 100% { opacity: 0; transform: scale(1.12, .42); } }
+@keyframes juicer-squish { 0%, 40%, 100% { transform: none; } 52% { transform: scale(1.025, .97); } }
+@keyframes juicer-drop { 0%, 42% { opacity: 0; transform: none; } 50% { opacity: 1; } 80% { opacity: 0; transform: translate(var(--dx), var(--dy)); } 100% { opacity: 0; } }
+@keyframes juice-stream-on { 0% { opacity: 0; } 6%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes juice-pour { to { stroke-dashoffset: -10; } }
+@keyframes juice-wave { to { transform: translateX(-24px); } }
+@keyframes juice-bubble { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(-30px); } }
+@keyframes juice-sip { 0%, 100% { transform: none; } 30%, 72% { transform: translate(6px, -12px) rotate(14deg); } }
+@keyframes juice-pop { from { opacity: 0; transform: translateY(10px) scale(.5); } }
+@keyframes juice-twinkle { 0%, 100% { opacity: .3; transform: scale(.6) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
 .juice-controls { display: grid; gap: 7px; justify-items: stretch; }
 .juice-label { font-size: 13px; color: #8a5a35; }
 .juice-stepper { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; border: 2px solid var(--hud-outline); border-radius: 999px; background: #fff; overflow: hidden; }
