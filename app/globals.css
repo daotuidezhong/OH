@@ -1144,22 +1144,65 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 @keyframes orange-desk-blink { 50% { opacity: .45; } }
 /* 右边：同样的纸卡；数字用像素字配可爱的标签，再加一只“今天的橙子篮” */
 .pomodoro-layout .pomodoro-memory header h2 { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-weight: 400; }
-.pomodoro-layout .pomodoro-stats article { border: 2px solid var(--hud-outline); border-radius: 10px; background: #fff8e9; box-shadow: 2px 3px 0 rgba(58, 34, 20, .2); }
+.pomodoro-layout .pomodoro-stats article { border: 2px solid var(--hud-outline); border-radius: 10px; background: #fff8e9; padding: 7px 6px; gap: 2px; box-shadow: 2px 3px 0 rgba(58, 34, 20, .2); }
+.pomodoro-layout .pomodoro-stats b { font-size: 20px; }
+.pomodoro-layout .pomodoro-memory header h2 { margin-bottom: 10px; }
 .pomodoro-layout .pomodoro-stats span, .pomodoro-layout .pomodoro-stats small { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 12px; }
-.pomodoro-basket { margin-top: 14px; padding: 12px 14px; display: grid; gap: 9px; border: 2px solid var(--hud-outline); border-radius: 10px; background: linear-gradient(180deg, #fff8e9, #fbe9cf); box-shadow: 2px 3px 0 rgba(58, 34, 20, .2); }
-.pomodoro-basket b { color: #5a3517; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 15px; font-weight: 400; }
-.pomodoro-basket > span { min-height: 38px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 8px; border-radius: 8px; background: repeating-linear-gradient(90deg, #d9a96f 0 6px, #c99258 6px 12px); box-shadow: inset 0 0 0 2px #a5622f, inset 0 3px 0 rgba(0, 0, 0, .12); }
-.pomodoro-basket img { width: 30px; height: 30px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 rgba(90, 40, 15, .3)); animation: pomodoro-basket-in .35s var(--ease-out) both; }
-.pomodoro-basket em { color: #fff6e4; font-family: "Press Start 2P", monospace; font-size: 11px; font-style: normal; text-shadow: 0 2px 0 #7a4322; }
-.pomodoro-basket small { color: #fff6e4; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 12px; text-shadow: 0 1px 0 #7a4322; }
-@keyframes pomodoro-basket-in { from { opacity: 0; transform: translateY(-8px) scale(.7); } }
 .pomodoro-layout .pomodoro-rhythm { border-color: #c4a07e; background: rgba(255, 248, 233, .6); }
 .pomodoro-layout .pomodoro-rhythm b, .pomodoro-layout .pomodoro-rhythm small { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-weight: 400; }
 .pomodoro-layout .pomodoro-rhythm b { font-size: 13px; }
 .pomodoro-layout .pomodoro-rhythm small { font-size: 11px; }
 .pomodoro-layout .pomodoro-background-note { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 12px; }
 .pomodoro-layout .pomodoro-minimize-toggle { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; }
-@media (prefers-reduced-motion: reduce) { .orange-desk-fruit, .orange-desk-tag > i, .pomodoro-basket img { animation: none !important; } }
+/* 鲜榨橙汁站：橙子篮 + 榨汁机 + 带刻度的玻璃杯 */
+.juice-station { --juice-ink: #5a3517; margin-top: 10px; padding: 12px 14px 10px; display: grid; gap: 8px; border: 2px solid var(--hud-outline); border-radius: 10px; background: linear-gradient(180deg, #fff8e9, #fbe9cf); box-shadow: 2px 3px 0 rgba(58, 34, 20, .2); color: var(--juice-ink); font-family: "ZCOOL KuaiLe", system-ui, sans-serif; }
+.juice-station header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.juice-station header b { font-size: 16px; font-weight: 400; }
+.juice-stock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 4px; border: 2px solid var(--hud-outline); border-radius: 999px; background: #fff; font-family: "Press Start 2P", monospace; font-size: 11px; }
+.juice-stock img { width: 22px; height: 22px; image-rendering: pixelated; }
+.juice-body { display: grid; grid-template-columns: minmax(170px, 1.15fr) minmax(150px, 1fr); gap: 12px; align-items: center; }
+.juice-stage { display: grid; justify-items: center; gap: 2px; }
+.juice-scene { width: 100%; max-width: 250px; height: auto; overflow: visible; }
+.juice-level { font-size: 12px; color: #8a5a35; }
+.juice-level b { font-family: "Press Start 2P", monospace; font-size: 10px; font-weight: 400; color: var(--juice-ink); }
+.juice-liquid { transition: transform 1.2s cubic-bezier(.3, .7, .3, 1); }
+.juice-scene.is-sip .juice-liquid { transition-duration: 1s; }
+.juice-stream { stroke-dasharray: 6 7; opacity: 0; }
+.juice-scene.is-squeeze .juice-stream { opacity: 1; animation: juice-pour .35s linear infinite; }
+.juicer-orange { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
+.juice-scene.is-squeeze .juicer-orange { opacity: 1; animation: juice-press 1.4s ease-in-out both; }
+.juice-scene.is-squeeze .juicer { animation: juice-shake .12s linear 10; }
+.juice-glass { transform-box: view-box; transform-origin: 172px 134px; transition: transform .3s ease; }
+.juice-scene.is-sip .juice-glass { animation: juice-sip 1s ease-in-out; }
+.juice-garnish { animation: juice-pop .4s var(--ease-out, ease-out) both; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes juice-pour { to { stroke-dashoffset: -13; } }
+@keyframes juice-press { 0% { transform: translateY(-14px); } 20% { transform: translateY(0); } 40% { transform: scale(1.04, .9); } 60% { transform: scale(1, 1) rotate(8deg); } 80% { transform: scale(1.04, .85) rotate(-6deg); } 100% { transform: scale(1, .7); opacity: .4; } }
+@keyframes juice-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+@keyframes juice-sip { 0%, 100% { transform: rotate(0); } 30%, 70% { transform: rotate(-12deg) translateY(-6px); } }
+@keyframes juice-pop { from { opacity: 0; transform: translateY(8px) scale(.6); } }
+.juice-controls { display: grid; gap: 7px; justify-items: stretch; }
+.juice-label { font-size: 13px; color: #8a5a35; }
+.juice-stepper { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; border: 2px solid var(--hud-outline); border-radius: 999px; background: #fff; overflow: hidden; }
+.juice-stepper button { height: 30px; border: 0; background: #ffe7c4; color: var(--juice-ink); font-size: 18px; cursor: pointer; }
+.juice-stepper button:disabled { opacity: .4; cursor: default; }
+.juice-stepper b { text-align: center; font-family: "Press Start 2P", monospace; font-size: 13px; font-weight: 400; }
+.juice-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.juice-presets button { padding: 4px 2px; display: grid; gap: 1px; border: 2px solid #d8b48c; border-radius: 8px; background: #fffaf0; color: var(--juice-ink); font: inherit; font-size: 12px; cursor: pointer; }
+.juice-presets button small { color: #a07650; font-size: 10px; }
+.juice-presets button.selected { border-color: #e8742f; background: #ffe2bd; }
+.juice-preview { margin: 0; font-size: 12px; color: #8a5a35; }
+.juice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.juice-actions button { height: 34px; border: 2px solid var(--hud-outline); border-radius: 9px; font: inherit; font-size: 14px; cursor: pointer; box-shadow: 0 3px 0 rgba(58, 34, 20, .25); }
+.juice-squeeze { background: linear-gradient(180deg, #ffb257, #e8742f); color: #fff; text-shadow: 0 1px 0 rgba(120, 50, 10, .5); }
+.juice-drink { background: #fff6e4; color: var(--juice-ink); }
+.juice-actions button:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.juice-actions button:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(58, 34, 20, .25); }
+.juice-effect { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: #8a5a35; }
+.juice-effect b { color: #c0392b; font-weight: 400; }
+.juice-effect em { font-style: normal; color: #a07650; }
+.juice-warn { color: #c0562b; }
+@container (max-width: 380px) { .juice-body { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .orange-desk-fruit, .orange-desk-tag > i, .juice-scene * { animation: none !important; } }
 .pomodoro-rhythm small { color: var(--muted); font-size: 7px; line-height: 1.5; }
 .pomodoro-rhythm > i { color: #aa765e; font-size: 17px; font-style: normal; }
 .pomodoro-notice-status { margin-top: 14px; padding: 13px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; border: 2px solid #91aa88; border-radius: 14px; background: #eef5e8; }

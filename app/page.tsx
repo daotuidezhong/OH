@@ -53,6 +53,8 @@ import {
   type PomodoroPhase,
   type PomodoroState,
 } from "./game/pomodoro";
+import { cupLabel, drinkJuice, JUICE_CUP_ML, JUICE_PER_ORANGE_ML, juiceEffect, maxSqueezable, ORANGES_PER_CUP, squeezeOranges } from "./game/juice";
+import JuiceStation from "./game/JuiceStation";
 import {
   COCKTAIL_METHOD_LABELS,
   INGREDIENT_CATEGORY_LABELS,
@@ -795,6 +797,9 @@ export default function Home() {
   const shuffleHistory = useRef<number[]>([]);
   const [pomodoroNow, setPomodoroNow] = useState(Date.now());
   const [pomodoroAlert, setPomodoroAlert] = useState<PomodoroPhase | null>(null);
+  const [juicePick, setJuicePick] = useState(3);
+  const [juiceMotion, setJuiceMotion] = useState<"squeeze" | "sip" | null>(null);
+  const juiceMotionTimer = useRef<number | null>(null);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [dataTransferBusy, setDataTransferBusy] = useState<"export" | "import" | null>(null);
   const [plannerOpen, setPlannerOpen] = useState(false);
@@ -1297,11 +1302,11 @@ export default function Home() {
       } : current);
 
       if (result.event === "focus") {
-        setToast(`专注完成！获得 🍓 ${POMODORO_REWARD}，休息 5 分钟吧`);
+        setToast(result.juiceBonus ? `专注完成！获得 🍓 ${result.reward}（含橙汁加成 +${result.juiceBonus}），还收获 1 个橙子` : `专注完成！获得 🍓 ${POMODORO_REWARD}，还收获 1 个橙子，休息 5 分钟吧`);
         setPomodoroAlert("focus");
         playPomodoroChime("focus");
         if (!window.gameUpdater?.pomodoro && "Notification" in window && Notification.permission === "granted") {
-          new Notification("专注完成 · 草莓到账", { body: `完成 1 个橙子专注循环，获得 ${POMODORO_REWARD} 颗草莓。现在休息 5 分钟吧！` });
+          new Notification("专注完成 · 草莓到账", { body: `完成 1 个橙子专注循环，获得 ${result.reward} 颗草莓和 1 个橙子。现在休息 5 分钟吧！` });
         }
       } else if (result.event === "break") {
         setToast("休息结束，可以开始下一次专注啦");
@@ -1895,6 +1900,30 @@ export default function Home() {
     setPomodoroNow(Date.now());
     setGame((current) => ({ ...current, pomodoro: resetPomodoro(current.pomodoro) }));
     setPomodoroAlert(null);
+  }
+
+  function playJuiceMotion(motion: "squeeze" | "sip") {
+    if (juiceMotionTimer.current) window.clearTimeout(juiceMotionTimer.current);
+    setJuiceMotion(motion);
+    juiceMotionTimer.current = window.setTimeout(() => setJuiceMotion(null), motion === "squeeze" ? 1500 : 1100);
+  }
+
+  function squeezeJuice() {
+    const oranges = Math.min(juicePick, maxSqueezable(game.pomodoro));
+    if (!oranges || juiceMotion) return;
+    playJuiceMotion("squeeze");
+    setGame((current) => ({ ...current, pomodoro: squeezeOranges(current.pomodoro, oranges) }));
+    const ml = Math.min(JUICE_CUP_ML, game.pomodoro.juiceMl + oranges * JUICE_PER_ORANGE_ML);
+    setToast(`榨了 ${oranges} 个橙子，杯子里有 ${ml}ml（${cupLabel(ml)}）`);
+  }
+
+  function drinkJuiceCup() {
+    const ml = game.pomodoro.juiceMl;
+    const effect = juiceEffect(ml);
+    if (!effect.bonus || juiceMotion) return;
+    playJuiceMotion("sip");
+    setGame((current) => ({ ...current, pomodoro: drinkJuice(current.pomodoro).state }));
+    setToast(`🥤 喝掉了${cupLabel(ml)}橙汁（${ml}ml）· ${effect.text}`);
   }
 
   function skipCurrentBreak() {
@@ -3538,14 +3567,14 @@ export default function Home() {
                     <section className="pomodoro-clock-card" aria-label={`${game.pomodoro.phase === "focus" ? "专注" : "休息"}计时器`}>
                       {/* 橙子书桌：小猫陪着橙子坐在木架上（休息时趴着睡），下面五片橙子一片一片填满，代替原来的环形进度 */}
                       <div className={`orange-desk status-${game.pomodoro.status}`}>
-                        <span className="orange-desk-tag"><i aria-hidden="true" />{game.pomodoro.phase === "focus" ? "专注时间" : "莓果休息站"}<em>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</em></span>
+                        <span className="orange-desk-tag"><i aria-hidden="true" />{game.pomodoro.phase === "focus" ? "专注时间" : "休息时间"}<em>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</em></span>
                         {/* 简约版：一颗橙子 + 时间 + 一条进度条 */}
                         <img className="orange-desk-fruit" src="/game/pomodoro-orange.png" alt="" draggable={false} />
                         <strong className="orange-desk-time" aria-live="off">{formatPomodoroTime(pomodoroRemaining)}</strong>
                         <div className="orange-desk-bar" role="progressbar" aria-label={game.pomodoro.phase === "focus" ? "专注进度" : "休息进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - pomodoroProgress) * 100)}>
                           <i style={{ width: `${(1 - pomodoroProgress) * 100}%` }} />
                         </div>
-                        <small className="orange-desk-hint">{game.pomodoro.phase === "focus" ? `专注 25 分钟 · 完成后 🍓 +${POMODORO_REWARD}` : "休息 5 分钟 · 起来活动一下"}</small>
+                        <small className="orange-desk-hint">{game.pomodoro.phase === "focus" ? `完成后 🍓 +${POMODORO_REWARD + game.pomodoro.juiceBonus}${game.pomodoro.juiceBonus ? `（含橙汁 +${game.pomodoro.juiceBonus}）` : ""} · 橙子 +1` : "休息 5 分钟 · 起来活动一下"}</small>
                       </div>
                       <div className="pomodoro-controls">
                         <button type="button" className="pomodoro-primary" onClick={pomodoroActive ? pausePomodoroTimer : startPomodoroTimer}>{pomodoroActive ? "暂停" : game.pomodoro.status === "paused" ? "继续" : game.pomodoro.phase === "focus" ? "开始专注" : "开始休息"}</button>
@@ -3564,17 +3593,14 @@ export default function Home() {
                         <article><span>累计完成</span><b>{game.pomodoro.totalCycles}</b><small>个循环</small></article>
                         <article><span>累计收获</span><b>{game.pomodoro.earnedBerries}</b><small>颗草莓</small></article>
                       </div>
-                      <div className="pomodoro-basket" aria-label={`今天收获 ${game.pomodoro.todayCycles} 个橙子`}>
-                        <b>今天的橙子篮</b>
-                        <span>{game.pomodoro.todayCycles
-                          ? <>{Array.from({ length: Math.min(8, game.pomodoro.todayCycles) }, (_, index) => <img key={index} src="/game/pomodoro-orange.png" alt="" draggable={false} style={{ animationDelay: `${index * 60}ms` }} />)}{game.pomodoro.todayCycles > 8 && <em>+{game.pomodoro.todayCycles - 8}</em>}</>
-                          : <small>完成一次专注，篮子里就多一个橙子</small>}</span>
-                      </div>
-                      <div className="pomodoro-rhythm" aria-label="橙子专注钟循环规则">
-                        <div><span>25</span><b>分钟专注</b><small>完成后 🍓 +5</small></div>
-                        <i aria-hidden="true">→</i>
-                        <div><span>5</span><b>分钟休息</b><small>自动开始</small></div>
-                      </div>
+                      <JuiceStation
+                        state={game.pomodoro}
+                        pick={juicePick}
+                        motion={juiceMotion}
+                        onPick={(value) => setJuicePick(Math.min(ORANGES_PER_CUP, Math.max(1, value)))}
+                        onSqueeze={squeezeJuice}
+                        onDrink={drinkJuiceCup}
+                      />
                       {!desktopPomodoroAvailable && (notificationPermission === "default" || notificationPermission === "denied") && <div className="pomodoro-notice-status">
                         <span aria-hidden="true">🔔</span>
                         <div><b>{notificationPermission === "denied" ? "系统弹窗未授权" : "开启系统弹窗提醒"}</b><small>{notificationPermission === "denied" ? "可在浏览器网站设置中重新允许通知" : "专注结束和休息结束都会显示系统弹窗"}</small></div>

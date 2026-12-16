@@ -34,7 +34,7 @@ export function PomodoroClockFace({ state, remaining, progress, onToggle }: Pomo
   >
     <div className="pomodoro-progress-shell" style={{ "--pomodoro-progress": `${progress * 360}deg` } as CSSProperties}>
       <div className="pomodoro-dial-face">
-        <span className="pomodoro-phase-label">{state.phase === "focus" ? "专注时间" : "莓果休息站"}</span>
+        <span className="pomodoro-phase-label">{state.phase === "focus" ? "专注时间" : "休息时间"}</span>
         <img className="pomodoro-orange-mark" src="/game/pomodoro-orange.png" alt="" draggable={false} />
         <strong>{formatPomodoroTime(remaining)}</strong>
         <small>{running ? "计时中" : state.status === "paused" ? "已暂停" : "准备开始"}</small>

@@ -1,3 +1,5 @@
+import { INITIAL_JUICE, normalizeJuice, type JuiceState } from "./juice.ts";
+
 export const POMODORO_FOCUS_MS = 25 * 60_000;
 export const POMODORO_BREAK_MS = 5 * 60_000;
 export const POMODORO_REWARD = 5;
@@ -14,7 +16,7 @@ export type PomodoroState = {
   todayCycles: number;
   todayDate: string;
   earnedBerries: number;
-};
+} & JuiceState;
 
 export const INITIAL_POMODORO: PomodoroState = {
   phase: "focus",
@@ -25,6 +27,7 @@ export const INITIAL_POMODORO: PomodoroState = {
   todayCycles: 0,
   todayDate: "",
   earnedBerries: 0,
+  ...INITIAL_JUICE,
 };
 
 export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, today: string): PomodoroState {
@@ -40,6 +43,7 @@ export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, tod
     todayCycles: saved?.todayDate === today ? Math.max(0, Math.floor(Number(saved?.todayCycles ?? 0))) : 0,
     todayDate: today,
     earnedBerries: Math.max(0, Math.floor(Number(saved?.earnedBerries ?? 0))),
+    ...normalizeJuice(saved, saved?.totalCycles),
   };
 }
 
@@ -71,13 +75,14 @@ export function skipPomodoroBreak(state: PomodoroState): PomodoroState {
 
 export function settlePomodoro(state: PomodoroState, today: string, now = Date.now()) {
   if (state.status !== "running" || state.endsAt === null || now < state.endsAt) {
-    return { state, reward: 0, event: null as "focus" | "break" | null };
+    return { state, reward: 0, juiceBonus: 0, event: null as "focus" | "break" | null };
   }
 
   if (state.phase === "break") {
     return {
       state: { ...state, phase: "focus" as const, status: "idle" as const, endsAt: null, remainingMs: POMODORO_FOCUS_MS },
       reward: 0,
+      juiceBonus: 0,
       event: "break" as const,
     };
   }
@@ -85,6 +90,8 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
   const todayCycles = state.todayDate === today ? state.todayCycles + 1 : 1;
   const breakEndsAt = state.endsAt + POMODORO_BREAK_MS;
   const breakAlreadyFinished = now >= breakEndsAt;
+  // 喝过橙汁攒下的加成，在这一次专注完成时一起发
+  const reward = POMODORO_REWARD + state.juiceBonus;
   return {
     state: {
       ...state,
@@ -95,9 +102,12 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
       totalCycles: state.totalCycles + 1,
       todayCycles,
       todayDate: today,
-      earnedBerries: state.earnedBerries + POMODORO_REWARD,
+      earnedBerries: state.earnedBerries + reward,
+      oranges: state.oranges + 1,
+      juiceBonus: 0,
     },
-    reward: POMODORO_REWARD,
+    reward,
+    juiceBonus: state.juiceBonus,
     event: "focus" as const,
   };
 }

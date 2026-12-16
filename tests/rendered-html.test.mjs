@@ -202,7 +202,8 @@ test("runs a persistent 25 plus 5 pomodoro cycle and rewards five strawberries o
   // 主窗口：简约版，一颗橙子 + 时间 + 一条进度条，不再用环形进度
   assert.match(source, /className=\{`orange-desk status-\$\{game\.pomodoro\.status\}`\}[\s\S]*className="orange-desk-fruit" src="\/game\/pomodoro-orange\.png"[\s\S]*className="orange-desk-time"[\s\S]*className="orange-desk-bar" role="progressbar"/);
   assert.doesNotMatch(source, /pomodoro-progress-shell/, "主窗口不再画环形进度");
-  assert.match(source, /className="pomodoro-basket"/);
+  assert.match(source, /<JuiceStation[\s\S]*onSqueeze=\{squeezeJuice\}[\s\S]*onDrink=\{drinkJuiceCup\}/);
+  assert.doesNotMatch(source, /莓果休息站/, "休息阶段叫“休息时间”");
   assert.match(source, /className="pomodoro-dock-icon"[\s\S]*pomodoro-orange\.png/);
   assert.doesNotMatch(source, /🍊/);
   assert.doesNotMatch(source, /pomodoro-tomato|🍅|番茄钟|番茄循环/);

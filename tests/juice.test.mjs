@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { cupLabel, drinkJuice, INITIAL_JUICE, juiceEffect, maxSqueezable, normalizeJuice, squeezeOranges } from "../app/game/juice.ts";
+import { INITIAL_POMODORO, POMODORO_FOCUS_MS, POMODORO_REWARD, settlePomodoro, startPomodoro } from "../app/game/pomodoro.ts";
+
+test("six oranges fill one 300ml cup, three make half", () => {
+  const basket = { ...INITIAL_JUICE, oranges: 10 };
+  const half = squeezeOranges(basket, 3);
+  assert.equal(half.juiceMl, 150);
+  assert.equal(half.oranges, 7);
+  assert.equal(cupLabel(half.juiceMl), "半杯");
+  assert.equal(maxSqueezable(half), 3, "杯子只剩 3 个的空间");
+  const full = squeezeOranges(half, 9);
+  assert.equal(full.juiceMl, 300);
+  assert.equal(full.oranges, 4);
+  assert.equal(cupLabel(full.juiceMl), "满满一杯");
+  assert.equal(squeezeOranges(full, 1), full, "满杯不能再榨");
+  assert.equal(squeezeOranges({ ...INITIAL_JUICE, oranges: 2 }, 5).juiceMl, 100, "橙子不够就只榨有的");
+});
+
+test("drinking juice gives a berry bonus for the next focus", () => {
+  assert.equal(juiceEffect(50).bonus, 1);
+  assert.equal(juiceEffect(150).bonus, 3);
+  assert.equal(juiceEffect(300).bonus, 8, "满杯额外 +2");
+  const { state, effect } = drinkJuice({ ...INITIAL_JUICE, juiceMl: 300 });
+  assert.equal(effect.full, true);
+  assert.equal(state.juiceMl, 0);
+  assert.equal(state.juiceBonus, 8);
+  assert.equal(state.cupsDrunk, 1);
+  assert.equal(drinkJuice(INITIAL_JUICE).state, INITIAL_JUICE, "空杯不能喝");
+});
+
+test("a finished focus adds an orange and pays out the juice bonus", () => {
+  const running = startPomodoro({ ...INITIAL_POMODORO, juiceBonus: 3, oranges: 1 }, 0);
+  const result = settlePomodoro(running, "2026-12-16", POMODORO_FOCUS_MS + 1);
+  assert.equal(result.reward, POMODORO_REWARD + 3);
+  assert.equal(result.juiceBonus, 3);
+  assert.equal(result.state.oranges, 2);
+  assert.equal(result.state.juiceBonus, 0);
+});
+
+test("old saves turn finished focus cycles into oranges", () => {
+  assert.equal(normalizeJuice(undefined, 7).oranges, 7);
+  assert.equal(normalizeJuice({ oranges: 2 }, 7).oranges, 2);
+  assert.equal(normalizeJuice({ juiceMl: 999 }).juiceMl, 300);
+});
