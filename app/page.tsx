@@ -1729,7 +1729,6 @@ export default function Home() {
   const pomodoroRemaining = getPomodoroRemaining(game.pomodoro, pomodoroNow);
   const pomodoroDuration = game.pomodoro.phase === "focus" ? POMODORO_FOCUS_MS : POMODORO_BREAK_MS;
   const pomodoroProgress = Math.min(1, Math.max(0, pomodoroRemaining / pomodoroDuration));
-  const pomodoroStyle = { "--pomodoro-progress": `${pomodoroProgress * 360}deg` } as CSSProperties;
   const pomodoroActive = game.pomodoro.status === "running";
   const desktopPomodoroAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.pomodoro);
   const desktopDataAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.storage.exportBackup);
@@ -3537,15 +3536,21 @@ export default function Home() {
                   <div className="window-heading with-wallet pomodoro-heading"><span><small>BERRY FOCUS CLOCK</small><h1>橙子专注钟</h1><p>专注 25 分钟，休息 5 分钟；完成一次专注奖励 5 颗草莓</p><button type="button" className="pomodoro-mini-launch" onClick={() => window.gameUpdater?.pomodoroMini ? window.gameUpdater.pomodoroMini.open() : window.dispatchEvent(new Event("oh:pomodoro-mini"))}>↗ 小窗模式</button></span><b>🍓 {game.berries}</b></div>
                   <div className={`pomodoro-layout phase-${game.pomodoro.phase}`}>
                     <section className="pomodoro-clock-card" aria-label={`${game.pomodoro.phase === "focus" ? "专注" : "休息"}计时器`}>
-                      <div className={`pomodoro-dial ${pomodoroActive ? "is-running" : ""}`}>
-                        <div className="pomodoro-progress-shell" style={pomodoroStyle}>
-                          <div className="pomodoro-dial-face" key={game.pomodoro.phase}>
-                            <span className="pomodoro-phase-label">{game.pomodoro.phase === "focus" ? "专注时间" : "莓果休息站"}</span>
-                            <img className="pomodoro-orange-mark" src="/game/pomodoro-orange.png" alt="" draggable={false} />
-                            <strong aria-live="off">{formatPomodoroTime(pomodoroRemaining)}</strong>
-                            <small>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</small>
-                          </div>
+                      {/* 橙子书桌：小猫陪着橙子坐在木架上（休息时趴着睡），下面五片橙子一片一片填满，代替原来的环形进度 */}
+                      <div className={`orange-desk status-${game.pomodoro.status}`}>
+                        <span className="orange-desk-tag"><i aria-hidden="true" />{game.pomodoro.phase === "focus" ? "专注时间" : "莓果休息站"}<em>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</em></span>
+                        <div className="orange-desk-stage" aria-hidden="true">
+                          <img className="orange-desk-orange" src="/game/pomodoro-orange.png" alt="" draggable={false} />
+                          {game.pomodoro.phase === "focus"
+                            ? <span className="orange-desk-cat"><img src={inspectedPet.idle} alt="" draggable={false} /><img className="breathe" src={inspectedPet.idleBreathe} alt="" draggable={false} /></span>
+                            : <span className="orange-desk-cat is-napping"><img src={inspectedPet.sleep} alt="" draggable={false} /><span className="orange-desk-zzz"><i>z</i><i>z</i><i>z</i></span></span>}
+                          <span className="orange-desk-shelf" />
                         </div>
+                        <strong className="orange-desk-time" aria-live="off">{formatPomodoroTime(pomodoroRemaining)}</strong>
+                        <div className="orange-desk-slices" role="progressbar" aria-label={game.pomodoro.phase === "focus" ? "专注进度" : "休息进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - pomodoroProgress) * 100)}>
+                          {Array.from({ length: 5 }, (_, index) => <span key={index} style={{ "--slice-fill": `${Math.min(1, Math.max(0, (1 - pomodoroProgress) * 5 - index)) * 100}%` } as CSSProperties} />)}
+                        </div>
+                        <small className="orange-desk-hint">{game.pomodoro.phase === "focus" ? `一片橙子 5 分钟 · 专注完 🍓 +${POMODORO_REWARD}` : "一片橙子 1 分钟 · 小猫先睡一会儿"}</small>
                       </div>
                       <div className="pomodoro-controls">
                         <button type="button" className="pomodoro-primary" onClick={pomodoroActive ? pausePomodoroTimer : startPomodoroTimer}>{pomodoroActive ? "暂停" : game.pomodoro.status === "paused" ? "继续" : game.pomodoro.phase === "focus" ? "开始专注" : "开始休息"}</button>
@@ -3563,6 +3568,12 @@ export default function Home() {
                         <article><span>今天完成</span><b>{game.pomodoro.todayCycles}</b><small>个循环</small></article>
                         <article><span>累计完成</span><b>{game.pomodoro.totalCycles}</b><small>个循环</small></article>
                         <article><span>累计收获</span><b>{game.pomodoro.earnedBerries}</b><small>颗草莓</small></article>
+                      </div>
+                      <div className="pomodoro-basket" aria-label={`今天收获 ${game.pomodoro.todayCycles} 个橙子`}>
+                        <b>今天的橙子篮</b>
+                        <span>{game.pomodoro.todayCycles
+                          ? <>{Array.from({ length: Math.min(8, game.pomodoro.todayCycles) }, (_, index) => <img key={index} src="/game/pomodoro-orange.png" alt="" draggable={false} style={{ animationDelay: `${index * 60}ms` }} />)}{game.pomodoro.todayCycles > 8 && <em>+{game.pomodoro.todayCycles - 8}</em>}</>
+                          : <small>完成一次专注，篮子里就多一个橙子</small>}</span>
                       </div>
                       <div className="pomodoro-rhythm" aria-label="橙子专注钟循环规则">
                         <div><span>25</span><b>分钟专注</b><small>完成后 🍓 +5</small></div>
