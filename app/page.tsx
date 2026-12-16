@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
 import NowPlaying from "./game/NowPlaying";
+import OrangeSlice from "./game/OrangeSlice";
 import { getFurnitureTarget, type Point } from "./game/furniture";
 import { getFoshanTimePeriod, type TimePeriod } from "./game/time-period";
 import { getWeatherKind, type WeatherKind } from "./game/weather";
@@ -3539,16 +3540,13 @@ export default function Home() {
                       {/* 橙子书桌：小猫陪着橙子坐在木架上（休息时趴着睡），下面五片橙子一片一片填满，代替原来的环形进度 */}
                       <div className={`orange-desk status-${game.pomodoro.status}`}>
                         <span className="orange-desk-tag"><i aria-hidden="true" />{game.pomodoro.phase === "focus" ? "专注时间" : "莓果休息站"}<em>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</em></span>
-                        {/* 小猫的自习角：书架、台灯、绿植都是小屋里的家具；专注时坐在爱心坐垫上，休息时窝进猫窝睡觉 */}
+                        {/* 橙子小舞台：一片大大的橙子切面像太阳一样升在后面，小猫守着一颗小橙子；休息时换成青柠，小猫抱着橙子睡觉 */}
                         <div className="orange-desk-stage" aria-hidden="true">
-                          <span className="orange-desk-floor" />
-                          <img className="orange-desk-bookcase" src="/game/furniture-bookcase.png" alt="" draggable={false} />
-                          <span className="orange-desk-glow" />
-                          <img className="orange-desk-lamp" src="/game/furniture-lamp.png" alt="" draggable={false} />
-                          <img className="orange-desk-plant" src="/game/furniture-plant.png" alt="" draggable={false} />
+                          <span className="orange-desk-sun"><OrangeSlice lime={game.pomodoro.phase === "break"} /></span>
+                          <span className="orange-desk-ground" />
                           {game.pomodoro.phase === "focus"
-                            ? <span className="orange-desk-seat"><img className="orange-desk-cushion" src="/game/furniture-cushion.png" alt="" draggable={false} /><span className="orange-desk-cat"><img src={inspectedPet.idle} alt="" draggable={false} /><img className="breathe" src={inspectedPet.idleBreathe} alt="" draggable={false} /></span></span>
-                            : <span className="orange-desk-seat is-napping"><img className="orange-desk-bed" src="/game/furniture-catbed.png" alt="" draggable={false} /><span className="orange-desk-cat"><img src={inspectedPet.sleep} alt="" draggable={false} /></span><span className="orange-desk-zzz"><i>z</i><i>z</i><i>z</i></span></span>}
+                            ? <span className="orange-desk-seat"><span className="orange-desk-cat"><img src={inspectedPet.idle} alt="" draggable={false} /><img className="breathe" src={inspectedPet.idleBreathe} alt="" draggable={false} /></span><img className="orange-desk-ball" src="/game/pomodoro-orange.png" alt="" draggable={false} /></span>
+                            : <span className="orange-desk-seat is-napping"><span className="orange-desk-cat"><img src={inspectedPet.sleep} alt="" draggable={false} /></span><img className="orange-desk-ball" src="/game/pomodoro-orange.png" alt="" draggable={false} /><span className="orange-desk-zzz"><i>z</i><i>z</i><i>z</i></span></span>}
                         </div>
                         <strong className="orange-desk-time" aria-live="off">{formatPomodoroTime(pomodoroRemaining)}</strong>
                         <div className="orange-desk-slices" role="progressbar" aria-label={game.pomodoro.phase === "focus" ? "专注进度" : "休息进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - pomodoroProgress) * 100)}>

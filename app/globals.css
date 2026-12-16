@@ -1133,32 +1133,33 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .orange-desk.status-running .orange-desk-tag > i { background: var(--desk-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 25%, transparent); animation: orange-desk-blink 1.6s ease-in-out infinite; }
 .orange-desk-tag em { color: #9a6a3e; font-size: 12px; font-style: normal; }
 .orange-desk-tag em::before { margin: 0 6px 0 1px; content: "·"; }
-/* 小舞台：小猫的自习角。暖色墙纸 + 木地板，家具都用小屋里的像素图 */
-.orange-desk-stage { --floor: 24%; position: relative; width: 100%; height: clamp(160px, 27vh, 220px); overflow: hidden; border: 3px solid var(--hud-outline); border-radius: 10px; background: radial-gradient(circle, rgba(255, 255, 255, .35) 1.2px, transparent 1.6px) 0 0 / 16px 16px, linear-gradient(180deg, #f7dcc0, #f2cba7); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5); transition: background .6s ease; }
-.phase-break .orange-desk-stage { background: radial-gradient(circle, rgba(255, 255, 255, .3) 1.2px, transparent 1.6px) 0 0 / 16px 16px, linear-gradient(180deg, #dfe6cf, #cdd9b8); }
-.orange-desk-floor { position: absolute; left: 0; right: 0; bottom: 0; height: var(--floor); background: repeating-linear-gradient(90deg, transparent 0 58px, rgba(74, 40, 20, .25) 58px 60px), linear-gradient(180deg, #c4834a 0 3px, #a5622f 3px, #8c5127); box-shadow: 0 -3px 0 #7a4322; }
-.orange-desk-stage img { position: absolute; image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(74, 40, 20, .18)); }
-.orange-desk-bookcase { left: 2%; bottom: calc(var(--floor) - 6%); height: 78%; }
-.orange-desk-lamp { right: 17%; bottom: calc(var(--floor) - 8%); height: 64%; }
-.orange-desk-plant { right: 2%; bottom: calc(var(--floor) - 9%); height: 52%; }
-/* 台灯的光：专注计时时亮，暂停、休息时暗下来 */
-.orange-desk-glow { position: absolute; right: 8%; bottom: 18%; width: 40%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(255, 236, 170, .75), rgba(255, 214, 140, .28) 45%, transparent 70%); opacity: .25; transition: opacity .8s ease; pointer-events: none; }
-.orange-desk.status-running:not(.phase-break) .orange-desk-glow, .phase-focus .orange-desk.status-running .orange-desk-glow { opacity: 1; animation: orange-desk-glow 3.6s ease-in-out infinite; }
-.phase-break .orange-desk-glow { opacity: .12; }
-.orange-desk-seat { position: absolute; left: 50%; bottom: 3%; width: 31%; max-width: 150px; aspect-ratio: 1; transform: translateX(-36%); }
-.orange-desk-seat img { filter: none; }
-.orange-desk-cushion { left: 0; bottom: 0; width: 100%; filter: drop-shadow(0 4px 0 rgba(74, 40, 20, .2)) !important; }
-.orange-desk-bed { left: -10%; bottom: -2%; width: 120%; filter: drop-shadow(0 4px 0 rgba(74, 40, 20, .2)) !important; }
-.orange-desk-cat { position: absolute; left: 10%; bottom: 26%; width: 80%; aspect-ratio: 1; }
-.orange-desk-cat img { inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+/* 小舞台：橙子切面像太阳一样升在地平线后面，前面一块软软的草地/沙地，小猫守着一颗小橙子 */
+.orange-desk-stage { --ground: 30%; position: relative; width: 100%; height: clamp(160px, 27vh, 220px); overflow: hidden; border: 3px solid var(--hud-outline); border-radius: 10px; background: radial-gradient(circle, rgba(255, 255, 255, .45) 1.2px, transparent 1.6px) 0 0 / 18px 18px, linear-gradient(180deg, #fff4e0, #ffe2bd); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
+.phase-break .orange-desk-stage { background: radial-gradient(circle, rgba(255, 255, 255, .45) 1.2px, transparent 1.6px) 0 0 / 18px 18px, linear-gradient(180deg, #f6fae6, #e2efc6); }
+.orange-desk-sun { position: absolute; left: 50%; bottom: calc(var(--ground) - 40%); width: min(66%, 260px); opacity: .82; aspect-ratio: 1; transform: translateX(-50%); filter: drop-shadow(0 0 18px rgba(255, 170, 70, .35)); }
+.phase-break .orange-desk-sun { filter: drop-shadow(0 0 18px rgba(150, 200, 90, .35)); }
+.orange-slice { display: block; width: 100%; height: 100%; }
+.orange-desk.status-running .orange-slice { animation: orange-slice-turn 40s linear infinite; }
+.orange-desk-ground { position: absolute; left: -10%; right: -10%; bottom: 0; height: var(--ground); border-radius: 50% 50% 0 0 / 40% 40% 0 0; background: radial-gradient(circle, rgba(255, 255, 255, .35) 1px, transparent 1.5px) 0 0 / 10px 10px, linear-gradient(180deg, #f6c98f, #eab070); box-shadow: 0 -3px 0 #d9945a, inset 0 3px 0 rgba(255, 255, 255, .35); }
+.phase-break .orange-desk-ground { background: radial-gradient(circle, rgba(255, 255, 255, .35) 1px, transparent 1.5px) 0 0 / 10px 10px, linear-gradient(180deg, #c5e09a, #a9cd7c); box-shadow: 0 -3px 0 #8db862, inset 0 3px 0 rgba(255, 255, 255, .35); }
+.orange-desk-stage img { position: absolute; image-rendering: pixelated; }
+.orange-desk-seat { position: absolute; left: 50%; bottom: 8%; width: 34%; max-width: 160px; aspect-ratio: 1.3; transform: translateX(-50%); }
+.orange-desk-cat { position: absolute; left: 0; bottom: 0; width: 77%; aspect-ratio: 1; filter: drop-shadow(0 4px 0 rgba(122, 67, 34, .18)); }
+.orange-desk-cat img { inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .orange-desk-cat img.breathe { opacity: 0; }
 .orange-desk.status-running .orange-desk-cat img.breathe { animation: orange-desk-breathe 2.4s steps(1) infinite; }
-.orange-desk-seat.is-napping .orange-desk-cat { left: 4%; bottom: 8%; width: 92%; }
-.orange-desk-zzz { position: absolute; z-index: 3; left: 18%; top: 4%; color: #6f8460; font-family: "Press Start 2P", monospace; }
+/* 小橙子：和小猫差不多一只猫爪大，放在脚边；专注计时时轻轻滚一下 */
+.orange-desk-ball { right: 0; bottom: 2%; width: 30%; filter: drop-shadow(0 3px 0 rgba(122, 67, 34, .22)); transform-origin: 50% 90%; }
+.orange-desk.status-running .orange-desk-ball { animation: orange-desk-roll 3.2s var(--ease-in-out) infinite; }
+.orange-desk-seat.is-napping { width: 40%; aspect-ratio: 1.6; }
+.orange-desk-seat.is-napping .orange-desk-cat { left: 14%; bottom: -8%; width: 72%; }
+.orange-desk-seat.is-napping .orange-desk-ball { left: 0; right: auto; bottom: 4%; width: 24%; }
+.orange-desk-zzz { position: absolute; z-index: 3; right: 6%; top: 0; color: #6f8460; font-family: "Press Start 2P", monospace; }
 .orange-desk-zzz i { position: absolute; font-size: 10px; font-style: normal; opacity: 0; animation: orange-desk-zzz 2.7s ease-out infinite; }
 .orange-desk-zzz i:nth-child(2) { animation-delay: .9s; font-size: 12px; }
 .orange-desk-zzz i:nth-child(3) { animation-delay: 1.8s; font-size: 14px; }
-@keyframes orange-desk-glow { 50% { opacity: .8; } }
+@keyframes orange-slice-turn { to { transform: rotate(360deg); } }
+@keyframes orange-desk-roll { 0%, 70%, 100% { transform: rotate(0) translateX(0); } 80% { transform: rotate(-14deg) translateX(-3px); } 90% { transform: rotate(6deg) translateX(1px); } }
 /* 时间：和木牌上的数字一样用像素字 */
 .orange-desk-time { color: #5a3517; font-family: "Press Start 2P", monospace; font-size: clamp(34px, 4.2vw, 46px); line-height: 1; letter-spacing: 2px; text-shadow: 0 4px 0 rgba(122, 67, 34, .18); font-variant-numeric: tabular-nums; }
 .orange-desk.status-paused .orange-desk-time { color: #9a7559; }
@@ -1188,7 +1189,7 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .pomodoro-layout .pomodoro-rhythm small { font-size: 11px; }
 .pomodoro-layout .pomodoro-background-note { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; font-size: 12px; }
 .pomodoro-layout .pomodoro-minimize-toggle { font-family: "ZCOOL KuaiLe", system-ui, sans-serif; }
-@media (prefers-reduced-motion: reduce) { .orange-desk-glow, .orange-desk-cat img.breathe, .orange-desk-zzz i, .orange-desk-tag > i, .pomodoro-basket img { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .orange-slice, .orange-desk-ball, .orange-desk-cat img.breathe, .orange-desk-zzz i, .orange-desk-tag > i, .pomodoro-basket img { animation: none !important; } }
 .pomodoro-rhythm small { color: var(--muted); font-size: 7px; line-height: 1.5; }
 .pomodoro-rhythm > i { color: #aa765e; font-size: 17px; font-style: normal; }
 .pomodoro-notice-status { margin-top: 14px; padding: 13px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; border: 2px solid #91aa88; border-radius: 14px; background: #eef5e8; }
