@@ -199,8 +199,8 @@ test("runs a persistent 25 plus 5 pomodoro cycle and rewards five strawberries o
   assert.doesNotMatch(source, /试听提示音/);
   assert.doesNotMatch(source, /桌面系统弹窗提醒已开启|系统弹窗提醒已开启/);
   assert.match(source, /!desktopPomodoroAvailable && \(notificationPermission === "default" \|\| notificationPermission === "denied"\)/);
-  // 主窗口：不再用环形进度，换成小猫陪橙子坐在木架上、五片橙子当进度
-  assert.match(source, /className=\{`orange-desk status-\$\{game\.pomodoro\.status\}`\}[\s\S]*className="orange-desk-orange" src="\/game\/pomodoro-orange\.png"[\s\S]*inspectedPet\.idleBreathe[\s\S]*inspectedPet\.sleep[\s\S]*className="orange-desk-slices" role="progressbar"[\s\S]*Array\.from\(\{ length: 5 \}/);
+  // 主窗口：不再用环形进度，换成小猫的自习角（专注时坐垫、休息时猫窝），五片橙子当进度
+  assert.match(source, /className=\{`orange-desk status-\$\{game\.pomodoro\.status\}`\}[\s\S]*className="orange-desk-bookcase" src="\/game\/furniture-bookcase\.png"[\s\S]*furniture-lamp\.png[\s\S]*furniture-cushion\.png[\s\S]*inspectedPet\.idleBreathe[\s\S]*furniture-catbed\.png[\s\S]*inspectedPet\.sleep[\s\S]*className="orange-desk-slices" role="progressbar"[\s\S]*Array\.from\(\{ length: 5 \}/);
   assert.doesNotMatch(source, /pomodoro-progress-shell/, "主窗口不再画环形进度");
   assert.match(source, /className="pomodoro-basket"/);
   assert.match(source, /className="pomodoro-dock-icon"[\s\S]*pomodoro-orange\.png/);
