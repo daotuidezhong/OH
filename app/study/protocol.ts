@@ -306,8 +306,8 @@ export const MUSIC_PREFIX = `${CONTROL}OH:MUSIC:`;
 // cue：我刚点了一首、自己还在加载，先告诉 TA 去取播放地址（两边同时取，TA 不用等我放起来才开始取）
 export type MusicSignalType = "play" | "pause" | "state" | "cue";
 export type MusicSignal = { type: MusicSignalType; playing: boolean; trackId: number; positionMs: number; lead: boolean };
-/** 两边进度差多少以内就不去拖进度条（免得一卡一卡），交给下面的“对表”用快慢慢慢追 */
-export const MUSIC_DRIFT_MS = 1000;
+/** 同曲播放信号和持续对表共用的容差，忽略轮询抖动 */
+export const MUSIC_DRIFT_MS = 180;
 
 export function encodeMusicSignal(signal: MusicSignal) {
   return `${MUSIC_PREFIX}${signal.type}:${signal.playing ? 1 : 0}:${signal.trackId}:${Math.max(0, Math.round(signal.positionMs))}:${signal.lead ? 1 : 0}`;
@@ -332,7 +332,8 @@ export function needsMusicSeek(currentMs: number, wantedMs: number) {
 // ---- 一起听：对表 ----
 // 跟着放的一边隔一会儿问一次“你放到哪了”（ping），带头放的一边马上回“我在第几毫秒”（pong）。
 // 一来一回用了多久（rtt）自己量，TA 回话那一刻的进度 + rtt/2 就是 TA 现在的进度，不用对两台电脑的钟。
-// 差得少就把播放速度调快 / 调慢一点点慢慢追上（音调不变，听不出来）；差得多（超过 MUSIC_DRIFT_MS）才直接跳。
+// 保持原速，只在连续多次对表确认偏差后调整进度。
+
 
 export const MUSIC_CLOCK_PREFIX = `${CONTROL}OH:MCLK:`;
 export type MusicClockMessage = { type: "ping"; id: string } | { type: "pong"; id: string; trackId: number; positionMs: number };
@@ -370,7 +371,7 @@ export function createMusicClock(keep = 6) {
       if (at === undefined) return null;
       sent.delete(id);
       const rtt = now - at;
-      if (rtt < 0 || rtt > 4000) return null;
+      if (rtt < 0 || rtt > 1200) return null;
       const best = recent.length ? Math.min(...recent) : rtt;
       recent.push(rtt);
       if (recent.length > keep) recent.shift();
@@ -387,29 +388,32 @@ export function createMusicClock(keep = 6) {
   };
 }
 
-export const MUSIC_IN_SYNC_MS = 70;
-/** 攒几次对表再调 */
-export const MUSIC_CLOCK_SAMPLES = 4;
-
-export function medianOf(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-/** 跳进度时多往后跳一点：跳过去要缓冲一下，缓冲完正好对上 */
-export const MUSIC_SEEK_LEAD_MS = 120;
-const MUSIC_CATCHUP_MS = 3000;
-const MUSIC_MIN_NUDGE = 0.015;
-const MUSIC_MAX_NUDGE = 0.06;
-
-/**
- * 我比 TA 慢 driftMs 毫秒（负数是快）时怎么追：
- * 差得多直接跳；差一点就把速度调到 1±几个百分点，追 forMs 毫秒正好追平，然后回到 1。
- */
-export function musicCorrection(driftMs: number): { seek: boolean; rate: number; forMs: number } {
-  const size = Math.abs(driftMs);
-  if (size > MUSIC_DRIFT_MS) return { seek: true, rate: 1, forMs: 0 };
-  if (size <= MUSIC_IN_SYNC_MS) return { seek: false, rate: 1, forMs: 0 };
-  const nudge = Math.min(MUSIC_MAX_NUDGE, Math.max(MUSIC_MIN_NUDGE, size / MUSIC_CATCHUP_MS));
-  return { seek: false, rate: 1 + Math.sign(driftMs) * nudge, forMs: size / nudge };
+/** 同一首歌连续三次同向偏移才校准，避免单次网络抖动导致跳播。 */
+export function createMusicSync() {
+  let offsets: number[] = [];
+  let track = -1;
+  let lastAt = -Infinity;
+  let blockedUntil = -Infinity;
+  return {
+    reset(at: number) {
+      offsets = [];
+      lastAt = at;
+    },
+    sample(trackId: number, at: number, offset: number) {
+      if (at <= lastAt || at < blockedUntil || !Number.isFinite(offset)) return null;
+      if (track !== trackId || at - lastAt > 6000 || (offsets.length && offsets[0] * offset < 0)) offsets = [];
+      track = trackId;
+      lastAt = at;
+      if (Math.abs(offset) <= MUSIC_DRIFT_MS) {
+        offsets = [];
+        return null;
+      }
+      offsets.push(offset);
+      if (offsets.length < 3) return null;
+      const median = offsets.sort((a, b) => a - b)[1];
+      offsets = [];
+      blockedUntil = at + 8000;
+      return median;
+    },
+  };
 }

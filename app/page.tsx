@@ -35,7 +35,7 @@ import { planWalk, sampleWalk } from "./game/walk-motion";
 import OrangeClock from "./game/OrangeClock";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
 import StudyRoom, { type MusicLink, type MusicNow, type MusicTiming, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
-import { adoptPomodoroSignal, medianOf, MUSIC_CLOCK_SAMPLES, MUSIC_DRIFT_MS, MUSIC_SEEK_LEAD_MS, musicCorrection, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
+import { adoptPomodoroSignal, createMusicSync, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
 import PlannerOverlay from "./game/planner/PlannerOverlay";
 import { completeTask, INITIAL_PLANNER, normalizePlanner, PLANNER_STORAGE_KEY, upcomingReminders, type PlannerState } from "./game/planner/planner";
 import {
@@ -139,7 +139,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "1.33";
+const RELEASE_VERSION = "2.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -147,6 +147,10 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "2.33", title: "橙子钟与一起听", highlights: [
+    { title: "忘了摘，橙子也会自己落下", detail: "休息时可以直接点熟果。休息结束或跳过时，没摘的橙子会落进藤筐，下一轮从空树开始。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-orchard.png" },
+    { title: "和 TA 一起听，保持原速", detail: "换歌时补偿加载时间，播放时过滤网络抖动，连续确认进度偏差后再校准。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },
+  ], items: ["去掉橙子和藤筐的虚线框及单独的采摘按钮。", "未采摘的橙子自动落下，筐满后可以到草地上捡。", "一起听不再靠加速或减速追赶进度。"] },
   { version: "1.33", title: "橙子钟里的小果树", highlights: [
     { title: "专注 25 分钟，等一颗橙子成熟", detail: "橙花开了又落，青果慢慢转成橙色。专注结束后点一下熟果，它就会落进藤筐。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-orchard.png" },
     { title: "收好橙子，榨杯果汁", detail: "藤筐能装 4 颗，点筐一起收。落到草地上的橙子可以单独捡起，再到「记录与榨汁」做果汁。", crop: [0.5, 5, 99, 88], art: "/game/release-juice.webp" },
@@ -1973,57 +1977,32 @@ export default function Home() {
   function getStudyMusicNow(): MusicNow {
     const audio = audioRef.current;
     const playing = musicSource.current === "vinyl" && Boolean(audio && !audio.paused);
-    return { playing, trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0, following: playing && vinylOrigin.current === "partner" };
+    return { playing, buffering: Boolean(audio && (audio.seeking || audio.readyState < 3)), trackId: playingTrackId, positionMs: audio && Number.isFinite(audio.currentTime) ? audio.currentTime * 1000 : 0, following: playing && vinylOrigin.current === "partner" };
   }
 
-  // 一起听·对表：TA 此刻放到 sample.positionMs。差得少就把速度调快 / 调慢一点慢慢追（音调不变），差得多才跳过去
-  const musicNudge = useRef(0);
-  function resetMusicNudge(audio = audioRef.current) {
-    window.clearTimeout(musicNudge.current);
-    if (audio && audio.playbackRate !== 1) audio.playbackRate = 1;
+  const musicSync = useRef(createMusicSync());
+  function resetMusicSync() {
+    musicSync.current.reset(performance.now());
   }
-  // 对表样本：一次回话可能在路上多卡了一会儿，不准；攒够 4 次取中间值再调，调完重新攒
-  const musicDisruptedAt = useRef(0);
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const disrupted = () => { musicDisruptedAt.current = performance.now(); };
-    for (const type of ["seeked", "waiting", "playing", "emptied"]) audio.addEventListener(type, disrupted);
-    return () => { for (const type of ["seeked", "waiting", "playing", "emptied"]) audio.removeEventListener(type, disrupted); };
+    const events = ["seeked", "waiting", "playing", "emptied"];
+    for (const type of events) audio.addEventListener(type, resetMusicSync);
+    return () => { for (const type of events) audio.removeEventListener(type, resetMusicSync); };
   }, []);
-  const musicSamples = useRef<{ trackId: number; rtt: number; offset: number; at: number }[]>([]);
+
   function syncStudyMusicClock(sample: { trackId: number; positionMs: number; at: number; rtt: number }) {
     const audio = audioRef.current;
     if (!audio || audio.paused || audio.seeking || musicSource.current !== "vinyl" || vinylOrigin.current !== "partner") return null;
-    if (audio.dataset.trackId !== String(sample.trackId) || audio.readyState < 3) return null;
-    // offset：TA 比我快多少，按“我这边的播放进度”算（我调速时它会变，所以调完就清空重攒）
+    if (audio.dataset.trackId !== String(sample.trackId) || audio.readyState < 3 || !Number.isFinite(audio.duration)) return null;
     const offset = sample.positionMs + (performance.now() - sample.at) - audio.currentTime * 1000;
-    // 正在调速追赶：这时量到的差距一直在变，不算数；追完之后重新攒
-    if (audio.playbackRate !== 1) return offset;
-    // 我这边跳过进度、卡过、重新开始放之后，之前攒的样本就作废了
-    const samples = musicSamples.current.filter((item) => item.trackId === sample.trackId && sample.at - item.at < 20_000 && item.at > musicDisruptedAt.current);
-    samples.push({ trackId: sample.trackId, rtt: sample.rtt, offset, at: sample.at });
-    musicSamples.current = samples;
-    // 差得特别多（刚换歌、卡了一下）不用等，马上跳；否则攒够几次取中间值
-    if (Math.abs(offset) <= MUSIC_DRIFT_MS && samples.length < MUSIC_CLOCK_SAMPLES) return offset;
-    const drift = Math.abs(offset) > MUSIC_DRIFT_MS ? offset : medianOf(samples.map((item) => item.offset));
-    musicSamples.current = [];
-    const theirs = audio.currentTime * 1000 + drift;
-    const fix = musicCorrection(drift);
-    resetMusicNudge(audio);
-    if (fix.seek) {
-      audio.currentTime = Math.min((theirs + MUSIC_SEEK_LEAD_MS) / 1000, Math.max(0, audio.duration - .25));
-    } else if (fix.rate !== 1) {
-      audio.preservesPitch = true;
-      audio.playbackRate = fix.rate;
-      const request = vinylRequest.current;
-      musicNudge.current = window.setTimeout(() => {
-        if (request !== vinylRequest.current) return;
-        audio.playbackRate = 1;
-        musicDisruptedAt.current = performance.now();
-      }, Math.min(fix.forMs, 20_000));
+    const correction = musicSync.current.sample(sample.trackId, sample.at - sample.rtt / 2, offset);
+    if (correction !== null) {
+      const target = audio.currentTime + correction / 1000;
+      if (target >= 0 && target < audio.duration - .25) audio.currentTime = target;
     }
-    return drift;
+    return offset;
   }
 
   async function applyStudyMusic(signal: MusicSignal, timing?: MusicTiming) {
@@ -2522,7 +2501,8 @@ export default function Home() {
     }
     const request = takeOverForVinyl();
     vinylOrigin.current = origin;
-    resetMusicNudge(audio);
+    musicSync.current = createMusicSync();
+    resetMusicSync();
     setCurrentTrack(track);
     if (!sameTrack && playbackUrl) {
       lastPlaybackRecovery.current = null;
@@ -2530,13 +2510,12 @@ export default function Home() {
       audio.src = playbackUrl;
       audio.load();
     }
-    // TA 的进度是 positionAt 那一刻的：我这边取地址、加载花了多久，就往后多跳多久（新加载的歌再多留一点缓冲的时间）
+    // TA 的进度是 positionAt 那一刻的：我这边取地址、加载花了多久，就往后多跳多久
     const wantedMs = () => (positionMs ?? 0) + (positionAt === undefined ? 0 : performance.now() - positionAt);
     if (positionMs !== undefined && (!sameTrack || needsMusicSeek(audio.currentTime * 1000, wantedMs()))) {
       const seek = () => {
         if (request === vinylRequest.current && Number.isFinite(audio.duration)) {
-          const lead = positionAt === undefined || sameTrack ? 0 : MUSIC_SEEK_LEAD_MS;
-          audio.currentTime = Math.min((wantedMs() + lead) / 1000, Math.max(0, audio.duration - .25));
+          audio.currentTime = Math.min(wantedMs() / 1000, Math.max(0, audio.duration - .25));
         }
       };
       if (audio.readyState) seek();
@@ -2553,6 +2532,11 @@ export default function Home() {
       return false;
     }
     if (request !== vinylRequest.current || selection !== vinylSelection.current) return null;
+    // 元数据就绪到真正出声之间仍可能缓冲，首播时按实际耗时补齐一次。
+    if (origin === "partner" && positionAt !== undefined && !sameTrack && !audio.seeking && Number.isFinite(audio.duration)) {
+      const target = wantedMs();
+      if (needsMusicSeek(audio.currentTime * 1000, target) && target < (audio.duration - .25) * 1000) audio.currentTime = target / 1000;
+    }
     if (origin === "me") studyMusicLink.current?.({ type: "play", playing: true, trackId: track.id, positionMs: audio.currentTime * 1000 });
     return true;
   }
@@ -2624,7 +2608,7 @@ export default function Home() {
       if (firstTrack) void playTrack(firstTrack);
       return;
     }
-    resetMusicNudge(audio);
+    resetMusicSync();
     if (musicSource.current === "vinyl") {
       if (currentTrack) studyMusicLink.current?.({ type: "pause", playing: false, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
       restoreBackgroundMusic();
@@ -2637,7 +2621,7 @@ export default function Home() {
     if (!audio || musicSource.current !== "vinyl" || !currentTrack || !Number.isFinite(seconds)) return;
     audio.currentTime = Math.max(0, seconds);
     // 我拖了进度条：这首改由我带头，TA 跟着我
-    resetMusicNudge(audio);
+    resetMusicSync();
     vinylOrigin.current = "me";
     if (!audio.paused) studyMusicLink.current?.({ type: "play", playing: true, trackId: currentTrack.id, positionMs: audio.currentTime * 1000 });
   }

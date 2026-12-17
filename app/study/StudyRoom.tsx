@@ -51,7 +51,7 @@ type Props = {
   getMusicNow: () => MusicNow;
   /** 收到 TA 的唱片：照着放，返回要提示的话。timing 说明这条进度是哪一刻的（performance.now() 的时间） */
   onMusicSignal: (signal: MusicSignal, timing: MusicTiming) => Promise<string>;
-  /** 对表结果：TA 此刻放到 positionMs（at 时刻），我这边慢慢追上；返回我和 TA 还差多少毫秒（没在跟着放就是 null） */
+  /** 对表结果：TA 此刻放到 positionMs（at 时刻），我这边确认偏差后校准；返回我和 TA 还差多少毫秒（没在跟着放就是 null） */
   onMusicClock?: (sample: { trackId: number; positionMs: number; at: number; rtt: number }) => number | null;
   /** TA 在不在一起专注（橙子钟窗口上显示） */
   onTogetherChange?: (together: boolean) => void;
@@ -59,7 +59,7 @@ type Props = {
 
 export type PomodoroLink = (type: PomodoroSignalType, state: PomodoroState) => void;
 /** 我这边唱片机现在的样子（TA 进门时发过去对齐） */
-export type MusicNow = { playing: boolean; trackId: number | null; positionMs: number; following?: boolean };
+export type MusicNow = { playing: boolean; buffering?: boolean; trackId: number | null; positionMs: number; following?: boolean };
 /** 一条唱片信号里的进度是 positionAt 这一刻（performance.now()）的进度 */
 export type MusicTiming = { positionAt: number };
 export type MusicLink = (signal: Omit<MusicSignal, "lead">) => void;
@@ -375,10 +375,10 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
           if (clock.type === "ping") {
             // TA 问我放到哪了：我是带头放的那一边就马上回
             const now = musicRef.current.getMusicNow();
-            if (now.playing && !now.following && now.trackId !== null) void bridge.send(encodeMusicPong(clock.id, now.trackId, now.positionMs));
+            if (now.playing && !now.following && !now.buffering && now.trackId !== null) void bridge.send(encodeMusicPong(clock.id, now.trackId, now.positionMs));
           } else {
             const sample = musicClock.current.pong(clock.id, receivedAt);
-            if (!sample) continue;
+            if (!sample?.trusted) continue;
             const drift = musicRef.current.onMusicClock?.({ trackId: clock.trackId, positionMs: clock.positionMs + sample.rtt / 2, at: receivedAt, rtt: sample.rtt }) ?? null;
             if (drift === null) continue;
             const seen = musicDrift.current;
@@ -496,6 +496,8 @@ export default function StudyRoom({ planner, today, now, musicPlaying, bridge, o
   // 跟着 TA 放歌时隔一会儿对一次表：刚换歌、还没对准时每 1.5 秒一次，对准了就 4 秒一次
   useEffect(() => {
     if (!bridge || !partnerOnline) return;
+    musicClock.current.reset();
+    musicDrift.current = { trackId: -1, samples: 0, drift: Infinity };
     let lastPing = 0;
     const timer = window.setInterval(() => {
       const now = musicRef.current.getMusicNow();

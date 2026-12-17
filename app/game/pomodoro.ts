@@ -40,7 +40,7 @@ export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, tod
   const phase = saved?.phase === "break" ? "break" : "focus";
   const status = saved?.status === "running" || saved?.status === "paused" ? saved.status : "idle";
   const duration = phase === "focus" ? POMODORO_FOCUS_MS : POMODORO_BREAK_MS;
-  return {
+  const state: PomodoroState = {
     phase,
     status,
     endsAt: status === "running" && typeof saved?.endsAt === "number" ? saved.endsAt : null,
@@ -54,6 +54,7 @@ export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, tod
     ground: INITIAL_POMODORO.ground.map((_, i) => fruitCount(saved?.ground?.[i])),
     ...normalizeJuice(saved, saved?.totalCycles),
   };
+  return phase === "focus" ? dropRipe(state) : state;
 }
 
 export function getPomodoroRemaining(state: PomodoroState, now = Date.now()) {
@@ -74,12 +75,11 @@ export function pausePomodoro(state: PomodoroState, now = Date.now()): PomodoroS
 }
 
 export function resetPomodoro(state: PomodoroState): PomodoroState {
-  return { ...state, phase: "focus", status: "idle", endsAt: null, remainingMs: POMODORO_FOCUS_MS };
+  return { ...dropRipe(state), phase: "focus", status: "idle", endsAt: null, remainingMs: POMODORO_FOCUS_MS };
 }
 
 export function skipPomodoroBreak(state: PomodoroState): PomodoroState {
-  if (state.phase !== "break") return state;
-  return { ...state, phase: "focus", status: "idle", endsAt: null, remainingMs: POMODORO_FOCUS_MS };
+  return state.phase === "break" ? resetPomodoro(state) : state;
 }
 
 export function settlePomodoro(state: PomodoroState, today: string, now = Date.now()) {
@@ -89,7 +89,7 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
 
   if (state.phase === "break") {
     return {
-      state: { ...state, phase: "focus" as const, status: "idle" as const, endsAt: null, remainingMs: POMODORO_FOCUS_MS },
+      state: resetPomodoro(state),
       reward: 0,
       juiceBonus: 0,
       event: "break" as const,
@@ -101,20 +101,21 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
   const breakAlreadyFinished = now >= breakEndsAt;
   // 喝过橙汁攒下的加成，在这一次专注完成时一起发
   const reward = POMODORO_REWARD + state.juiceBonus;
+  const completed: PomodoroState = {
+    ...state,
+    phase: "break",
+    status: "running",
+    endsAt: breakEndsAt,
+    remainingMs: breakEndsAt - now,
+    totalCycles: state.totalCycles + 1,
+    todayCycles,
+    todayDate: today,
+    earnedBerries: state.earnedBerries + reward,
+    ripe: state.ripe + 1,
+    juiceBonus: 0,
+  };
   return {
-    state: {
-      ...state,
-      phase: breakAlreadyFinished ? "focus" as const : "break" as const,
-      status: breakAlreadyFinished ? "idle" as const : "running" as const,
-      endsAt: breakAlreadyFinished ? null : breakEndsAt,
-      remainingMs: breakAlreadyFinished ? POMODORO_FOCUS_MS : breakEndsAt - now,
-      totalCycles: state.totalCycles + 1,
-      todayCycles,
-      todayDate: today,
-      earnedBerries: state.earnedBerries + reward,
-      ripe: state.ripe + 1,
-      juiceBonus: 0,
-    },
+    state: breakAlreadyFinished ? resetPomodoro(completed) : completed,
     reward,
     juiceBonus: state.juiceBonus,
     event: "focus" as const,
@@ -134,13 +135,28 @@ export type OrchardAction = "pick" | "basket" | number;
 
 export function harvestOrange(state: PomodoroState, action: OrchardAction): PomodoroState {
   const { ripe, basket, ground, oranges } = state;
-  if (action === "pick") {
-    if (!ripe) return state;
-    if (basket < 4) return { ...state, ripe: ripe - 1, basket: basket + 1 };
-    const slot = ground.indexOf(Math.min(...ground));
-    return { ...state, ripe: ripe - 1, ground: ground.map((n, i) => i === slot ? n + 1 : n) };
-  }
+  if (action === "pick") return dropRipe(state, Math.min(1, ripe));
   if (action === "basket") return basket ? { ...state, basket: 0, oranges: oranges + basket } : state;
   if (!ground[action]) return state;
   return { ...state, ground: ground.map((n, i) => i === action ? n - 1 : n), oranges: oranges + 1 };
+}
+
+// 旧存档可能积攒了多颗成熟果，按最低堆优先的顺序批量落地。
+function dropRipe(state: PomodoroState, count = state.ripe): PomodoroState {
+  if (!count) return state;
+  const intoBasket = Math.min(4 - state.basket, count);
+  const ground = [...state.ground];
+  let left = count - intoBasket;
+  while (left > 0) {
+    const low = Math.min(...ground);
+    const next = Math.min(...ground.filter(n => n > low));
+    const slots = ground.filter(n => n === low).length;
+    const step = Math.min(next - low, Math.max(1, Math.floor(left / slots)));
+    for (let i = 0; i < ground.length && left > 0; i++) {
+      if (ground[i] !== low) continue;
+      ground[i] += step;
+      left -= step;
+    }
+  }
+  return { ...state, ripe: state.ripe - count, basket: state.basket + intoBasket, ground };
 }

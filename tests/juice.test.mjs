@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cupLabel, drinkJuice, INITIAL_JUICE, juiceEffect, maxSqueezable, normalizeJuice, squeezeOranges } from "../app/game/juice.ts";
-import { harvestOrange, normalizePomodoro, INITIAL_POMODORO, POMODORO_FOCUS_MS, POMODORO_REWARD, settlePomodoro, startPomodoro } from "../app/game/pomodoro.ts";
+import { skipPomodoroBreak, resetPomodoro, POMODORO_BREAK_MS, harvestOrange, normalizePomodoro, INITIAL_POMODORO, POMODORO_FOCUS_MS, POMODORO_REWARD, settlePomodoro, startPomodoro } from "../app/game/pomodoro.ts";
 
 test("six oranges fill one 300ml cup, three make half", () => {
   const basket = { ...INITIAL_JUICE, oranges: 10 };
@@ -59,4 +59,29 @@ test("orchard saves overflow, collects once and reuses the emptied basket", () =
   for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) state = harvestOrange(state, i);
   assert.equal(state.oranges, 15);
   assert.equal(harvestOrange({ ...state, ripe: 1 }, "pick").basket, 1);
+});
+
+test("unpicked fruit falls once when rest ends, is skipped or reset", () => {
+  const focus = startPomodoro(INITIAL_POMODORO, 0);
+  const rest = settlePomodoro(focus, "today", POMODORO_FOCUS_MS).state;
+  const end = POMODORO_FOCUS_MS + POMODORO_BREAK_MS;
+  assert.equal(settlePomodoro(rest, "today", end - 1).state.ripe, 1);
+  const ready = settlePomodoro(rest, "today", end).state;
+  assert.equal(ready.ripe, 0);
+  assert.equal(ready.basket, 1);
+  assert.deepEqual(skipPomodoroBreak(rest), ready);
+  assert.deepEqual(resetPomodoro(rest), ready);
+  assert.deepEqual(settlePomodoro(focus, "today", end + 1).state, ready);
+  assert.deepEqual(skipPomodoroBreak(harvestOrange(rest, "pick")), ready);
+  const next = startPomodoro(ready, end);
+  assert.equal(next.ripe, 0);
+  assert.equal(settlePomodoro(next, "today", next.endsAt).state.ripe, 1);
+});
+
+test("a full basket spills to the lowest pile and old saves keep all fruit", () => {
+  const old = { ...INITIAL_POMODORO, basket: 4, ground: [2, 1, 0, 0, 1, 3], ripe: 14 };
+  assert.deepEqual(resetPomodoro({ ...old, ripe: 1 }).ground, [2, 1, 1, 0, 1, 3]);
+  let picked = old;
+  while (picked.ripe) picked = harvestOrange(picked, "pick");
+  assert.deepEqual(normalizePomodoro(old, "today"), normalizePomodoro(picked, "today"));
 });

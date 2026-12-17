@@ -344,8 +344,8 @@ test("clicking TA's doll pats TA with a sound, an arrival rings a bell, and the 
   assert.match(css, /\.study-bubble \{[^}]*font-size: calc\(var\(--u\) \* 20\)/);
 });
 
-test("listening together: TA's click is cued early, the follower checks the time and catches up gently", async () => {
-  const { createMusicClock, medianOf, decodeMusicClock, decodeMusicSignal, encodeMusicPing, encodeMusicPong, encodeMusicSignal, musicCorrection, MUSIC_DRIFT_MS } = await import("../app/study/protocol.ts");
+test("listening together: TA's click is cued early, the follower checks the time and keeps normal speed", async () => {
+  const { createMusicClock, decodeMusicClock, decodeMusicSignal, encodeMusicPing, encodeMusicPong, encodeMusicSignal } = await import("../app/study/protocol.ts");
   // cue：TA 刚点、还没放起来，我先去取地址
   const cue = { type: "cue", playing: false, trackId: 42, positionMs: 0, lead: true };
   assert.deepEqual(decodeMusicSignal(encodeMusicSignal(cue)), cue);
@@ -363,15 +363,7 @@ test("listening together: TA's click is cued early, the follower checks the time
   const slow = clock.ping(2000);
   assert.deepEqual(clock.pong(slow, 3200), { rtt: 1200, trusted: false });
   assert.equal(clock.oneWay(), 150);
-  // 怎么追：差一点不动；差一些调速慢慢追；差太多直接跳
-  assert.deepEqual(musicCorrection(60), { seek: false, rate: 1, forMs: 0 });
-  assert.equal(medianOf([300, -40, 20, 900]), 160);
-  const behind = musicCorrection(300);
-  assert.equal(behind.seek, false);
-  assert.ok(behind.rate > 1 && behind.rate <= 1.06, "最多快 6%，听不出来");
-  assert.ok(Math.abs((behind.rate - 1) * behind.forMs - 300) < 1, "按这个速度追 forMs 正好追平");
-  assert.ok(musicCorrection(-600).rate < 1, "比 TA 快就放慢一点");
-  assert.equal(musicCorrection(MUSIC_DRIFT_MS + 1).seek, true);
+  assert.equal(clock.pong(clock.ping(4000), 6500), null);
   const page = await read("../app/page.tsx");
   const room = await read("../app/study/StudyRoom.tsx");
   // 我换歌先发 cue；TA 那边收到 cue 只取地址
@@ -379,14 +371,13 @@ test("listening together: TA's click is cued early, the follower checks the time
   assert.match(page, /if \(signal\.type === "cue"\) \{\s*void window\.gameUpdater\?\.netease\?\.prefetch\(\[signal\.trackId\]\)/);
   // 加载花掉的时间补上
   assert.match(page, /const wantedMs = \(\) => \(positionMs \?\? 0\) \+ \(positionAt === undefined \? 0 : performance\.now\(\) - positionAt\)/);
-  // 跟着放的一边按对表结果调速，带头的一边马上回话
-  assert.match(page, /function syncStudyMusicClock[\s\S]*?audio\.preservesPitch = true;\s*audio\.playbackRate = fix\.rate;/);
+  assert.doesNotMatch(page, /playbackRate\s*=/);
+  assert.match(room, /if \(!sample\?\.trusted\) continue;/);
+  assert.match(room, /!now\.buffering && now\.trackId/);
   assert.match(page, /onMusicClock=\{syncStudyMusicClock\}/);
   assert.match(room, /clock\.type === "ping"[\s\S]*?now\.playing && !now\.following[\s\S]*?encodeMusicPong/);
   assert.match(room, /settled \? 4000 : 1500/);
-  // 攒几次取中间值；调速追赶时不量；跳过、卡过之后旧样本作废
-  assert.match(page, /if \(audio\.playbackRate !== 1\) return offset;/);
-  assert.match(page, /medianOf\(samples\.map\(\(item\) => item\.offset\)\)/);
+  assert.match(page, /musicSync\.current\.sample\(sample\.trackId, sample\.at - sample\.rtt \/ 2, offset\)/);
   assert.match(page, /\["seeked", "waiting", "playing", "emptied"\]/);
   const study = await read("../electron/study.cjs");
   assert.match(study, /const POLL_MS = 150;/);
@@ -426,4 +417,33 @@ test("the study room tells TA about finished or deleted tasks and logs them", as
   const room = await readFile(new URL("../app/study/StudyRoom.tsx", import.meta.url), "utf8");
   assert.match(room, /message\.kind === "task"[\s\S]*setNotice\(`\$\{PARTNER\} \$\{said\}`\)[\s\S]*addLog\("partner", `（\$\{said\}）`\)/);
   assert.match(room, /taskEvents\(before, planner\.tasks\)[\s\S]*bridge\.send\(encodeTaskEvent\(event\)\)[\s\S]*addLog\("me"/);
+});
+
+test("music sync ignores jitter, confirms direction and keeps a cooldown after seeked", async () => {
+  const { createMusicSync } = await import("../app/study/protocol.ts");
+  const sync = createMusicSync();
+  let at = 0;
+  const sample = (offset, id = 42) => sync.sample(id, at += 1500, offset);
+  for (const drift of [40, 1300, 70, -300, 340, -200, 150]) assert.equal(sample(drift), null);
+  assert.equal(sample(320), null);
+  assert.equal(sample(1600), null);
+  assert.equal(sample(310), 320);
+  sync.reset(at + 100);
+  for (let i = 0; i < 5; i++) assert.equal(sample(-350), null);
+  assert.equal(sample(-320), null);
+  assert.equal(sample(-380), null);
+  assert.equal(sample(-340), -340);
+});
+
+test("music sync discards measurements from before buffering, track changes and long gaps", async () => {
+  const { createMusicSync } = await import("../app/study/protocol.ts");
+  const sync = createMusicSync();
+  for (const [id, at] of [[1, 100], [1, 1600], [2, 3100], [2, 4600], [2, 16000], [2, 17500]]) {
+    assert.equal(sync.sample(id, at, 450), null);
+  }
+  sync.reset(18000);
+  assert.equal(sync.sample(2, 17900, 450), null);
+  assert.equal(sync.sample(2, 19500, 450), null);
+  assert.equal(sync.sample(2, 21000, 450), null);
+  assert.equal(sync.sample(2, 22500, 450), 450);
 });

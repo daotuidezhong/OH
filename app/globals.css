@@ -1468,7 +1468,7 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .orchard-tree { position: relative; }
 .orchard-tree canvas { width: 100%; }
 .orchard-tree button { position: absolute; transform: translate(-50%, -50%); padding: 0; border: none; border-radius: 30%; background: transparent; cursor: pointer; touch-action: manipulation; }
-.orchard-tree button:hover, .orchard-tree button:focus-visible { outline: 2px dashed #ad6829; background: #ffda711f; }
+.orchard-tree button:focus-visible { outline: none; background: #ffda7155; }
 .orchard-bin { left: 75.43%; top: 83%; width: 27%; height: 22%; }
 .orchard-loot { width: 11.5%; aspect-ratio: 1; }
 .orchard-pick { width: 18%; aspect-ratio: 1; }

@@ -33,6 +33,7 @@ export default function OrangeClock({
   const clock = useRef<HTMLCanvasElement>(null);
   const pick = useRef<HTMLButtonElement>(null);
   const orchard = useRef<ReturnType<typeof createOrchard> | null>(null);
+  const previous = useRef(state);
   const [falling, setFalling] = useState(false);
   const [details, setDetails] = useState(false);
   const [receipt, setReceipt] = useState("");
@@ -55,6 +56,18 @@ export default function OrangeClock({
   useEffect(() => {
     orchard.current?.digits(clock.current, display);
   }, [display]);
+
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = state;
+    if (before.phase === "break" && before.ripe && state.phase === "focus") {
+      orchard.current?.act("pick", before, performance.now() / 1000);
+      requestAnimationFrame(() => {
+        setReceipt("");
+        setFalling(true);
+      });
+    }
+  }, [state]);
 
   useEffect(() => {
     canvas
@@ -178,18 +191,8 @@ export default function OrangeClock({
               <i style={{ width: progress * 100 + "%" }} />
             </div>
             <div className="orchard-reward">
-              {falling ? (
-                "正在采摘"
-              ) : ripe ? (
-                <button className="pomodoro-mini-launch" onClick={() => act("pick")}>
-                  摘下橙子{state.ripe > 1 ? " ×" + state.ripe : ""}
-                </button>
-              ) : (
-                <>
-                  每轮收获 <PixelIcon name="strawberry" size={22} /> +{POMODORO_REWARD + state.juiceBonus}{" "}
-                  <canvas data-art="orange" /> +1
-                </>
-              )}
+              每轮收获 <PixelIcon name="strawberry" size={22} /> +{POMODORO_REWARD + state.juiceBonus}{" "}
+              <canvas data-art="orange" /> +1
             </div>
             {children}
           </section>
