@@ -16,6 +16,9 @@ export type PomodoroState = {
   todayCycles: number;
   todayDate: string;
   earnedBerries: number;
+  ripe: number;
+  basket: number;
+  ground: number[];
 } & JuiceState;
 
 export const INITIAL_POMODORO: PomodoroState = {
@@ -27,6 +30,9 @@ export const INITIAL_POMODORO: PomodoroState = {
   todayCycles: 0,
   todayDate: "",
   earnedBerries: 0,
+  ripe: 0,
+  basket: 0,
+  ground: [0, 0, 0, 0, 0, 0],
   ...INITIAL_JUICE,
 };
 
@@ -43,6 +49,9 @@ export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, tod
     todayCycles: saved?.todayDate === today ? Math.max(0, Math.floor(Number(saved?.todayCycles ?? 0))) : 0,
     todayDate: today,
     earnedBerries: Math.max(0, Math.floor(Number(saved?.earnedBerries ?? 0))),
+    ripe: fruitCount(saved?.ripe),
+    basket: Math.min(4, fruitCount(saved?.basket)),
+    ground: INITIAL_POMODORO.ground.map((_, i) => fruitCount(saved?.ground?.[i])),
     ...normalizeJuice(saved, saved?.totalCycles),
   };
 }
@@ -103,7 +112,7 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
       todayCycles,
       todayDate: today,
       earnedBerries: state.earnedBerries + reward,
-      oranges: state.oranges + 1,
+      ripe: state.ripe + 1,
       juiceBonus: 0,
     },
     reward,
@@ -115,4 +124,23 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
 export function formatPomodoroTime(milliseconds: number) {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function fruitCount(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
+export type OrchardAction = "pick" | "basket" | number;
+
+export function harvestOrange(state: PomodoroState, action: OrchardAction): PomodoroState {
+  const { ripe, basket, ground, oranges } = state;
+  if (action === "pick") {
+    if (!ripe) return state;
+    if (basket < 4) return { ...state, ripe: ripe - 1, basket: basket + 1 };
+    const slot = ground.indexOf(Math.min(...ground));
+    return { ...state, ripe: ripe - 1, ground: ground.map((n, i) => i === slot ? n + 1 : n) };
+  }
+  if (action === "basket") return basket ? { ...state, basket: 0, oranges: oranges + basket } : state;
+  if (!ground[action]) return state;
+  return { ...state, ground: ground.map((n, i) => i === action ? n - 1 : n), oranges: oranges + 1 };
 }

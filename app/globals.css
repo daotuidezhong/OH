@@ -1452,3 +1452,54 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 @keyframes reduced-fade { from { opacity: 0; } }
 .pomodoro-minimize-toggle { margin: 12px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: #7a4a34; font-family: "ZCOOL KuaiLe", sans-serif; font-size: 13px; cursor: pointer; }
 .pomodoro-minimize-toggle input { width: 15px; height: 15px; accent-color: #e0603a; }
+
+/* Orange clock — shared OH controls, pixel artwork on cream paper */
+.game-window.pomodoro-window { background: var(--hud-paper-grain), var(--paper); border-color: var(--hud-border); box-shadow: var(--hud-shadow); }
+.orchard { font-family: "ZCOOL KuaiLe", "Microsoft YaHei", sans-serif; color: var(--hud-outline); }
+.orchard canvas { image-rendering: pixelated; display: block; }
+.orchard canvas[data-art] { width: 28px; height: 28px; }
+.orchard > header, .orchard h1, .orchard > header b, .orchard footer, .orchard-stages, .orchard-totals, .orchard-reward { display: flex; align-items: center; gap: 10px; }
+.orchard > header { padding: 0 42px 14px 0; border-bottom: 2px solid #e7cba2; flex-wrap: wrap; margin-bottom: 10px; }
+.orchard h1 { margin: 0 auto 0 0; font-size: 28px; font-weight: 400; }
+.orchard h1 canvas { width: 36px; height: 36px; }
+.orchard > header b { font: 14px "Press Start 2P", monospace; gap: 5px; }
+.orchard .pomodoro-mini-launch { margin: 0; font-size: 14px; }
+.orchard-body { display: grid; grid-template-columns: 52% 43%; gap: 3%; align-items: center; }
+.orchard-tree { position: relative; }
+.orchard-tree canvas { width: 100%; }
+.orchard-tree button { position: absolute; transform: translate(-50%, -50%); padding: 0; border: none; border-radius: 30%; background: transparent; cursor: pointer; touch-action: manipulation; }
+.orchard-tree button:hover, .orchard-tree button:focus-visible { outline: 2px dashed #ad6829; background: #ffda711f; }
+.orchard-bin { left: 75.43%; top: 83%; width: 27%; height: 22%; }
+.orchard-loot { width: 11.5%; aspect-ratio: 1; }
+.orchard-pick { width: 18%; aspect-ratio: 1; }
+.orchard-loot span, .orchard-tree output { position: absolute; background: var(--hud-outline); border-radius: 6px; padding: 4px; color: var(--paper); }
+.orchard-loot span { top: -12%; right: 0; }
+.orchard-tree output { bottom: 33%; left: 40%; transform: translateX(-50%); padding: 6px 12px; pointer-events: none; }
+.orchard-clock { --desk-accent-light: #ffb257; --desk-accent: #e8742f; }
+.orchard.phase-break .orchard-clock { --desk-accent: #6aa857; --desk-accent-light: #b7df8a; }
+.orchard-clock strong { font-size: 21px; color: #577330; font-weight: 400; }
+.orchard-clock > canvas { width: 100%; margin: 18px 0; }
+.orchard-clock .orange-desk-bar { height: 13px; }
+.orchard-reward { min-height: 40px; margin: 12px 0; color: #804426; }
+.orchard .pomodoro-controls { margin: 8px 0; flex-wrap: nowrap; }
+.orchard .pomodoro-controls button { font: 17px "ZCOOL KuaiLe", sans-serif; min-width: 0; white-space: nowrap; }
+.orchard .pomodoro-primary { flex: 1; }
+.orchard footer { border-top: 2px solid #e7cba2; padding-top: 14px; margin-top: 8px; justify-content: space-between; flex-wrap: wrap; }
+.orchard-stages { gap: clamp(12px, 2vw, 26px); }
+.orchard-stages span { display: grid; justify-items: center; gap: 3px; font-size: 14px; color: #906c47; opacity: .72; }
+.orchard-stages .current { color: #ac4111; opacity: 1; font-weight: bold; }
+.orchard-totals b { font: 14px "Press Start 2P", monospace; }
+.orchard .pomodoro-memory { max-width: 640px; margin: 16px auto 6px; }
+.orchard .juice-station .pixel-icon { display: inline-block; vertical-align: middle; }
+@media (max-width: 720px) {
+  .orchard-body { grid-template-columns: 1fr; gap: 0; }
+  .orchard-tree { width: min(82%, 300px); margin: auto; }
+  .orchard-clock { width: min(100%, 380px); margin: auto; }
+  .orchard-clock > canvas { margin: 10px 0; width: 69%; display: inline-block; vertical-align: middle; }
+  .orchard-clock strong { display: inline-block; width: 31%; font-size: 16px; }
+  .orchard > header { gap: 6px; padding-bottom: 8px; }
+  .orchard h1 { font-size: 21px; }
+  .orchard .pomodoro-controls button { font-size: 15px; padding: 9px; }
+  .orchard footer, .orchard-reward { justify-content: center; margin-top: 12px; }
+  .orchard-stages { width: 100%; justify-content: space-between; gap: 2px; }
+}

@@ -188,7 +188,8 @@ test("runs a persistent 25 plus 5 pomodoro cycle and rewards five strawberries o
   const desktopMain = await readFile(new URL("../electron/main.cjs", import.meta.url), "utf8");
   const desktopPreload = await readFile(new URL("../electron/preload.cjs", import.meta.url), "utf8");
   const desktopPomodoro = await readFile(new URL("../desktop/pomodoro.tsx", import.meta.url), "utf8");
-  assert.match(source, /BERRY FOCUS CLOCK/);
+  const clock = await readFile(new URL("../app/game/OrangeClock.tsx", import.meta.url), "utf8");
+  assert.match(source, /<OrangeClock[\s\S]*onHarvest=/);
   assert.match(source, /berries: current\.berries \+ result\.reward/);
   assert.match(source, /Notification\.requestPermission/);
   assert.match(source, /className="pomodoro-alert-layer"[\s\S]*role="alertdialog"[\s\S]*知道了/);
@@ -199,9 +200,10 @@ test("runs a persistent 25 plus 5 pomodoro cycle and rewards five strawberries o
   assert.doesNotMatch(source, /试听提示音/);
   assert.doesNotMatch(source, /桌面系统弹窗提醒已开启|系统弹窗提醒已开启/);
   assert.match(source, /!desktopPomodoroAvailable && \(notificationPermission === "default" \|\| notificationPermission === "denied"\)/);
-  // 主窗口：简约版，一颗橙子 + 时间 + 一条进度条，不再用环形进度
-  assert.match(source, /className=\{`orange-desk status-\$\{game\.pomodoro\.status\}`\}[\s\S]*className="orange-desk-fruit" src="\/game\/pomodoro-orange\.png"[\s\S]*className="orange-desk-time"[\s\S]*className="orange-desk-bar" role="progressbar"/);
-  assert.doesNotMatch(source, /pomodoro-progress-shell/, "主窗口不再画环形进度");
+  assert.match(clock, /className="orchard-tree"[\s\S]*role="timer"[\s\S]*className="orange-desk-bar"[\s\S]*role="progressbar"/);
+  assert.match(clock, /<PixelIcon name="strawberry"/);
+  assert.match(clock, /className="orchard-pick"[\s\S]*className="orchard-bin"[\s\S]*className="orchard-loot"/);
+  assert.doesNotMatch(clock, /pomodoro-progress-shell|点藤筐收走整筐|🍓/);
   assert.match(source, /<JuiceStation[\s\S]*onSqueeze=\{squeezeJuice\}[\s\S]*onDrink=\{drinkJuiceCup\}/);
   assert.doesNotMatch(source, /莓果休息站/, "休息阶段叫“休息时间”");
   assert.match(source, /className="pomodoro-dock-icon"[\s\S]*pomodoro-orange\.png/);
@@ -835,9 +837,9 @@ test("keeps desktop records in update-safe local storage and uses daily ratings"
   assert.match(schema, /category: text\("category"\)/);
   assert.match(checkins, /name === "rating"[\s\S]*ALTER TABLE checkins ADD rating INTEGER[\s\S]*ALTER TABLE checkins ADD reward INTEGER/);
   assert.match(electronMain, /app\.setName\("OH"\)[\s\S]*user-data\.json[\s\S]*createStorage\(dataFile, \{ journalPhotosDirectory \}\)[\s\S]*storage:load[\s\S]*storage:save/);
-  assert.match(packageJson, /"version": "0\.9\.34"[\s\S]*"appId": "com\.berryworkout\.island\.desktop\.v2"[\s\S]*"productName": "OH"[\s\S]*"mac"[\s\S]*"target": "dmg"/);
+  assert.match(packageJson, /"version": "1\.33\.0"[\s\S]*"appId": "com\.berryworkout\.island\.desktop\.v2"[\s\S]*"productName": "OH"[\s\S]*"mac"[\s\S]*"target": "dmg"/);
   assert.match(packageJson, /"from": "desktop-dist"[\s\S]*"!game\/room-frames\{,\/\*\*\/\*\}"/);
-  assert.match(source, /RELEASE_VERSION = "0\.9\.34"[\s\S]*version: "0\.9\.34"[\s\S]*橙子钟和鲜榨橙汁[\s\S]*version: "0\.9\.33"[\s\S]*播放方式和任务动态[\s\S]*version: "0\.9\.32"[\s\S]*新唱片机[\s\S]*version: "0\.9\.31"[\s\S]*小猪和小猫[\s\S]*version: "0\.9\.30"[\s\S]*一起听更同步[\s\S]*version: "0\.9\.29"[\s\S]*拍一拍[\s\S]*version: "0\.9\.28"[\s\S]*网易云唱片柜[\s\S]*version: "0\.9\.27"[\s\S]*像素风[\s\S]*马上离座[\s\S]*version: "0\.9\.26"[\s\S]*一起听[\s\S]*自动最小化[\s\S]*version: "0\.9\.25"[\s\S]*新增自习室[\s\S]*一起专注[\s\S]*version: "0\.9\.24"[\s\S]*粒子光效[\s\S]*version: "0\.9\.23"[\s\S]*圣诞限定食品[\s\S]*version: "0\.9\.22"[\s\S]*version: "0\.9\.21"[\s\S]*放映厅笔记本[\s\S]*version: "0\.9\.20"[\s\S]*直接显示当前同步线路[\s\S]*version: "0\.9\.19"[\s\S]*同一台服务器[\s\S]*version: "0\.9\.18"[\s\S]*一直进不了房间[\s\S]*version: "0\.9\.17"[\s\S]*离开放映厅[\s\S]*version: "0\.9\.16"[\s\S]*像素小影院[\s\S]*version: "0\.9\.15"[\s\S]*新增放映室[\s\S]*version: "0\.9\.14"[\s\S]*八方向行走统一体型[\s\S]*version: "0\.9\.13"[\s\S]*共用 DeepSeek[\s\S]*version: "0\.9\.12"[\s\S]*周日程本[\s\S]*version: "0\.9\.11"/);
+  assert.match(source, /RELEASE_VERSION = "1\.33"[\s\S]*version: "1\.33"[\s\S]*橙子钟里的小果树[\s\S]*version: "0\.9\.34"[\s\S]*橙子钟和鲜榨橙汁[\s\S]*version: "0\.9\.33"[\s\S]*播放方式和任务动态[\s\S]*version: "0\.9\.32"[\s\S]*新唱片机[\s\S]*version: "0\.9\.31"[\s\S]*小猪和小猫[\s\S]*version: "0\.9\.30"[\s\S]*一起听更同步[\s\S]*version: "0\.9\.29"[\s\S]*拍一拍[\s\S]*version: "0\.9\.28"[\s\S]*网易云唱片柜[\s\S]*version: "0\.9\.27"[\s\S]*像素风[\s\S]*马上离座[\s\S]*version: "0\.9\.26"[\s\S]*一起听[\s\S]*自动最小化[\s\S]*version: "0\.9\.25"[\s\S]*新增自习室[\s\S]*一起专注[\s\S]*version: "0\.9\.24"[\s\S]*粒子光效[\s\S]*version: "0\.9\.23"[\s\S]*圣诞限定食品[\s\S]*version: "0\.9\.22"[\s\S]*version: "0\.9\.21"[\s\S]*放映厅笔记本[\s\S]*version: "0\.9\.20"[\s\S]*直接显示当前同步线路[\s\S]*version: "0\.9\.19"[\s\S]*同一台服务器[\s\S]*version: "0\.9\.18"[\s\S]*一直进不了房间[\s\S]*version: "0\.9\.17"[\s\S]*离开放映厅[\s\S]*version: "0\.9\.16"[\s\S]*像素小影院[\s\S]*version: "0\.9\.15"[\s\S]*新增放映室[\s\S]*version: "0\.9\.14"[\s\S]*八方向行走统一体型[\s\S]*version: "0\.9\.13"[\s\S]*共用 DeepSeek[\s\S]*version: "0\.9\.12"[\s\S]*周日程本[\s\S]*version: "0\.9\.11"/);
   assert.match(packageJson, /"createDesktopShortcut": "always"[\s\S]*"createStartMenuShortcut": true[\s\S]*"include": "build\/installer\.nsh"/);
   const installer = await readFile(new URL("../build/installer.nsh", import.meta.url), "utf8");
   assert.match(installer, /customInstall[\s\S]*newStartMenuLink[\s\S]*SetLnkAUMI[\s\S]*newDesktopLink[\s\S]*SetLnkAUMI[\s\S]*SHChangeNotify/);

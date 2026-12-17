@@ -32,6 +32,7 @@ import { getFeedingDockOffset } from "./game/feeding-pose";
 import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
+import OrangeClock from "./game/OrangeClock";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
 import StudyRoom, { type MusicLink, type MusicNow, type MusicTiming, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
 import { adoptPomodoroSignal, medianOf, MUSIC_CLOCK_SAMPLES, MUSIC_DRIFT_MS, MUSIC_SEEK_LEAD_MS, musicCorrection, needsMusicSeek, type MusicSignal, type PomodoroSignal, type PomodoroSignalType } from "./study/protocol";
@@ -48,6 +49,7 @@ import {
   POMODORO_REWARD,
   resetPomodoro,
   settlePomodoro,
+  harvestOrange,
   skipPomodoroBreak,
   startPomodoro,
   type PomodoroPhase,
@@ -137,7 +139,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "0.9.34";
+const RELEASE_VERSION = "1.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -145,6 +147,10 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "1.33", title: "橙子钟里的小果树", highlights: [
+    { title: "专注 25 分钟，等一颗橙子成熟", detail: "橙花开了又落，青果慢慢转成橙色。专注结束后点一下熟果，它就会落进藤筐。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-orchard.png" },
+    { title: "收好橙子，榨杯果汁", detail: "藤筐能装 4 颗，点筐一起收。落到草地上的橙子可以单独捡起，再到「记录与榨汁」做果汁。", crop: [0.5, 5, 99, 88], art: "/game/release-juice.webp" },
+  ], items: ["完成一次专注，树上会成熟一颗橙子，草莓照常到账。", "点熟果采摘，点筐收取，筐满后可在草地上捡起橙子。", "专注记录和鲜榨橙汁站移入「记录与榨汁」，保留透明置顶小窗。"] },
   { version: "0.9.34", title: "橙子钟和鲜榨橙汁", highlights: [
     { title: "专注换橙子，橙子榨橙汁", detail: "每专注一次收获 1 个橙子。6 个榨满一杯，3 个是半杯；喝掉后下一次专注多拿草莓。", crop: [0.5, 5, 99, 88], art: "/game/release-juice.webp" },
   ], items: ["橙子钟换成简约风：一颗橙子、时间和一条进度条，不再用环形计时", "每个橙子榨 50ml，杯子装 300ml；每 50ml 下次专注 🍓+1，满杯再 +2，最多攒 12 颗", "榨汁机会一下一下压橙子，果汁流进杯子慢慢升高，满杯插上吸管", "休息阶段改名为“休息时间”", "老存档按以前完成的专注次数补发橙子", "本版提供 Windows x64 更新"] },
@@ -1302,11 +1308,11 @@ export default function Home() {
       setGame((current) => current.pomodoro.endsAt === deadline ? {
         ...current,
         berries: current.berries + result.reward,
-        pomodoro: result.state,
+        pomodoro: settlePomodoro(current.pomodoro, currentDate, pomodoroNow).state,
       } : current);
 
       if (result.event === "focus") {
-        setToast(result.juiceBonus ? `专注完成！获得 🍓 ${result.reward}（含橙汁加成 +${result.juiceBonus}），还收获 1 个橙子` : `专注完成！获得 🍓 ${POMODORO_REWARD}，还收获 1 个橙子，休息 5 分钟吧`);
+        setToast(result.juiceBonus ? `专注完成！获得草莓 ${result.reward}（含橙汁加成 +${result.juiceBonus}），树上的橙子熟了` : `专注完成！获得草莓 ${POMODORO_REWARD}，树上的橙子熟了，休息 5 分钟吧`);
         setPomodoroAlert("focus");
         playPomodoroChime("focus");
         if (!window.gameUpdater?.pomodoro && "Notification" in window && Notification.permission === "granted") {
@@ -1363,7 +1369,7 @@ export default function Home() {
     if (!updater) return;
     const unsubscribe = updater.onStatus(setDesktopUpdate);
     void updater.version().then((version) => {
-      if (version === RELEASE_VERSION && readPersisted("berry-workout-release-notes-seen") !== version) setShowReleaseNotes(true);
+      if (version === RELEASE_VERSION + ".0" && readPersisted("berry-workout-release-notes-seen") !== RELEASE_VERSION) setShowReleaseNotes(true);
     });
     return unsubscribe;
   }, []);
@@ -3566,31 +3572,14 @@ export default function Home() {
               )}
 
               {overlay === "pomodoro" && (
-                <>
-                  <div className="window-heading with-wallet pomodoro-heading"><span><small>BERRY FOCUS CLOCK</small><h1>橙子专注钟</h1><p>专注 25 分钟，休息 5 分钟；完成一次专注奖励 5 颗草莓</p><button type="button" className="pomodoro-mini-launch" onClick={() => window.gameUpdater?.pomodoroMini ? window.gameUpdater.pomodoroMini.open() : window.dispatchEvent(new Event("oh:pomodoro-mini"))}>↗ 小窗模式</button></span><b>🍓 {game.berries}</b></div>
-                  <div className={`pomodoro-layout phase-${game.pomodoro.phase}`}>
-                    <section className="pomodoro-clock-card" aria-label={`${game.pomodoro.phase === "focus" ? "专注" : "休息"}计时器`}>
-                      {/* 橙子书桌：小猫陪着橙子坐在木架上（休息时趴着睡），下面五片橙子一片一片填满，代替原来的环形进度 */}
-                      <div className={`orange-desk status-${game.pomodoro.status}`}>
-                        <span className="orange-desk-tag"><i aria-hidden="true" />{game.pomodoro.phase === "focus" ? "专注时间" : "休息时间"}<em>{game.pomodoro.status === "running" ? "计时中" : game.pomodoro.status === "paused" ? "已暂停" : "准备开始"}</em></span>
-                        {/* 简约版：一颗橙子 + 时间 + 一条进度条 */}
-                        <img className="orange-desk-fruit" src="/game/pomodoro-orange.png" alt="" draggable={false} />
-                        <strong className="orange-desk-time" aria-live="off">{formatPomodoroTime(pomodoroRemaining)}</strong>
-                        <div className="orange-desk-bar" role="progressbar" aria-label={game.pomodoro.phase === "focus" ? "专注进度" : "休息进度"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - pomodoroProgress) * 100)}>
-                          <i style={{ width: `${(1 - pomodoroProgress) * 100}%` }} />
-                        </div>
-                        <small className="orange-desk-hint">{game.pomodoro.phase === "focus" ? `完成后 🍓 +${POMODORO_REWARD + game.pomodoro.juiceBonus}${game.pomodoro.juiceBonus ? `（含橙汁 +${game.pomodoro.juiceBonus}）` : ""} · 橙子 +1` : "休息 5 分钟 · 起来活动一下"}</small>
-                      </div>
-                      <div className="pomodoro-controls">
-                        <button type="button" className="pomodoro-primary" onClick={pomodoroActive ? pausePomodoroTimer : startPomodoroTimer}>{pomodoroActive ? "暂停" : game.pomodoro.status === "paused" ? "继续" : game.pomodoro.phase === "focus" ? "开始专注" : "开始休息"}</button>
-                        <button type="button" onClick={resetPomodoroTimer}>重置</button>
-                        {game.pomodoro.phase === "break" && <button type="button" onClick={skipCurrentBreak}>跳过休息</button>}
-                      </div>
-                      {studyOpen && studyTogether && <p className="pomodoro-together"><span aria-hidden="true">🧸</span> 和 TA 在自习室一起专注：开始、暂停、重置都会同步；专注时两人都不能递纸条</p>}
-                      {desktopPomodoroAvailable && <label className="pomodoro-minimize-toggle"><input type="checkbox" checked={focusMinimize} onChange={(event) => { setFocusMinimize(event.target.checked); window.localStorage.setItem(FOCUS_MINIMIZE_KEY, event.target.checked ? "1" : "0"); }} /> 专注时自动最小化窗口（音乐不停，休息或暂停时恢复）</label>}
-                      <p className="pomodoro-background-note"><span aria-hidden="true">◉</span> 关闭橙子专注钟窗口或把游戏放到后台，计时都会继续</p>
-                    </section>
-
+                <OrangeClock
+                  state={game.pomodoro}
+                  remaining={pomodoroRemaining}
+                  progress={1 - pomodoroProgress}
+                  berries={game.berries}
+                  onMini={() => window.gameUpdater?.pomodoroMini ? window.gameUpdater.pomodoroMini.open() : window.dispatchEvent(new Event("oh:pomodoro-mini"))}
+                  onHarvest={(action) => setGame(current => ({ ...current, pomodoro: harvestOrange(current.pomodoro, action) }))}
+                  memory={
                     <aside className="pomodoro-memory">
                       <header><small>FOCUS MEMORY</small><h2>我的专注记忆</h2></header>
                       <div className="pomodoro-stats">
@@ -3613,8 +3602,16 @@ export default function Home() {
                         {notificationPermission === "default" && <button type="button" onClick={() => void enablePomodoroNotifications()}>开启弹窗</button>}
                       </div>}
                     </aside>
+                  }
+                >
+                  <div className="pomodoro-controls">
+                    <button type="button" className="pomodoro-primary" onClick={pomodoroActive ? pausePomodoroTimer : startPomodoroTimer}>{pomodoroActive ? "暂停" : game.pomodoro.status === "paused" ? "继续" : game.pomodoro.phase === "focus" ? "开始专注" : "开始休息"}</button>
+                    <button type="button" onClick={resetPomodoroTimer}>重置</button>
+                    {game.pomodoro.phase === "break" && <button type="button" onClick={skipCurrentBreak}>跳过休息</button>}
                   </div>
-                </>
+                  {studyOpen && studyTogether && <p className="pomodoro-together"><span aria-hidden="true">🧸</span> 和 TA 在自习室一起专注：开始、暂停、重置都会同步；专注时两人都不能递纸条</p>}
+                  {desktopPomodoroAvailable && <label className="pomodoro-minimize-toggle"><input type="checkbox" checked={focusMinimize} onChange={(event) => { setFocusMinimize(event.target.checked); window.localStorage.setItem(FOCUS_MINIMIZE_KEY, event.target.checked ? "1" : "0"); }} /> 专注时自动最小化窗口（音乐不停，休息或暂停时恢复）</label>}
+                </OrangeClock>
               )}
 
               {overlay === "quest" && (
@@ -4023,7 +4020,7 @@ export default function Home() {
       {pomodoroAlert && (
         <div className="pomodoro-alert-layer">
           <section className={`pomodoro-celebration phase-${pomodoroAlert}`} role="alertdialog" aria-modal="true" aria-live="assertive" aria-label={pomodoroAlert === "focus" ? "专注完成提醒" : "休息结束提醒"}>
-            {pomodoroAlert === "focus" && <div aria-hidden="true">{[0, 1, 2, 3, 4].map((item) => <span key={item}>🍓</span>)}</div>}
+            {pomodoroAlert === "focus" && <div aria-hidden="true">{[0, 1, 2, 3, 4].map((item) => <span key={item}><PixelIcon name="strawberry" /></span>)}</div>}
             <em aria-hidden="true">{pomodoroAlert === "focus" ? <img src="/game/pomodoro-orange.png" alt="" draggable={false} /> : "🔔"}</em>
             <strong>{pomodoroAlert === "focus" ? `专注完成　+${POMODORO_REWARD}` : "休息结束"}</strong>
             <small>{pomodoroAlert === "focus" ? "5 分钟休息已经自动开始，草莓也放进钱包啦" : "新的 25 分钟专注已经准备好"}</small>

@@ -1,5 +1,6 @@
 "use client";
 
+import PixelIcon from "./PixelIcon";
 import type { CSSProperties } from "react";
 import { cupLabel, JUICE_CUP_ML, JUICE_PER_ORANGE_ML, juiceEffect, maxSqueezable, ORANGES_PER_CUP, type JuiceState } from "./juice";
 
@@ -208,7 +209,7 @@ export default function JuiceStation({ state, pick, motion, presses = 1, onPick,
           <div className="juice-presets">
             {PRESETS.map((item) => <button key={item.oranges} type="button" className={pick === item.oranges ? "selected" : ""} onClick={() => onPick(item.oranges)}>{item.label}<small>{item.oranges} 个</small></button>)}
           </div>
-          <p className="juice-preview">{use ? <>+{use * JUICE_PER_ORANGE_ML}ml → {cupLabel(after)} · 🍓+{preview.bonus}</> : "现在榨不了"}</p>
+          <p className="juice-preview">{use ? <>+{use * JUICE_PER_ORANGE_ML}ml → {cupLabel(after)} · <PixelIcon name="strawberry" size={16} />+{preview.bonus}</> : "现在榨不了"}</p>
           <div className="juice-actions">
             <button type="button" className="juice-squeeze" onClick={onSqueeze} disabled={!use || motion !== null}>{motion === "squeeze" ? "榨汁中…" : `榨 ${use || pick} 个`}</button>
             <button type="button" className="juice-drink" onClick={onDrink} disabled={!now.bonus || motion !== null}>{motion === "sip" ? "咕嘟咕嘟…" : "喝掉"}</button>
@@ -218,8 +219,8 @@ export default function JuiceStation({ state, pick, motion, presses = 1, onPick,
       <p className="juice-effect">
         {squeezeHint ? <span className="juice-warn">{squeezeHint}</span> : null}
         {state.juiceBonus
-          ? <span>已攒下 <b>🍓+{state.juiceBonus}</b>，下一次专注完成时一起发</span>
-          : <span>{state.juiceMl ? `现在喝：${now.text}` : "每个橙子榨 50ml；喝掉后下一次专注多拿草莓，满杯额外 +2"}</span>}
+          ? <span>已攒下 <b><PixelIcon name="strawberry" size={16} />+{state.juiceBonus}</b>，下一次专注完成时一起发</span>
+          : <span>{state.juiceMl ? <>现在喝：{now.text.split("🍓")[0]}<PixelIcon name="strawberry" size={16} />+{now.bonus}</> : "每个橙子榨 50ml；喝掉后下一次专注多拿草莓，满杯额外 +2"}</span>}
         {state.drunkMl > 0 && <em>已经喝了 {state.drunkMl}ml{state.cupsDrunk ? `（${state.cupsDrunk} 杯）` : ""}</em>}
       </p>
     </section>

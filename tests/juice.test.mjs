@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cupLabel, drinkJuice, INITIAL_JUICE, juiceEffect, maxSqueezable, normalizeJuice, squeezeOranges } from "../app/game/juice.ts";
-import { INITIAL_POMODORO, POMODORO_FOCUS_MS, POMODORO_REWARD, settlePomodoro, startPomodoro } from "../app/game/pomodoro.ts";
+import { harvestOrange, normalizePomodoro, INITIAL_POMODORO, POMODORO_FOCUS_MS, POMODORO_REWARD, settlePomodoro, startPomodoro } from "../app/game/pomodoro.ts";
 
 test("six oranges fill one 300ml cup, three make half", () => {
   const basket = { ...INITIAL_JUICE, oranges: 10 };
@@ -35,7 +35,9 @@ test("a finished focus adds an orange and pays out the juice bonus", () => {
   const result = settlePomodoro(running, "2026-12-16", POMODORO_FOCUS_MS + 1);
   assert.equal(result.reward, POMODORO_REWARD + 3);
   assert.equal(result.juiceBonus, 3);
-  assert.equal(result.state.oranges, 2);
+  assert.equal(result.state.ripe, 1);
+  assert.equal(result.state.oranges, 1);
+  assert.equal(harvestOrange(harvestOrange(result.state, "pick"), "basket").oranges, 2);
   assert.equal(result.state.juiceBonus, 0);
 });
 
@@ -43,4 +45,18 @@ test("old saves turn finished focus cycles into oranges", () => {
   assert.equal(normalizeJuice(undefined, 7).oranges, 7);
   assert.equal(normalizeJuice({ oranges: 2 }, 7).oranges, 2);
   assert.equal(normalizeJuice({ juiceMl: 999 }).juiceMl, 300);
+});
+
+test("orchard saves overflow, collects once and reuses the emptied basket", () => {
+  let state = { ...INITIAL_POMODORO, ripe: 12, oranges: 3 };
+  for (let i = 0; i < 12; i++) state = harvestOrange(state, "pick");
+  state = normalizePomodoro(state, "2026-12-17");
+  assert.equal(state.basket, 4);
+  assert.deepEqual(state.ground, [2, 2, 1, 1, 1, 1]);
+  assert.equal(harvestOrange(state, "pick"), state);
+  state = harvestOrange(harvestOrange(state, "basket"), "basket");
+  assert.equal(state.oranges, 7);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) state = harvestOrange(state, i);
+  assert.equal(state.oranges, 15);
+  assert.equal(harvestOrange({ ...state, ripe: 1 }, "pick").basket, 1);
 });

@@ -28,7 +28,7 @@ const blockmap = JSON.parse(gunzipSync(await readFile(path.join(directory, `${in
 assert.ok(blockmap.files?.length > 0 && blockmap.files.every((file) => file.checksums?.length > 0 && file.checksums.length === file.sizes?.length), "Invalid differential update blockmap");
 if (process.argv[3]) {
   const release = JSON.parse(await readFile(process.argv[3], "utf8"));
-  assert.equal(release.tag_name, `v${version}`, "Uploaded release version mismatch");
+  assert.equal(release.tag_name, `v${version.replace(/\.0$/, "")}`, "Uploaded release version mismatch");
   assert.equal(release.draft, true, "Uploaded release must remain a draft during verification");
   assert.equal(release.assets?.length, artifacts.length, "Uploaded release asset count mismatch");
   for (const artifact of artifacts) {

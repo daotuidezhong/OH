@@ -24,7 +24,7 @@ test("release verification rejects incomplete or altered update assets before pu
     "latest.yml": Buffer.from(`version: ${version}\nfiles:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: ${executable.length}\npath: ${installer}\nsha512: ${sha512}\n`),
   };
   const release = {
-    tag_name: `v${version}`, draft: true,
+    tag_name: `v${version.replace(/\.0$/, "")}`, draft: true,
     assets: Object.entries(files).map(([name, content]) => ({ name, state: "uploaded", size: content.length, digest: `sha256:${createHash("sha256").update(content).digest("hex")}` })),
   };
   const metadataFile = join(directory, "uploaded-release.json");
