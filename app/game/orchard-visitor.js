@@ -24,7 +24,6 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
     stop,
     T = 0,
     arrive,
-    exit,
     pet,
     fruit,
     jump,
@@ -34,7 +33,11 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
     started = false,
     loose = [],
     last,
-    cycle;
+    cycle,
+    leave,
+    beat = null,
+    lastQ = -Infinity,
+    puffs = [];
   const overlay = make(400, 228),
     og = overlay.getContext("2d");
   const unit = 46 / 256;
@@ -106,14 +109,15 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       ctx.ellipse(x, y, w, h, 0, 0, PI * 2);
       ctx.fill();
     }
-    const mid = pet.x - 7 * rise;
+    const px = R(pet.x),
+      mid = px - 7 * rise;
     shade(mid, 200.4, width - 7 * rise, 2.1, 0.19 - air * 0.009);
     shade(mid, 200.2, (width - 7 * rise) * 0.76, 1.22, 0.12 - air * 0.008);
     for (const foot of feet) {
       const lift = (base - foot.bottom) * unit + air;
       const weight = pet.rig && foot.x > 0 ? 1 - rise : 1;
       if (weight <= 0 || lift > 3) continue;
-      const x = pet.x + foot.x;
+      const x = px + foot.x;
       shade(
         x,
         200.22,
@@ -236,14 +240,14 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
   }
   const posed = make(300, 208),
     pg = posed.getContext("2d");
-  function drawBraced(r) {
+  function drawBraced(r, dx, dy) {
     pg.setTransform(4, 0, 0, 4, -784, -600);
     pg.clearRect(196, 150, 75, 52);
     pg.imageSmoothingEnabled = true;
     pg.imageSmoothingQuality = "high";
     brace(r, pg);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(posed, 196, 150, 75, 52);
+    ctx.drawImage(posed, 196 + dx, 150 + dy, 75, 52);
   }
   function brace(r, ctx) {
     const {
@@ -463,7 +467,7 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
   }
   function drawNod(pose) {
     const { px, py, theta, base, mask } = pose;
-    ctx.translate(pet.x - 128 * unit, pet.y - base * unit);
+    ctx.translate(R(pet.x) - 128 * unit, R(pet.y) - base * unit);
     ctx.scale(unit, unit);
     const stamp = () =>
       ctx.drawImage(art[game.pet], 0, 1024, 256, 256, 0, 0, 256, 256);
@@ -494,26 +498,34 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
 
   function renderPet() {
     let { x, y, row, frame, angle } = pet;
+    // Pixel games move sprites in whole pixels of the world grid. Snap the cat
+    // and whatever it carries by the same amount so the fruit never slips.
+    const dx = R(x) - x,
+      dy = R(y) - y;
+    const prize = fruit && { ...fruit, x: fruit.x + dx, y: fruit.y + dy };
+    // Facing the player, the prize hangs in front of the chest, not behind it.
+    const facing = !pet.rig && !pet.nod && row >= 5 && row <= 7;
     ctx.save();
     ctx.scale(3, 3);
-    ctx.translate(-origin, -offsetY);
+    ctx.translate(-origin, -R(offsetY));
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    if (fruit && !pet.rig) {
+    if (fruit && !pet.rig && !facing) {
       og.clearRect(0, 0, 400, 228);
-      orch.drawOrange(overlay, fruit.x, fruit.y, fruit.angle);
+      orch.drawOrange(overlay, prize.x, prize.y, prize.angle);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(overlay, 0, 0);
       ctx.imageSmoothingEnabled = true;
     }
     if (pet.nod) {
       drawNod(pet.nod);
-    } else if (pet.rig) drawBraced(pet.rig);
+    } else if (pet.rig) drawBraced(pet.rig, dx, dy);
     else {
-      ctx.translate(x, y);
+      ctx.translate(x + dx, y + dy);
       ctx.rotate(angle);
+      ctx.scale(pet.sx ?? 1, pet.sy ?? 1);
       ctx.drawImage(
         art[game.pet],
         frame * 256,
@@ -527,9 +539,9 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       );
     }
     ctx.restore();
-    if (fruit && !insideRim() && pet.rig) {
+    if (fruit && ((pet.rig && !insideRim()) || facing)) {
       og.clearRect(0, 0, 400, 228);
-      orch.drawOrange(overlay, fruit.x, fruit.y, fruit.angle);
+      orch.drawOrange(overlay, prize.x, prize.y, prize.angle);
       ctx.drawImage(overlay, 0, 0);
     }
     ctx.restore();
@@ -632,7 +644,7 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       remainder -= dt;
       activeTime -= dt;
       let block = null;
-      if (held && src === "basket" && T - arrive < 4.28 && fruit) {
+      if (held && src === "basket" && lastQ < 4.28 && fruit) {
         block = {
           ...fruit,
           vx: max(-36, min(36, (fruit.x - carried.x) / dt)),
@@ -647,31 +659,97 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
     if (activeTime <= 0) remainder = 0;
   }
 
+  // Pixel-game pacing. The poses below were authored on one even clock, which
+  // plays every move at the same eased speed and reads as a puppet. Replay
+  // them the way sprite animators time a gag instead: snap through the
+  // in-betweens, hold the key poses, and freeze for a beat on the grab.
+  // Each step runs the pose clock q up to a mark at a rate, or holds it.
+  function timeline() {
+    const steps = [],
+      peek = (origin + 58 - stop) / 19;
+    // On a long walk in, stop once and glance at the player before the heist.
+    if (peek < -1.2) steps.push([peek, 1], ["peek", 0.62]);
+    steps.push([0, 1]);
+    if (src === "basket")
+      steps.push([0.3, 1], [1.34, 2.4], [2.45, 1.3]); // crouch, pop up, lean in
+    else steps.push([0.55, 2.5], [2.45, 1.9]); // settle, dip the head
+    steps.push(
+      ["grab", 0.1], // hit-stop as the jaw closes
+      [3.82, 1.5],
+      [5.03, 1.75], // back on four paws
+      [6.2, 4.6], // whip round...
+      ["look", 0.75], // ...face the player with the prize
+      [7.95, 4.6],
+      [Infinity, 2.4], // and scurry off
+    );
+    return steps;
+  }
+  function clock(t) {
+    let q = -arrive,
+      at = 0;
+    for (const [to, rate] of timeline()) {
+      if (typeof to === "string") {
+        if (t < at + rate) return { q, beat: to, held: t - at };
+        at += rate;
+      } else if (to > q) {
+        const span = (to - q) / rate;
+        if (t < at + span) return { q: q + (t - at) * rate, beat: null };
+        at += span;
+        q = to;
+      }
+    }
+  }
+  // Effects are tiny hand-drawn pixel stamps, stepped like sprite frames.
+  function emit(kind, x, y, vx = 0) {
+    puffs.push({ kind, x, y, vx, t: T });
+  }
+
   function position() {
     pet = null;
     fruit = null;
     if (status === "flee") {
+      // Startle hop in place (stretch), land (squash, dust), then bolt.
       let u = T - jump.t,
-        x = jump.x - 202 * max(0, u - 0.08);
+        hop = cl(u / 0.2),
+        squash = u >= 0.2 && u < 0.29 ? sin((PI * (u - 0.2)) / 0.09) : 0,
+        dash = max(0, u - 0.26),
+        x = jump.x - 236 * dash;
       offsetY = mix(jump.offsetY, 200 - floorAt(x, -3), E(u, 0, 0.29));
       if (x < origin - 25) {
         status = "safe";
         return;
       }
+      if (u >= 0.2 && !jump.landed) {
+        jump.landed = true;
+        emit("dust", x - 6, 200, -9);
+        emit("dust", x + 6, 200, 9);
+      }
+      if (dash > 0 && dash - (jump.puffed ?? -1) >= 0.09) {
+        jump.puffed = dash;
+        emit("dust", x + 8, 200, 14);
+      }
+      const stretch = 0.16 * sin(PI * hop) * (u < 0.2);
       pet = {
         x,
-        y: 200 - 11 * sin(PI * cl(u / 0.29)),
+        y: u < 0.2 ? 200 - 8 * sin(PI * hop) : 200 - 2 * abs(sin(dash * PI * 7)),
         flee: true,
-        row: [4, 5, 6, 7, 0][R(mix(jump.turn, 1, E(u, 0, 0.21)) * 4)],
-        frame: F(u * 18) % 4,
+        row: [4, 5, 6, 7, 0][R(mix(jump.turn, 1, E(u, 0, 0.2)) * 4)],
+        frame: u < 0.2 ? 1 : F(dash * 20) % 4,
         angle: 0,
+        sx: 1 - stretch * 0.5 + 0.14 * squash + 0.05 * (dash > 0),
+        sy: 1 + stretch - 0.2 * squash,
       };
       return;
     }
     if (done) return;
-    let q = T - arrive,
+    const now = clock(T),
+      // Key poses advance on twos (12 drawings a second), like hand-made frames.
+      pose = clock(F(T * 12) / 12).q;
+    let q = now.q,
       B = src === "basket",
       p = (a, b) => E(q, a, b);
+    const crossed = (mark) => lastQ < mark && q >= mark;
+    beat = now.beat;
     let turn = cl((q - 5.03) / 2.92),
       j = R(turn * 4),
       row = [4, 5, 6, 7, 0][j];
@@ -713,6 +791,15 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
             : q < 7.95
               ? "turn"
               : "carry";
+    if (beat === "peek") {
+      row = 5;
+      frame = 1;
+    }
+    if (beat === "look") frame = 2;
+    // A trotting thief bobs a pixel on each passing step.
+    if (status === "carry" && frame % 2 === 0) y -= 1;
+    if (crossed(7.95)) emit("dust", x + 7, 200, 10);
+    if (B && crossed(4.5)) emit("dust", x + 11, 200, 6);
     if (q >= 2.45 && !held) {
       let list = B ? pileBodies : loose,
         index = list.indexOf(sourceBody);
@@ -725,11 +812,12 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       carried.startX = carried.x;
       carried.startY = carried.y;
       justTaken = true;
+      emit("spark", carried.x, carried.y - 4);
       send({ type: "take", source });
       held = true;
       activeTime = 4.8;
     }
-    if (T >= exit) {
+    if (q >= leave) {
       held = false;
       done = true;
       send({ type: "escape" });
@@ -765,9 +853,9 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
         angle: ang,
       };
     }
-    let rig = B && q >= 0 && q < 4.64 ? reachPose(q) : null;
+    let rig = B && q >= 0 && q < 4.64 ? reachPose(pose) : null;
     if (rig) {
-      x = stop - 4 * (1 - p(0.04, 0.64)) - 12 * p(3.65, 4.54);
+      x = stop - 4 * (1 - rig.p(0.04, 0.64)) - 12 * rig.p(3.65, 4.54);
       y = 200 - 10 * rig.rise;
       if (held) {
         let k = p(2.45, 2.86);
@@ -780,7 +868,7 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
     }
     let nod = null;
     if (!B && q >= 0 && q < 3.82) {
-      let amount = p(0.55, 2.45) - p(2.9, 3.79);
+      let amount = E(pose, 0.55, 2.45) - E(pose, 2.9, 3.79);
       nod = nodPose(amount);
       if (held) {
         const a = -0.36 * amount;
@@ -799,7 +887,8 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       fruit.angle *= u;
     }
     offsetY = 200 - floorAt(x, q);
-    pet = { x, y, turn, row, q, frame, angle, rise, rig, nod };
+    lastQ = q;
+    pet = { x, y, turn, row, q, frame, angle, rise, rig, nod, beatTime: now.held };
   }
   let held = false;
   function fright() {
@@ -869,15 +958,16 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       stop = GX - nodPose(1).mx - 3;
     }
     arrive = (stop - origin + 27) / 19;
-    exit =
-      arrive + 7.95 + (stop - (src === "basket" ? 16 : 5) - origin + 26) / 10;
+    leave = 7.95 + (stop - (src === "basket" ? 16 : 5) - origin + 26) / 10;
+    lastQ = -Infinity;
   }
   function clear() {
     if (held) send({ type: "cancel" });
     held = started = done = false;
     T = activeTime = remainder = 0;
-    pet = fruit = jump = status = source = carried = null;
+    pet = fruit = jump = status = source = carried = beat = null;
     loose = [];
+    puffs = [];
     button.hidden = true;
     ctx.clearRect(0, 0, layer.width, layer.height);
   }
@@ -924,12 +1014,12 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       }
     }
     if (falling && !held && !done) return;
-    if (!held && !done && src === "basket" && T < arrive) {
+    if (!held && !done && src === "basket" && clock(T).q < 0) {
       const nextStop = 235 + basket(state.basket)[0].x - 248;
       const shift = nextStop - stop;
       stop = nextStop;
       arrive += shift / 19;
-      exit += shift / 19 + shift / 10;
+      leave += shift / 10;
     }
     for (let remaining = delta; remaining > 1e-8; remaining -= dt) {
       const step = min(dt, remaining);
@@ -946,15 +1036,71 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
     button.style.top = ((pet.y - offsetY - 17) / 206) * 100 + "%";
     ctx.save();
     ctx.scale(3, 3);
-    ctx.translate(-origin, -offsetY);
+    ctx.translate(-origin, -R(offsetY));
     drawContact();
-    if (jump && T - jump.t < 0.6) {
-      ctx.fillStyle = "#e0582d";
-      ctx.font = "bold 13px monospace";
-      ctx.fillText("!", jump.x, 153 - 10 * (T - jump.t));
-    }
     ctx.restore();
     renderPet();
+    drawEffects();
+  }
+
+  // Effects are drawn straight onto the world pixel grid, one stamp per
+  // stepped frame. "o" is the outline, "x" the fill, "w" a highlight.
+  const stamps = {
+    bang: [".oooo.", "oxxxxo", "oxxxxo", "oxxxxo", ".oxxo.", ".oxxo.", "..oo..", ".oxxo.", ".oxxo.", "..oo.."],
+    heart: [".oo.oo.", "owxoxxo", "oxxxxxo", ".oxxxo.", "..oxo..", "...o..."],
+    dust: [
+      ["xx", "xx"],
+      [".x.", "xxx", ".x."],
+      [".xx.", "x..x", "x..x", ".xx."],
+      ["x...x", ".....", ".....", ".....", "x...x"],
+    ],
+    spark: [
+      [".w.", "wxw", ".w."],
+      ["...w...", "...x...", "..xwx..", "wxwwwxw", "..xwx..", "...x...", "...w..."],
+      ["...w...", ".......", "...x...", "w.xwx.w", "...x...", ".......", "...w..."],
+      ["w.....w", ".......", ".......", "...x...", ".......", ".......", "w.....w"],
+    ],
+  };
+  function stamp(rows, x, y, colors) {
+    const left = R(x - rows[0].length / 2),
+      top = R(y - rows.length / 2);
+    rows.forEach((line, j) => {
+      for (let i = 0; i < line.length; i++) {
+        if (!colors[line[i]]) continue;
+        ctx.fillStyle = colors[line[i]];
+        ctx.fillRect(left + i, top + j, 1, 1);
+      }
+    });
+  }
+  function drawEffects() {
+    puffs = puffs.filter((f) => T - f.t < 0.36);
+    const bang = jump && T - jump.t < 0.65,
+      look = beat === "look" && pet;
+    if (!puffs.length && !bang && !look) return;
+    ctx.save();
+    ctx.scale(3, 3);
+    ctx.translate(-origin, -R(offsetY));
+    for (const f of puffs) {
+      const step = min(3, F((T - f.t) * 11)),
+        age = step / 11;
+      stamp(stamps[f.kind][step], f.x + f.vx * age, f.y - 2 - (f.kind === "dust" ? 5 * age : 0), {
+        x: f.kind === "dust" ? "#f4e4bd" : "#ffd24a",
+        w: "#fffbe6",
+      });
+    }
+    const ink = { o: "#442817", x: "#e0582d", w: "#fff3d6" };
+    if (bang) {
+      const u = T - jump.t;
+      // Pop in two pixels high, settle, then blink out.
+      if (u < 0.5 || F(u * 20) % 2)
+        stamp(stamps.bang, jump.x + 2, 152 - (u < 0.08 ? 3 : u < 0.16 ? 1 : 0), ink);
+    }
+    if (look) {
+      const k = F(cl(pet.beatTime / 0.75) * 4);
+      if (k < 3 || F(T * 20) % 2)
+        stamp(stamps.heart, R(pet.x) + 7, R(pet.y) - 37 - k, { ...ink, x: "#ff7d8f" });
+    }
+    ctx.restore();
   }
   function dropY(x) {
     return (loose.find((a) => a.from && a.x === x + origin)?.y ?? 200) - 15;
