@@ -3,7 +3,7 @@
 // 普通文字就是聊天；以 ⁣（看不见的分隔符）开头的是控制信号，界面不显示。
 import { courseOccurrences, sortPlannerItems, taskItem, startOfWeek, addDays, getTeachingWeek, PLANNER_COLORS, PLANNER_SLOTS, type PlannerColor, type PlannerSlot, type PlannerState, type PlannerTask } from "../game/planner/planner.ts";
 import { cleanChatText, normalizeRoomCode, type TheaterConfig } from "../theater/protocol.ts";
-import { POMODORO_BREAK_MS, POMODORO_FOCUS_MS, type PomodoroPhase, type PomodoroState, type PomodoroStatus } from "../game/pomodoro.ts";
+import { orchardCat, POMODORO_BREAK_MS, POMODORO_FOCUS_MS, type PomodoroPhase, type PomodoroState, type PomodoroStatus } from "../game/pomodoro.ts";
 
 export { cleanChatText, CHAT_MAX_LENGTH, formatRoomCode, generateRoomCode, normalizeRoomCode } from "../theater/protocol.ts";
 
@@ -289,7 +289,8 @@ export function shouldAdoptPomodoro(signal: PomodoroSignal, mine: PomodoroState)
 /** 把我的橙子钟设成和 TA 一样（只改计时，完成次数、草莓不动）。 */
 export function adoptPomodoroSignal(state: PomodoroState, signal: PomodoroSignal, now: number): PomodoroState {
   const running = signal.status === "running";
-  return { ...state, phase: signal.phase, status: signal.status, endsAt: running ? now + signal.remainingMs : null, remainingMs: signal.remainingMs };
+  const current = signal.phase === state.phase ? state : { ...orchardCat(state, { type: "cancel" }, now), catAt: undefined };
+  return { ...current, phase: signal.phase, status: signal.status, endsAt: running ? now + signal.remainingMs : null, remainingMs: signal.remainingMs };
 }
 
 /** 专注正在走的时候不能递纸条；休息、暂停、还没开始都可以。 */

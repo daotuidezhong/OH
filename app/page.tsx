@@ -43,6 +43,7 @@ import {
   getPomodoroRemaining,
   INITIAL_POMODORO,
   normalizePomodoro,
+  orchardCat,
   pausePomodoro,
   POMODORO_BREAK_MS,
   POMODORO_FOCUS_MS,
@@ -139,7 +140,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "3.33";
+const RELEASE_VERSION = "4.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -147,6 +148,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "4.33", title: "果园里的小偷", highlights: [
+    { title: "小猫叼着橙子溜走啦", detail: "休息的 5 分钟里，你选中的小猫偶尔会来果园。趁它还没跑远，点一下它，再捡回掉在地上的橙子。", crop: [5, 0.1, 63, 99.8], art: "/game/release-orange-cat.png" },
+  ], items: ["每次休息最多来一次，只叼一颗还没收集的橙子。", "小猫会趴在筐沿叼果，也会低头捡地上的橙子。", "橙子被叼走后，筐里剩下的果实会滚落到空位。"] },
   { version: "3.33", title: "微风果园", highlights: [
     { title: "风吹过橙子树", detail: "树梢随风轻摆，阳光在树干上晃动。专注时，枝头的橙花会陆续盛开。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-breeze.png" },
   ], items: ["橙树添了层层枝叶、树皮纹理和随风飘落的叶片。", "摘下熟果时，枝条轻轻弹起，带动附近的叶片一起颤动。", "休息结束后，没摘的橙子仍会自动落下。"] },
@@ -3560,6 +3564,15 @@ export default function Home() {
 
               {overlay === "pomodoro" && (
                 <OrangeClock
+                  petId={game.pet}
+                  walkSheet={pet.walkSheet}
+                  onCat={(action) => {
+                    const now = Date.now();
+                    setGame(current => {
+                      const pomodoro = orchardCat(current.pomodoro, action, now);
+                      return pomodoro === current.pomodoro ? current : { ...current, pomodoro };
+                    });
+                  }}
                   state={game.pomodoro}
                   remaining={pomodoroRemaining}
                   progress={1 - pomodoroProgress}

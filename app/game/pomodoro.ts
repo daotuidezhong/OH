@@ -19,6 +19,10 @@ export type PomodoroState = {
   ripe: number;
   basket: number;
   ground: number[];
+  // Elapsed break time in ms. Undefined = not rolled, -1 = no more visits.
+  catAt?: number;
+  carrying?: OrangeSource;
+  drops: number[];
 } & JuiceState;
 
 export const INITIAL_POMODORO: PomodoroState = {
@@ -32,6 +36,7 @@ export const INITIAL_POMODORO: PomodoroState = {
   earnedBerries: 0,
   ripe: 0,
   basket: 0,
+  drops: [],
   ground: [0, 0, 0, 0, 0, 0],
   ...INITIAL_JUICE,
 };
@@ -52,9 +57,13 @@ export function normalizePomodoro(saved: Partial<PomodoroState> | undefined, tod
     ripe: fruitCount(saved?.ripe),
     basket: Math.min(4, fruitCount(saved?.basket)),
     ground: INITIAL_POMODORO.ground.map((_, i) => fruitCount(saved?.ground?.[i])),
+    drops: Array.isArray(saved?.drops) ? saved.drops.filter(x => Number.isFinite(x) && x >= 6 && x <= 226) : [],
+    catAt: phase === "break" && Number.isFinite(saved?.catAt) ? saved?.catAt : undefined,
+    carrying: saved?.carrying,
     ...normalizeJuice(saved, saved?.totalCycles),
   };
-  return phase === "focus" ? dropRipe(state) : state;
+  const restored = returnOrange(state);
+  return phase === "focus" ? dropRipe(restored) : restored;
 }
 
 export function getPomodoroRemaining(state: PomodoroState, now = Date.now()) {
@@ -75,7 +84,7 @@ export function pausePomodoro(state: PomodoroState, now = Date.now()): PomodoroS
 }
 
 export function resetPomodoro(state: PomodoroState): PomodoroState {
-  return { ...dropRipe(state), phase: "focus", status: "idle", endsAt: null, remainingMs: POMODORO_FOCUS_MS };
+  return { ...dropRipe(returnOrange(state)), catAt: undefined, phase: "focus", status: "idle", endsAt: null, remainingMs: POMODORO_FOCUS_MS };
 }
 
 export function skipPomodoroBreak(state: PomodoroState): PomodoroState {
@@ -105,6 +114,7 @@ export function settlePomodoro(state: PomodoroState, today: string, now = Date.n
     ...state,
     phase: "break",
     status: "running",
+    catAt: undefined,
     endsAt: breakEndsAt,
     remainingMs: breakEndsAt - now,
     totalCycles: state.totalCycles + 1,
@@ -159,4 +169,62 @@ function dropRipe(state: PomodoroState, count = state.ripe): PomodoroState {
     }
   }
   return { ...state, ripe: state.ripe - count, basket: state.basket + intoBasket, ground };
+}
+
+
+export type OrangeSource = "basket" | number | { drop: number };
+export type CatAction =
+  | { type: "schedule"; at: number }
+  | { type: "visit" | "escape" | "cancel" }
+  | { type: "take"; source: OrangeSource }
+  | { type: "drop" | "collectDrop"; x: number };
+
+export function scheduleCat(chance: number, time: number) {
+  return chance < 0.35 ? 10000 + Math.floor(time * 236000) : -1;
+}
+
+function returnOrange(state: PomodoroState): PomodoroState {
+  const source = state.carrying;
+  if (source == null) return state;
+  const next = { ...state, carrying: undefined };
+  if (source === "basket") {
+    if (state.basket < 4) return { ...next, basket: state.basket + 1 };
+    return dropRipe({ ...next, ripe: next.ripe + 1 }, 1);
+  }
+  if (typeof source === "number") return { ...next, ground: next.ground.map((n,i) => i === source ? n+1 : n) };
+  if (Number.isFinite(source.drop) && source.drop >= 6 && source.drop <= 226)
+    return { ...next, drops: [...next.drops, source.drop] };
+  return next;
+}
+
+export function orchardCat(state: PomodoroState, action: CatAction, now: number): PomodoroState {
+  if (action.type === "cancel") return returnOrange(state);
+  if (action.type === "collectDrop") {
+    const index = state.drops.indexOf(action.x);
+    return index < 0 ? state : { ...state, drops: state.drops.filter((_,i) => i !== index), oranges: state.oranges + 1 };
+  }
+  if (state.phase !== "break" || state.status !== "running" || !state.endsAt ||
+      now >= state.endsAt || state.endsAt - now > POMODORO_BREAK_MS) return state;
+  switch (action.type) {
+    case "schedule":
+      return state.catAt === undefined ? { ...state, catAt: action.at } : state;
+    case "visit":
+      return { ...state, catAt: -1 };
+    case "take": {
+      if (state.carrying != null) return state;
+      const source = action.source;
+      const next = { ...state, carrying: source };
+      if (source === "basket") return state.basket ? { ...next, basket: state.basket - 1 } : state;
+      if (typeof source === "number") {
+        if (!state.ground[source]) return state;
+        return { ...next, ground: state.ground.map((n,i) => i === source ? n-1 : n) };
+      }
+      const index = state.drops.indexOf(source.drop);
+      return index < 0 ? state : { ...next, drops: state.drops.filter((_,i) => i !== index) };
+    }
+    case "drop":
+      return state.carrying == null ? state : { ...state, carrying: undefined, drops: [...state.drops, action.x] };
+    case "escape":
+      return { ...state, carrying: undefined };
+  }
 }

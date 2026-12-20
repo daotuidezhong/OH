@@ -8,6 +8,17 @@ export const spots = [
   [17, 180],
 ];
 export function createOrchard(scene) {
+  const basketLayer = document.createElement("canvas");
+  basketLayer.width = 232;
+  basketLayer.height = 206;
+  function basketPart(draw, x, y) {
+    const original = g;
+    target(basketLayer);
+    g.clearRect(0, 0, 232, 206);
+    draw(x, y);
+    g = original;
+    g.drawImage(basketLayer, x - 34, y - 32, 68, 64, x - 23, y - 17, 46, 44);
+  }
   let model,
     harvest,
     tip,
@@ -456,9 +467,9 @@ export function createOrchard(scene) {
       v = sin(a);
     for (let t of [-1, 1])
       line(x, y, x + t * u * r * 0.35 - v * r * 0.11, y + t * v * r * 0.35 + u * r * 0.11, "#4c521c", r > 10 ? 2 : 1);
-    if (r > 6) {
-      line(x, y, x + v * 4, y - u * 4, "#653e15", 2);
-      leaf(x + v * 3, y - u * 3, a - 0.46, R(r * 0.78), r * 0.2, 5, -1);
+    if (r >= 6) {
+      line(x, y, x + v * 4, y - u * 3, "#653e15", 1);
+      leaf(x + v * 3, y - u * 3, a - 0.06, R(r * 0.78), r * 0.2, 5, -1);
     }
   }
   function petal(x, y, a, l, b) {
@@ -648,16 +659,16 @@ export function createOrchard(scene) {
   }
   const bx = 175,
     by = 165,
-    ripeRadius = 11;
+    ripeRadius = 6;
 
   const pile = [
-    [0, 3],
-    [-13, 0],
-    [13, 0],
-    [-3, -6],
+    [0, 6],
+    [-6, 6],
+    [12, 5],
+    [-4, -5],
   ];
   function groundFruit(x, y, a) {
-    blob(x, y + 11, 12, 2, "#bc894b");
+    blob(x, y + 6, 7, 2, "#bc894b");
     fruit(x, y, ripeRadius, 1, a);
   }
   const stemLength = (r) => 6 + r * 0.9;
@@ -750,13 +761,14 @@ export function createOrchard(scene) {
       kick = drop && impact > 0 ? Math.exp(-impact * 6) * sin(impact * 26) : 0;
     let X = bx + R(kick * 2),
       Y = by + R(kick * 4);
-    back(X, Y);
+    basketPart(back, X, Y);
     let pre = collected - (drop && !spill && impact >= 0 ? 1 : 0);
     let stack = pile;
-    for (let i = 0; i < min(4, pre); i++) {
-      let [u, v] = stack[i];
-      fruit(X + u, Y + v, ripeRadius, 1, (i - 2) * 0.33);
+    for (const a of item.visitor.basket(pre).slice().sort((a,b) => a.y - b.y)) {
+      fruit(X + a.x - 259, Y + a.y - 180, ripeRadius, 1, a.angle);
     }
+    const lifted = item.visitor.underRim();
+    if (lifted) fruit(lifted.x - 84, lifted.y - 15, ripeRadius, 1, lifted.angle);
     if (airborne && !spill) {
       let [ex, ey] = stack[min(3, pre)],
         dest = X + ex,
@@ -777,9 +789,12 @@ export function createOrchard(scene) {
       }
       fruit(cx, cy, ripeRadius, 1, rot);
     }
-    front(X, Y);
+    basketPart(front, X, Y);
+    for (const x of item.drops) {
+      if (x !== item.visitor.hiddenSlot()?.drop) groundFruit(x, item.visitor.dropY(x), -0.36);
+    }
     item.ground.forEach((n, i) => {
-      if (n) groundFruit(...spots[i], i % 2 ? 0.44 : -0.65);
+      if (n > Number(item.visitor.hiddenSlot() === i)) groundFruit(...spots[i], -0.36);
     });
     if (spill && airborne) {
       const [dx, dy] = spots[harvest.slot],
@@ -799,7 +814,7 @@ export function createOrchard(scene) {
           let h = v < 0.58 ? v / 0.58 : (v - 0.58) / 0.42;
           y -= 4 * h * (1 - h) * (v < 0.58 ? 11 : 3);
         }
-        blob(x, dy + 11, 5 + R(q * 7), 2, "#c79250");
+        blob(x, dy + 6, 4 + R(q * 3), 2, "#c79250");
       }
       let rest = harvest.slot % 2 ? 0.44 : -0.65;
       fruit(x, y, ripeRadius, 1, mix(-0.16, rest + dir * TAU, a * 0.16 + q * 0.62 + v * 0.22));
@@ -916,7 +931,7 @@ export function createOrchard(scene) {
       }
     }
   }
-  function frame(t, state, progress, hover) {
+  function frame(t, state, progress, hover, visitor) {
     const falling = harvest && t - harvest.t < 1.83;
     const mode = falling ? "fall" : state.ripe ? "ready" : "grow";
     if (mode !== previousMode) {
@@ -925,9 +940,9 @@ export function createOrchard(scene) {
     }
     const life = falling ? t - harvest.t : t - since;
     const count = falling ? harvest.stock + Number(!harvest.spill && life >= 0.57) : state.basket;
-    model = { ground: falling ? harvest.ground : state.ground };
+    model = { visitor, drops: state.drops, ground: falling ? harvest.ground : state.ground };
     tip = tree(t, falling || state.ripe ? 1 : progress, mode, life, count, hover);
     return tip;
   }
-  return { frame, act, digits, icon };
+  return { frame, act, digits, icon, drawOrange(canvas,x,y,angle) { target(canvas); fruit(x,y,ripeRadius,1,angle); } };
 }

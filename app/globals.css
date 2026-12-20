@@ -1467,6 +1467,8 @@ body.desktop-pomodoro-mini-body { background: transparent; }
 .orchard-body { display: grid; grid-template-columns: 52% 43%; gap: 3%; align-items: center; }
 .orchard-tree { position: relative; }
 .orchard-tree canvas { width: 100%; }
+.orchard-cat-layer { position: absolute; inset: 0; pointer-events: none; }
+.orchard-cat { width: 19%; height: 22%; z-index: 2; }
 .orchard-tree button { position: absolute; transform: translate(-50%, -50%); padding: 0; border: none; border-radius: 30%; background: transparent; cursor: pointer; touch-action: manipulation; }
 .orchard-tree button:focus-visible { outline: none; background: #ffda7155; }
 .orchard-bin { left: 75.43%; top: 83%; width: 27%; height: 22%; }
