@@ -7,6 +7,7 @@ const cl = (x) => max(0, min(1, x)),
   E = (x, a, b) => ease((x - a) / (b - a));
 const make = (width, height) =>
   Object.assign(document.createElement("canvas"), { width, height });
+const LOOK = 1.3;
 const BX = 259,
   GY = 200,
   origin = 84;
@@ -678,9 +679,12 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
       [3.82, 1.5],
       [5.03, 1.75], // back on four paws
       [6.2, 4.6], // whip round...
-      ["look", 0.75], // ...face the player with the prize
+      // ...face the player with the prize. Quick moves, slow tells: this
+      // stop is the player's clearest chance to notice the thief and tap it.
+      ["look", LOOK],
       [7.95, 4.6],
-      [Infinity, 2.4], // and scurry off
+      // Tiptoe off: brisk little steps, but slow enough to catch.
+      [Infinity, 1.3],
     );
     return steps;
   }
@@ -777,7 +781,7 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
               ? (q - 3.82) * 3.32
               : q < 7.95
                 ? turn * 12
-                : (q - 7.95) * 4,
+                : (q - 7.95) * 7,
       ) +
         12000) %
       4;
@@ -1096,7 +1100,7 @@ export function createVisitor(layer, orch, button, id, sheet, send) {
         stamp(stamps.bang, jump.x + 2, 152 - (u < 0.08 ? 3 : u < 0.16 ? 1 : 0), ink);
     }
     if (look) {
-      const k = F(cl(pet.beatTime / 0.75) * 4);
+      const k = F(cl(pet.beatTime / LOOK) * 4);
       if (k < 3 || F(T * 20) % 2)
         stamp(stamps.heart, R(pet.x) + 7, R(pet.y) - 37 - k, { ...ink, x: "#ff7d8f" });
     }
