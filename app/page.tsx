@@ -139,7 +139,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "2.33";
+const RELEASE_VERSION = "3.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -147,6 +147,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "3.33", title: "微风果园", highlights: [
+    { title: "风吹过橙子树", detail: "树梢随风轻摆，阳光在树干上晃动。专注时，枝头的橙花会陆续盛开。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-breeze.png" },
+  ], items: ["橙树添了层层枝叶、树皮纹理和随风飘落的叶片。", "摘下熟果时，枝条轻轻弹起，带动附近的叶片一起颤动。", "休息结束后，没摘的橙子仍会自动落下。"] },
   { version: "2.33", title: "橙子钟与一起听", highlights: [
     { title: "忘了摘，橙子也会自己落下", detail: "休息时可以直接点熟果。休息结束或跳过时，没摘的橙子会落进藤筐，下一轮从空树开始。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-orchard.png" },
     { title: "和 TA 一起听，保持原速", detail: "换歌时补偿加载时间，播放时过滤网络抖动，连续确认进度偏差后再校准。", crop: [79, 34, 20, 20.9], art: STUDY_RELEASE_ART },

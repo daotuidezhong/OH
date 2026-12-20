@@ -63,7 +63,7 @@ export function createOrchard(scene) {
     rand = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const palette = (s) => s.split(" ").map((x) => "#" + x);
   const leafP = palette("243c25 294928 355c2a 46752d 61902e 83ad35 a1c63c c7d94f e0e976");
-  const wood = palette("522c1b 713821 924721 b55e26 cd7937 ea9b4a ffca76");
+  const wood = palette("492c24 653927 864728 ac6034 cb8045 edaa5a ffd88d");
   function leaf(x, y, a, l, w, v = 3, bend = 0) {
     const u = cos(a),
       b = sin(a),
@@ -229,57 +229,119 @@ export function createOrchard(scene) {
     line(84, 160, 81, 168, wood[5]);
     line(99, 100, 111, 90, wood[4]);
   });
-  function crown(n, rx, ry, lit) {
-    const r = rand(n * 734 + 5),
-      cx = rx + 20,
-      cy = ry + 20;
-    return sprite(2 * cx, 2 * cy, () => {
-      for (let i = 0; i < 22; i++) {
-        let a = i * 2.4,
-          k = r() * 0.7;
-        blob(
-          cx + rx * k * cos(a),
-          cy + ry * k * sin(a),
-          rx * (0.38 + r() * 0.23),
-          ry * (0.36 + r() * 0.25),
-          leafP[1 + F(r() * 2)],
-        );
+  const greens = palette("203e32 285337 346836 46803a 60983b 84b43e accd4a d3e468 fff29c");
+  function blade(x, y, a, l, w, v, curve = 0) {
+    const u = cos(a),
+      b = sin(a),
+      side = u < 0 ? -1 : 1;
+    let X = R(x + l * u),
+      Y = R(y + l * b);
+    for (let j = F(min(y, Y) - w - 2); j <= max(y, Y) + w + 2; j++)
+      for (let i = F(min(x, X) - w - 2); i <= max(x, X) + w + 2; i++) {
+        let h = i - x,
+          k = j - y,
+          q = (u * h + b * k) / l;
+        if (q < 0 || q > 1) continue;
+        let s = sin(q * PI),
+          f = pow(s, 0.79) * w * (1.13 - 0.28 * q),
+          d = (-b * h + u * k) * side - curve * s;
+        if (abs(d) > f) continue;
+        let light = d < 0 ? 1 : 0;
+        if (q < 0.26) light--;
+        if (d > f - 0.85 || q < 0.08) light = -1;
+        if (d < 0.4 && d > -0.52 && q < 0.72) light = 2;
+        if (d < -f + 0.85 && q > 0.32 && q < 0.73 && v >= 5) light = 2;
+        dot(i, j, greens[clamp(v + light, 0, 8)]);
       }
+  }
+  const layers = [
+    [56, 75, 31, 24, 1],
+    [87, 70, 31, 35, 1],
+    [129, 53, 33, 27, 1],
+    [114, 93, 25, 18, 1],
+    [49, 96, 24, 17, 2],
+    [148, 46, 29, 18, 3],
+    [176, 56, 18, 13, 3],
+    [35, 75, 20, 18, 3],
+    [58, 55, 25, 21, 4],
+    [77, 82, 21, 14, 3],
+    [121, 66, 24, 16, 3],
+    [104, 42, 33, 23, 4],
+    [133, 32, 20, 14, 4],
+    [82, 35, 22, 15, 5],
+    [55, 90, 16, 12, 4],
+    [110, 90, 16, 11, 3],
+    [98, 56, 18, 14, 4],
+    [157, 40, 16, 12, 4],
+    [117, 25, 16, 11, 5],
+    [66, 44, 16, 11, 4],
+    [27, 86, 12, 10, 4],
+  ];
+  const clumps = layers.map(([x, y, w, h, v], i) => {
+    let rng = rand(178 * i + 943),
+      r = () => rng(),
+      tips = [];
+    let img = sprite(104, 96, () => {
+      let X = 52,
+        Y = 48;
+      for (let a = 0; a < TAU; a += 0.61) {
+        let dx = w * 0.57 * cos(a),
+          dy = h * 0.53 * sin(a);
+        blob(X + dx, Y + dy, w * (0.29 + 0.09 * r()), h * (0.28 + 0.1 * r()), greens[max(0, v - 3)]);
+      }
+      blob(X, Y - 2, w * 0.78, h * 0.71, greens[max(1, v - 2)]);
       let sprays = [];
-      for (let i = 0; i < (rx * ry) / 29; i++) {
-        let a = i * 2.4,
-          k = sqrt(r()),
-          dx = rx * k * cos(a),
-          dy = ry * k * sin(a);
-        sprays.push({ x: cx + dx, y: cy + dy, z: -dy / ry - (0.5 * dx) / rx + r() * 0.9, a });
+      for (let j = 0; j < (w * h) / 22; j++) {
+        let a = 2.4 * j,
+          d = sqrt(r()),
+          dx = w * d * cos(a),
+          dy = h * d * sin(a);
+        sprays.push({ dx, dy, a, d, z: -dy / h - (0.45 * dx) / w + r() * 0.4 });
       }
-      for (let { x, y, z, a } of sprays.sort((a, b) => a.z - b.z)) {
-        let v = clamp(R(2.9 + lit + z * 1.41), 1, 6),
-          t = a * 0.42 + r() * 3,
-          l = 7 + 6 * r();
-        for (let j = 0; j < 4; j++) {
-          let ang = t + j * 1.58 + r() * 0.3;
-          leaf(x, y, ang, R(l * (0.7 + 0.55 * r())), 2.4 + 1.8 * r(), clamp(v + F(r() * 2) - 1, 1, 6), r() * 2 - 1);
+      for (let { dx, dy, a, d, z } of sprays.sort((a, b) => a.z - b.z)) {
+        let k = clamp(R(v - 1 + z * 1.6 + r() * 0.85), 1, 6);
+        let dir = dx < 0 ? PI : 0,
+          angle = dir + (dx < 0 ? -1 : 1) * (0.68 + (dy / h) * 0.94 + r() * 0.51);
+        for (let j = -1; j <= 1; j++) {
+          let l = 8 + 5 * r(),
+            aa = angle + j * 0.89;
+          blade(X + dx * 0.84, Y + dy * 0.84, aa, l, l * 0.32, k, 1.1);
         }
       }
+      for (let j = 0; j < 5; j++) {
+        let a = j * 1.39 + i,
+          dx = cos(a) * w * 0.82,
+          dy = sin(a) * h * 0.74;
+        tips.push([dx, dy, a, 9 + 5 * r(), clamp(R(v + 0.7 - dy / h), 2, 6)]);
+      }
     });
+    return { x, y, img, tips };
+  });
+  function wind(t, x, y) {
+    const a = t - x * 0.007 + y * 0.002;
+    return 0.42 * sin(a * 2.2) + 0.25 * sin(a * 3.9) + 2.5 * pow(max(0, sin(a * 1.26)), 3);
   }
-  const clumps = [
-    [46, 84, 24, 20, -0.25],
-    [74, 104, 23, 15, -0.5],
-    [110, 80, 30, 26, 0],
-    [145, 59, 29, 21, -0.2],
-    [115, 108, 24, 15, -0.7],
-    [46, 56, 24, 20, 0.15],
-    [76, 40, 25, 23, 0.5],
-    [122, 32, 28, 19, 0.55],
-    [172, 52, 24, 19, 0.35],
-    [37, 97, 19, 18, 0.05],
-    [69, 77, 26, 18, 0.3],
-    [112, 67, 24, 16, 0.4],
-    [93, 42, 22, 20, 0.65],
-    [147, 43, 19, 15, 0.75],
-  ].map(([x, y, w, h, l], i) => ({ x: x - w - 20, y: y - h - 20, img: crown(i + 1, w, h, l) }));
+  function crownLayer(i, t, p, kick) {
+    const { x, y, img, tips } = clumps[i],
+      f = wind(t, x, y),
+      b = kick * max(0, (x - 80) / 96);
+    const X = R(x + f * (1.25 - y / 133) + b * 0.4),
+      Y = R(y + sin(t * 2.2 + i) * 0.5 + f * 0.38 + b);
+    draw(img, X - 52, Y - 48);
+    for (let [dx, dy, a, l, v] of tips) {
+      let twist = sin(t * 3.7 - a + i) * 0.1 + wind(t, x + dx, y + dy) * 0.09 + b * 0.07;
+      blade(X + dx, Y + dy, a + twist, l, 3.7, v, 1);
+      blade(X + dx, Y + dy, a + 0.91 + twist * 0.76, l * 0.83, 3, v - 1, 0.75);
+    }
+    if (i >= 7 && i % 2 === 0 && p > 0.012 && p < 0.48) {
+      let q = p - (i % 5) * 0.014;
+      if (q > 0) {
+        g.globalAlpha = 1 - ease(q, 0.28, 0.41);
+        blossom(X - 3, Y + 1, q, 0.43, true);
+        g.globalAlpha = 1;
+      }
+    }
+  }
   const meadow = sprite(232, 206, () => {
     let r = rand(41);
     for (let i = 0; i < 40; i++) {
@@ -412,7 +474,7 @@ export function createOrchard(scene) {
         else if (d < 1 + (0.85 / min(b, l * 0.5)) * 2.2) dot(x + i, y + j, "#946539");
       }
   }
-  function blossom(x, y, q, r = 1, slow = false) {
+  function blossom(x, y, q, r = 1, focusTime = false) {
     let o = ease(q, 0.052, 0.165);
     if (q < 0.07) {
       let a = R(1 + r * ease(q, 0.002, 0.06) * 5);
@@ -424,7 +486,7 @@ export function createOrchard(scene) {
     }
     let count = 0;
     for (let i = 0; i < 5; i++) {
-      let t = (q - (0.22 + [0.027, 0.0, 0.061, 0.036, 0.012][i])) / (slow ? 0.0013 : 0.132),
+      let t = (q - (0.22 + [0.027, 0.0, 0.061, 0.036, 0.012][i])) / (focusTime ? 0.0013 : 0.132),
         a = (i * TAU) / 5 - 1.5,
         l = (6 + 5 * o) * r,
         b = (1.9 + 1.55 * o) * r;
@@ -506,17 +568,83 @@ export function createOrchard(scene) {
     leaf(66, 105, -3.51, 14, 4, 4, -2);
     leaf(63, 100, -1.1, 9, 3, 5, 0);
   });
-  function canopy(t) {
+  function canopy(t, p, kick) {
     draw(lawn, 0, 0);
+    for (let i = 0; i < 4; i++) crownLayer(i, t, p, kick);
     draw(trunk, 0, 0);
-    let gust = 0.31 + 0.69 * max(0, sin(t * 1.35));
-    for (let i = 0; i < clumps.length; i++) {
-      let c = clumps[i],
-        w = sin(t * 2.3 + i * 0.58) + sin(t * 3.3 + i) * 0.27;
-      draw(c.img, c.x + R(w * 1.48 * gust), c.y + R(0.63 * gust * cos(t * 2.32 + i * 0.7)));
-    }
+    for (let i = 4; i < clumps.length; i++) crownLayer(i, t, p, kick);
     draw(woodwork, 0, 0);
+    for (let [x, y, d] of [
+      [79, 120, -1],
+      [108, 109, 1],
+      [132, 82, 1],
+      [61, 100, -1],
+      [101, 63, 1],
+      [39, 106, -1],
+      [157, 58, 1],
+      [92, 29, 1],
+      [53, 69, -1],
+    ]) {
+      let w = wind(t, x, y),
+        a = w * 0.086 + sin(t * 3 + x) * 0.09;
+      let u = x + d * 10 + w * 0.85,
+        v = y + sin(x) * 5 + w * 0.65;
+      line(x, y, u, v, wood[1]);
+      for (let k = 0; k < 3; k++)
+        blade(u, v, (d < 0 ? PI : 0) + d * (-0.59 + k * 0.84 + a), 11 + k * 1.4, 3.9, 4 + (k % 2), 1);
+    }
+    // Sunlit bark on the west face, with a small recessed knot.
+    for (let [x, y, X, Y, v] of [
+      [80, 163, 77, 153, 4],
+      [76, 151, 81, 137, 5],
+      [79, 153, 82, 160, 2],
+      [90, 156, 88, 145, 1],
+      [87, 129, 95, 115, 4],
+      [89, 128, 92, 122, 5],
+      [81, 169, 67, 178, 5],
+      [82, 174, 77, 181, 4],
+      [87, 173, 82, 181, 2],
+      [99, 160, 96, 149, 1],
+      [95, 171, 104, 177, 4],
+      [84, 132, 80, 146, 3],
+    ]) {
+      line(x, y, X, Y, wood[v]);
+    }
+    blob(86, 151, 3, 5, wood[2]);
+    blob(86, 152, 2, 4, wood[4]);
+    blob(86, 151, 2, 3, wood[1]);
+    blob(86, 152, 1, 2, wood[2]);
+    for (let [x, y] of [
+      [81, 139],
+      [79, 146],
+      [90, 124],
+      [103, 108],
+      [76, 174],
+      [87, 168],
+      [56, 184],
+      [113, 181],
+      [98, 175],
+    ]) {
+      let a = wind(t, x, y);
+      g.globalAlpha = 0.27 + 0.22 * sin(t * 2.3 + x);
+      blob(x + a, y, 3, 1, "#ffdc77");
+      box(x + 1 + a, y - 3, 2, 1, "#fff299");
+    }
+    g.globalAlpha = 1;
+    for (let j = 0; j < 3; j++) {
+      let q = ((t + j * 3.35) % 10) / 4.3;
+      if (q >= 1) continue;
+      let x = [35, 129, 52][j] + sin(q * 10) * 9 + q * 18,
+        y = [93, 84, 102][j];
+      g.globalAlpha = 1 - ease(q, 0.86, 1);
+      blade(x, mix(y, 177, q), q * 6 + j, 8, 1 + abs(cos(q * 11)) * 2, 5, 0.7);
+      g.globalAlpha = 1;
+    }
     draw(meadow, 0, 0);
+    for (let x of [24, 33, 51, 61, 114, 131, 139]) {
+      let a = wind(t, x, 171) * 0.09;
+      for (let j = 0; j < 3; j++) blade(x, 183 + sin(x) * 2, -2.53 + j * 0.74 + a, 6 + 4 * cos(j + x), 1.5, 4 + j, 0);
+    }
   }
   const bx = 175,
     by = 165,
@@ -534,23 +662,23 @@ export function createOrchard(scene) {
   }
   const stemLength = (r) => 6 + r * 0.9;
   function branchX(t) {
-    const ft = F(t * 12) / 12;
+    const ft = F(t * 30) / 30;
     return 174 + R(sin(ft * 2.7) * 0.97 + sin(ft * 4) * 0.4);
   }
   function tree(t, p, mode, life, collected, hover) {
     target(scene);
     g.clearRect(0, 0, 232, 206);
-    let ft = F(t * 12) / 12,
+    let ft = F(t * 30) / 30,
       done = mode === "done",
       drop = mode === "fall",
       ready = mode === "ready";
-    canopy(ft);
+    canopy(t, p, drop && life > 0.14 ? 4 * sin((life - 0.14) * 19) * Math.exp(-4 * (life - 0.14)) : 0);
     let mass = ease(p, 0.23, 0.93),
       breeze = sin(ft * 2.7) * 0.97 + sin(ft * 4) * 0.4;
     let bend = mass * 9 + breeze,
       angle = 0.02 * sin(ft * 3.2);
     if (ready) {
-      let a = F(life * 16) / 16;
+      let a = F(life * 30) / 30;
       angle =
         0.21 * sin(5.4 * a) * (0.69 + 0.31 * cos(a * 2.7)) +
         0.065 * sin(10.8 * a) +
@@ -589,7 +717,11 @@ export function createOrchard(scene) {
       airborne = drop && life >= 0.14;
     if (active && !airborne) {
       line(x, y, cx + r * 0.88 * sin(angle), cy - r * 0.88 * cos(angle), "#4d541d", 2);
-      if (p < 0.418) blossom(x, y + 8, p, 1.18, true);
+      if (p < 0.418) {
+        g.globalAlpha = 1 - ease(p, 0.335, 0.412);
+        blossom(x, y + 8, p, 1.18, true);
+        g.globalAlpha = 1;
+      }
       if (p > 0.24) fruit(cx, cy, r, p, angle, ready ? clamp(((life % 3.6) - 0.09) / 0.6) : 0);
       if (p > 0.079 && p < 0.275) {
         let z = (((p - 0.079) * 1500) % 62) / 6;
