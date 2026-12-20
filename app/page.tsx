@@ -140,7 +140,7 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
-const RELEASE_VERSION = "4.33";
+const RELEASE_VERSION = "5.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -148,6 +148,9 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "5.33", title: "小猫偷橙子更灵巧", highlights: [
+    { title: "叼到橙子，先回头看你一眼", detail: "小猫的动作改成像素游戏的节奏：蹲一下再扒上筐沿，咬住时停顿一下，转身后叼着橙子看你，再踮着脚溜走。它停下来看你时，正好点它。", crop: [25, 0.1, 63, 99.8], art: "/game/release-cat-look.png" },
+  ], items: ["站起、探身、转身都更利落，不再慢吞吞地匀速转动。", "被吓到时会原地跳起、落地扬起尘土，再一溜烟跑开。", "叼走橙子后的离开速度放缓，仍有十几秒可以把它吓跑、捡回橙子。"] },
   { version: "4.33", title: "果园里的小偷", highlights: [
     { title: "小猫叼着橙子溜走啦", detail: "休息的 5 分钟里，你选中的小猫偶尔会来果园。趁它还没跑远，点一下它，再捡回掉在地上的橙子。", crop: [5, 0.1, 63, 99.8], art: "/game/release-orange-cat.png" },
   ], items: ["每次休息最多来一次，只叼一颗还没收集的橙子。", "小猫会趴在筐沿叼果，也会低头捡地上的橙子。", "橙子被叼走后，筐里剩下的果实会滚落到空位。"] },
