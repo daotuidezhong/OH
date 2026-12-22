@@ -149,7 +149,7 @@ const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
 const MUSIC_VOLUME_KEY = "oh-music-volume";
 const SOUND_ENABLED_KEY = "oh-sound-enabled";
-const RELEASE_VERSION = "5.33";
+const RELEASE_VERSION = "6.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -157,6 +157,10 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "6.33", title: "小屋有了声音", highlights: [
+    { title: "推开门，听见小屋的声音", detail: "进出院子有开门声，浇水能听见水珠洒落，买东西时收银机会“叮”地一响。想安静一会儿，点右上角的小喇叭就能关掉。", crop: [54.7, 4, 39.6, 44] },
+    { title: "摸摸小猫，它会蹭蹭你", detail: "点一下小猫，它会眯起眼蹭一蹭，头上冒出小爱心。没被选中的小猫，也会自己在屋里散散步。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-cat-pet.png" },
+  ], items: ["点一下小猫，它会眯起眼蹭蹭你，头上冒出像素小爱心。", "没被选中的小猫也会自己在屋里散散步。", "音乐和提示音整体调轻，唱片音量会记住你上次的设置。", "调酒书等处的小字放大，竖屏时可以左右滑动看完整间小屋。", "橙子钟的今日次数会在零点归零，种子仓库可以按 Esc 关闭。"] },
   { version: "5.33", title: "小猫偷橙子更灵巧", highlights: [
     { title: "叼到橙子，先回头看你一眼", detail: "小猫的动作改成像素游戏的节奏：蹲一下再扒上筐沿，咬住时停顿一下，转身后叼着橙子看你，再踮着脚溜走。它停下来看你时，正好点它。", crop: [25, 0.1, 63, 99.8], art: "/game/release-cat-look.png" },
   ], items: ["站起、探身、转身都更利落，不再慢吞吞地匀速转动。", "被吓到时会原地跳起、落地扬起尘土，再一溜烟跑开。", "叼走橙子后的离开速度放缓，仍有十几秒可以把它吓跑、捡回橙子。"] },
