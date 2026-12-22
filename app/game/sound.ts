@@ -1,5 +1,6 @@
-// Small synthesised effects, so no audio files are needed. All of them are meant to sit under the music.
-export type SoundName = "step" | "plant" | "water" | "harvest" | "buy" | "purr";
+// Small effects, all meant to sit under the music. Most are synthesised; water, door and register are CC0
+// recordings credited in public/game/sounds/CREDITS.md.
+export type SoundName = "step" | "plant" | "water" | "harvest" | "buy" | "door" | "chime" | "purr";
 
 const EFFECTS_VOLUME = .3;
 
@@ -61,12 +62,35 @@ function hiss(filter: BiquadFilterType, frequency: number, delay: number, length
   source.stop(at + length + .02);
 }
 
+const samples = new Map<string, Promise<AudioBuffer>>();
+
+function sample(file: string, volume: number) {
+  const { audio, target } = getOutput();
+  let loading = samples.get(file);
+  if (!loading) {
+    loading = fetch(`/game/sounds/${file}.wav`)
+      .then((response) => { if (!response.ok) throw new Error(`Missing sound: ${file}`); return response.arrayBuffer(); })
+      .then((data) => audio.decodeAudioData(data));
+    samples.set(file, loading);
+  }
+  loading.then((buffer) => {
+    const source = audio.createBufferSource();
+    const gain = audio.createGain();
+    source.buffer = buffer;
+    gain.gain.value = volume;
+    source.connect(gain).connect(target);
+    source.start();
+  }).catch(() => samples.delete(file)); // Stay quiet this time and try loading again on the next play.
+}
+
 const SOUNDS: Record<SoundName, () => void> = {
   step: () => hiss("lowpass", 420, 0, .06, .16),
   plant: () => { hiss("lowpass", 700, 0, .12, .3); tone(220, .05, .12, .2, 150); },
-  water: () => { hiss("bandpass", 2600, .18, .6, .18); [.25, .41, .57].forEach((delay) => tone(900, delay, .07, .08, 1500)); },
+  water: () => sample("water", .5),
   harvest: () => [523, 659, 784].forEach((note, index) => tone(note, index * .08, .16, .2)),
-  buy: () => { tone(988, 0, .08, .18); tone(1319, .08, .2, .18); },
+  buy: () => sample("register", .35),
+  door: () => sample("door", .35),
+  chime: () => { tone(988, 0, .08, .18); tone(1319, .08, .2, .18); },
   purr: () => { for (let index = 0; index < 22; index += 1) hiss("lowpass", index % 14 < 7 ? 190 : 150, index * .06, .05, .5); },
 };
 

@@ -2506,7 +2506,7 @@ export default function Home() {
     setSoundOn(next);
     setSoundEnabled(next);
     try { window.localStorage.setItem(SOUND_ENABLED_KEY, next ? "1" : "0"); } catch { /* 记不住也没关系，下次还是开着 */ }
-    if (next) playSound("buy");
+    if (next) playSound("chime");
     setToast(next ? "小屋音效已打开" : "小屋音效已关闭");
   }
 
@@ -3312,6 +3312,7 @@ export default function Home() {
     haltWalk();
     setWalking(false);
     setSceneTransition(true);
+    playSound("door");
     window.setTimeout(() => {
       setGame((current) => ({
         ...current,
