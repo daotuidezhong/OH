@@ -4,8 +4,8 @@
 export type StudySound = "door" | "pat";
 
 export const STUDY_SOUNDS: Record<StudySound, { src: string; volume: number }> = {
-  door: { src: "/study/sounds/oink.mp3", volume: 0.85 },
-  pat: { src: "/study/sounds/meow.mp3", volume: 0.8 },
+  door: { src: "/study/sounds/oink.mp3", volume: 0.42 },
+  pat: { src: "/study/sounds/meow.mp3", volume: 0.4 },
 };
 
 const loaded: Partial<Record<StudySound, HTMLAudioElement>> = {};

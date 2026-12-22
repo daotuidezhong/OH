@@ -161,6 +161,24 @@ export const CAT_STATUS_ANIMATIONS: Record<CatStatusId, { name: string; frames: 
   },
 };
 
+// Being stroked: eyes shut, a few whole-pixel nudges into the hand, then a look round.
+export const CAT_PET_FRAMES: CatAnimationFrame[] = [
+  { pose: "idle", duration: t(1), y: 1 },
+  { pose: "yawn", frame: 0, duration: t(3) },
+  { pose: "yawn", frame: 0, duration: t(2), x: 3 },
+  { pose: "yawn", frame: 0, duration: t(2), y: 1 },
+  { pose: "yawn", frame: 0, duration: t(2), x: 3 },
+  { pose: "yawn", frame: 0, duration: t(4), y: 1 },
+  { pose: "idle", duration: t(3) },
+];
+// A sleeping cat stays asleep and only shifts a little.
+export const CAT_PET_SLEEP_FRAMES: CatAnimationFrame[] = [
+  { pose: "sleep", duration: t(3), y: 1 },
+  { pose: "sleep", duration: t(4) },
+  { pose: "sleep", duration: t(3), y: 1 },
+  { pose: "sleep", duration: t(6) },
+];
+
 const STATUS_LEVELS: Record<CatStatusId, { energy: CatStatLevel; sleepiness: CatStatLevel }> = {
   "high-low": { energy: "high", sleepiness: "low" },
   "high-medium": { energy: "high", sleepiness: "medium" },

@@ -228,3 +228,8 @@ export function orchardCat(state: PomodoroState, action: CatAction, now: number)
       return { ...state, carrying: undefined };
   }
 }
+
+/** A new day starts at zero finished cycles; a timer that is still running keeps going. */
+export function rollPomodoroDay(state: PomodoroState, today: string): PomodoroState {
+  return state.todayDate === today ? state : { ...state, todayDate: today, todayCycles: 0 };
+}

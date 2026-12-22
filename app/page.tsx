@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
 import NowPlaying from "./game/NowPlaying";
@@ -12,6 +12,9 @@ import { CHRISTMAS_FURNITURE_ASSETS, CHRISTMAS_GARLAND_BULBS, CHRISTMAS_MUSIC, C
 import { cropItems, EMPTY_FARM, formatCookingTime, formatGrowTime, getCookingProgress, getCropProgress, getCropStage, INITIAL_PRODUCE, INITIAL_SEEDS, waterUnwateredPlots, type CropId, type CropPlotState, type ProduceInventory, type SeedInventory } from "./game/farm";
 import { clampFurniturePosition, clampToScene, furnitureFootprintAt, getWalkPath, ROOM_FIXED_OBSTACLES, YARD_OBSTACLES, type FurnitureFootprint, type Rect, type SceneId } from "./game/scene";
 import {
+  CAT_ANIMATION_TICK_MS,
+  CAT_PET_FRAMES,
+  CAT_PET_SLEEP_FRAMES,
   CAT_STATUS_ANIMATIONS,
   getCatStatLevel,
   getCatStatus,
@@ -32,6 +35,9 @@ import { getFeedingDockOffset } from "./game/feeding-pose";
 import { furnitureCollision, useRoomDepth } from "./game/room-depth";
 import { launchRewardFlight } from "./game/reward-flight";
 import { planWalk, sampleWalk } from "./game/walk-motion";
+import { catFootprint, pickStrollPath, planStroll, STROLL_SETTLE_TICKS } from "./game/cat-stroll";
+import { playSound, setSoundEnabled } from "./game/sound";
+import { BACKGROUND_MUSIC_VOLUME, parseSavedLevel, POMODORO_CHIME_VOLUME, toPlaybackVolume } from "./game/volume";
 import OrangeClock from "./game/OrangeClock";
 import PixelIcon, { type PixelIconName } from "./game/PixelIcon";
 import StudyRoom, { type MusicLink, type MusicNow, type MusicTiming, type PomodoroLink, type StudyBridge } from "./study/StudyRoom";
@@ -49,6 +55,7 @@ import {
   POMODORO_FOCUS_MS,
   POMODORO_REWARD,
   resetPomodoro,
+  rollPomodoroDay,
   settlePomodoro,
   harvestOrange,
   skipPomodoroBreak,
@@ -140,6 +147,8 @@ type GameState = {
 
 const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
+const MUSIC_VOLUME_KEY = "oh-music-volume";
+const SOUND_ENABLED_KEY = "oh-sound-enabled";
 const RELEASE_VERSION = "5.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
@@ -555,7 +564,7 @@ const FURNITURE_ART_BOUNDS: Record<string, readonly [left: number, right: number
   fishScratcher: [.04, .97, .46, .96], flowerStool: [.04, .96, .16, .96], teaCart: [.06, .95, .14, .97], yarnBasket: [.08, .92, .23, .96],
 };
 
-// Button widths from globals.css as clamp(min px, vw, max px); keep the two in step.
+// Button widths from globals.css as clamp(min px, % of the room width, max px); keep the two in step.
 const FURNITURE_CSS_WIDTHS: Record<string, readonly [min: number, vw: number, max: number]> = {
   rug: [126, 16.8, 273], plant: [82, 9.5, 165], lamp: [82, 9.5, 165],
   catbed: [130, 16, 265], strawberrybed: [130, 16, 265], moonbed: [130, 16, 265],
@@ -565,14 +574,21 @@ const FURNITURE_CSS_WIDTHS: Record<string, readonly [min: number, vw: number, ma
   fishScratcher: [90, 10, 170], flowerStool: [90, 10, 170], teaCart: [115, 14, 235], yarnBasket: [90, 10, 170],
 };
 
+// The room fills the window, except in portrait where it keeps its shape and scrolls sideways.
+function roomViewSize() {
+  if (typeof window === "undefined" || !window.innerWidth) return { width: 1600, height: 900 };
+  const room = document.querySelector<HTMLElement>(".game-room");
+  return room?.clientWidth ? { width: room.clientWidth, height: room.clientHeight } : { width: window.innerWidth, height: window.innerHeight };
+}
+
 // Mirrors the .placed-furniture CSS: the button width above, capped at the FURNITURE_SIZES width;
-// the square artwork is capped at 230px and the FURNITURE_SIZES height. The room fills the
-// viewport, so the result is in room percentages. The same numbers are used when loading a
+// the square artwork is capped at 230px and the FURNITURE_SIZES height. The
+// result is in room percentages. The same numbers are used when loading a
 // save and while dragging, so a spot that is allowed while dragging stays allowed on reload.
 function furnitureVisual(id: string): Rect {
   const [widthLimit, heightLimit, anchor] = FURNITURE_SIZES[id];
   const [minWidth, vw, maxWidth] = FURNITURE_CSS_WIDTHS[id] ?? [86, 10, 180];
-  const room = typeof window === "undefined" || !window.innerWidth ? { width: 1600, height: 900 } : { width: window.innerWidth, height: window.innerHeight };
+  const room = roomViewSize();
   const button = Math.min(Math.max(minWidth, room.width * vw / 100), maxWidth, room.width * widthLimit / 100);
   const side = Math.min(button, 230, room.height * heightLimit / 100);
   const [left, right, top, bottom] = FURNITURE_ART_BOUNDS[id] ?? [0, 1, 0, 1];
@@ -713,6 +729,10 @@ function getStatusPoseAsset(cat: (typeof pets)[number], frame: CatAnimationFrame
 // Energetic cats sometimes take a real short stroll instead of pacing on the spot.
 const WANDER_CHANCE = { high: .55, medium: .2, low: 0 } as const;
 const WANDER_COOLDOWN_MS = 12_000;
+const ROOMMATE_STROLL_CHECK_MS = 4000;
+const ROOMMATE_STROLL_COOLDOWN_MS = 15_000;
+// Roommates share one clock; the offsets keep them from grooming in unison.
+const ROOMMATE_CLOCK_OFFSET: Record<PetId, number> = { mitao: 0, doubao: 320, xueqiu: 640 };
 // Idle breathing: the chest rests low for BREATH_REST_MS, then rises for BREATH_RISE_MS.
 const BREATH_REST_MS = 18 * 90;
 const BREATH_RISE_MS = 10 * 90;
@@ -721,6 +741,10 @@ const WALK_SETTLE_MS = 2 * 90;
 
 function isBreathRising(now: number) {
   return now % (BREATH_REST_MS + BREATH_RISE_MS) >= BREATH_REST_MS;
+}
+
+function PetHearts() {
+  return <span className="cat-hearts" aria-hidden="true">{[18, 12, 15].map((size, index) => <PixelIcon key={index} name="heart" size={size} />)}</span>;
 }
 
 export default function Home() {
@@ -779,6 +803,11 @@ export default function Home() {
   const [statusIdle, setStatusIdle] = useState(true);
   const [statusTransition, setStatusTransition] = useState<CatAnimationFrame[] | null>(null);
   const [statusTransitionTarget, setStatusTransitionTarget] = useState<CatStatusId | null>(null);
+  const [petting, setPetting] = useState<{ id: PetId; asleep: boolean; frame: number; serial: number } | null>(null);
+  const [roommateWalks, setRoommateWalks] = useState<Partial<Record<PetId, { direction: WalkDirection; frame: number; walking: boolean }>>>({});
+  const strolls = useRef(new Map<PetId, { point: Point; timer: number }>());
+  const lastStrollAt = useRef(0);
+  const tapDeferred = useRef(false);
   const [resting, setResting] = useState(false);
   const [sleepRemainingMs, setSleepRemainingMs] = useState(0);
   const [sleepNow, setSleepNow] = useState(Date.now());
@@ -811,7 +840,8 @@ export default function Home() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [backgroundPlaying, setBackgroundPlaying] = useState(false);
   const [forestOpen, setForestOpen] = useState(false);
-  const [volume, setVolume] = useState(.7);
+  const [volume, setVolume] = useState(() => parseSavedLevel(typeof window === "undefined" ? null : window.localStorage.getItem(MUSIC_VOLUME_KEY)));
+  const [soundOn, setSoundOn] = useState(true);
   const [playMode, setPlayMode] = useState<PlayMode>(() => {
     if (typeof window === "undefined") return "loop";
     const saved = window.localStorage.getItem(PLAY_MODE_KEY);
@@ -1051,6 +1081,9 @@ export default function Home() {
       window.sessionStorage.removeItem("oh-backup-imported");
       queueMicrotask(() => setToast("备份已完整导入，Windows 数据已在这台电脑恢复"));
     }
+    const savedSoundOn = window.localStorage.getItem(SOUND_ENABLED_KEY) !== "0";
+    setSoundOn(savedSoundOn);
+    setSoundEnabled(savedSoundOn);
     setReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -1065,7 +1098,8 @@ export default function Home() {
       setDateLabel(now.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" }));
       setGame((current) => {
         const streak = getJournalStreak(current.lastCheckin, current.streak, date);
-        return streak === current.streak ? current : { ...current, streak };
+        const pomodoro = rollPomodoroDay(current.pomodoro, date);
+        return streak === current.streak && pomodoro === current.pomodoro ? current : { ...current, streak, pomodoro };
       });
     };
     const timer = window.setInterval(syncDate, 30_000);
@@ -1089,13 +1123,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
+    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume);
   }, [volume]);
 
   useEffect(() => {
     const audio = backgroundAudioRef.current;
     if (!audio) return;
-    audio.volume = .12;
+    audio.volume = BACKGROUND_MUSIC_VOLUME;
     const playOnFirstInteraction = (event: Event) => {
       if (!event.isTrusted || (event.target instanceof Element && event.target.closest(".christmas-music-toggle"))) return;
       if (backgroundEnabled.current && musicSource.current === "background" && audio.paused) {
@@ -1552,13 +1586,13 @@ export default function Home() {
     const chance = WANDER_CHANCE[getCatStatLevel(game.energy)];
     // Only stroll from a calm idle on the floor, never in the middle of a status animation.
     if (!chance || !ready || !statusIdle || game.scene !== "room" || game.catFurniture || overlay || decorating || sceneTransition || dragging
-      || feedingBusy || walking || resting || lounging || wakingUp || scratching || !canPetMove(game.energy)) return;
+      || feedingBusy || petting || walking || resting || lounging || wakingUp || scratching || !canPetMove(game.energy)) return;
     const cooldown = Math.max(0, WANDER_COOLDOWN_MS - (Date.now() - lastWanderAt.current));
     const timer = window.setTimeout(() => {
       if (Math.random() < chance) wanderNearby();
     }, cooldown + 2000 + Math.random() * 3000);
     return () => window.clearTimeout(timer);
-  }, [decorating, dragging, feedingBusy, game.catFurniture, game.energy, game.pet, game.scene, lounging, overlay, ready, resting, sceneTransition, scratching, statusIdle, wakingUp, walking]);
+  }, [decorating, dragging, feedingBusy, game.catFurniture, game.energy, game.pet, game.scene, lounging, overlay, petting, ready, resting, sceneTransition, scratching, statusIdle, wakingUp, walking]);
 
   useEffect(() => {
     if (!wakingUp) return;
@@ -1640,7 +1674,9 @@ export default function Home() {
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOverlay(null);
+      if (event.key !== "Escape") return;
+      setOverlay(null);
+      setSeedStorageOpen(false);
     };
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
@@ -1762,10 +1798,11 @@ export default function Home() {
   const desktopPomodoroAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.pomodoro);
   const desktopDataAvailable = typeof window !== "undefined" && Boolean(window.gameUpdater?.storage.exportBackup);
   const statusFrames = statusTransition ?? CAT_STATUS_ANIMATIONS[catStatus].frames;
-  const currentStatusFrame: CatAnimationFrame = statusIdle
+  const pettingFrame = petting && (petting.asleep ? CAT_PET_SLEEP_FRAMES : CAT_PET_FRAMES)[petting.frame];
+  const currentStatusFrame: CatAnimationFrame = petting?.id === game.pet && pettingFrame ? pettingFrame : statusIdle
     ? { pose: catStatus === "low-high" ? "sleep" : "idle", duration: STATUS_IDLE_MS }
     : statusFrames[statusFrame] ?? statusFrames[0];
-  const showingIdle = !feedingBusy && !walking && !resting && !lounging && !wakingUp && !scratching && currentStatusFrame.pose === "idle";
+  const showingIdle = !petting && !feedingBusy && !walking && !resting && !lounging && !wakingUp && !scratching && currentStatusFrame.pose === "idle";
   const statusAsset = getStatusPoseAsset(pet, currentStatusFrame, showingIdle && breathRising);
   const walkSheetFrame = (walkFrame + WALK_REST_FRAME[direction]) % 4;
   const wakeSequenceAssets = [pet.sleep, pet.wake, ...WAKE_YAWN_SEQUENCE.map((frame) => pet.wakeYawnFrames[frame]), pet.idle];
@@ -1889,7 +1926,7 @@ export default function Home() {
         oscillator.type = "triangle";
         oscillator.frequency.value = frequency;
         gain.gain.setValueAtTime(.0001, startsAt);
-        gain.gain.exponentialRampToValueAtTime(.28, startsAt + .02);
+        gain.gain.exponentialRampToValueAtTime(POMODORO_CHIME_VOLUME, startsAt + .02);
         gain.gain.exponentialRampToValueAtTime(.0001, startsAt + .32);
         oscillator.connect(gain);
         gain.connect(audioContext.destination);
@@ -2184,6 +2221,7 @@ export default function Home() {
         [stockId]: current.ingredientInventory[stockId] + ingredient.packageAmount * purchaseQuantity,
       },
     }));
+    playSound("buy");
     setToast(`获得${ingredient.name}${formatIngredientAmount(ingredient.packageAmount * purchaseQuantity, ingredient.unit)}`);
     window.setTimeout(() => {
       ingredientPurchaseLock.current = false;
@@ -2458,6 +2496,20 @@ export default function Home() {
     if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
   }
 
+  function changeVolume(level: number) {
+    setVolume(level);
+    try { window.localStorage.setItem(MUSIC_VOLUME_KEY, String(level)); } catch { /* 记不住也没关系，下次还是默认音量 */ }
+  }
+
+  function toggleSound() {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    try { window.localStorage.setItem(SOUND_ENABLED_KEY, next ? "1" : "0"); } catch { /* 记不住也没关系，下次还是开着 */ }
+    if (next) playSound("buy");
+    setToast(next ? "小屋音效已打开" : "小屋音效已关闭");
+  }
+
   function toggleBackgroundMusic() {
     const audio = backgroundAudioRef.current;
     if (!audio) return;
@@ -2704,7 +2756,133 @@ export default function Home() {
     setCurrentTrack(null);
   }
 
-  function moveCat(event: React.PointerEvent<HTMLDivElement>) {
+  // Scene buttons act on pointer down. A key press, or a tap in the scrolling portrait room, only arrives as a click.
+  function isDeferredActivation(event: React.MouseEvent) {
+    return event.detail === 0 || tapDeferred.current;
+  }
+
+  function onActivate(action: () => void) {
+    return (event: React.MouseEvent) => { if (isDeferredActivation(event)) action(); };
+  }
+
+  function handleRoomPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    const scroller = event.currentTarget.parentElement;
+    // Where the room scrolls sideways, wait for the click so that a swipe does not press what is under the finger.
+    tapDeferred.current = event.pointerType === "touch" && !decorating && Boolean(scroller && scroller.scrollWidth > scroller.clientWidth + 1);
+    if (tapDeferred.current || strokeCat(event)) event.stopPropagation();
+  }
+
+  function handleRoomClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (tapDeferred.current && strokeCat(event)) event.stopPropagation();
+  }
+
+  // Cats let clicks through to the scene, so find the one drawn on top under the pointer.
+  function strokeCat(event: React.MouseEvent) {
+    if (game.scene !== "room" || decorating || overlay || sceneTransition || feedingRef.current.phase !== "IDLE") return false;
+    const target = event.target as HTMLElement;
+    if (target.closest(".food-bowl, .christmas-window")) return false;
+    const inFront = Number(target.closest<HTMLElement>("[data-scene-depth]")?.style.zIndex ?? 0);
+    const cats = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-pet-id]"))
+      .sort((a, b) => Number(b.style.zIndex) - Number(a.style.zIndex));
+    const touched = cats.find((cat) => {
+      const bounds = cat.querySelector(".cat-base")?.getBoundingClientRect();
+      if (!bounds || Number(cat.style.zIndex) < inFront) return false;
+      const x = (event.clientX - bounds.left) / bounds.width;
+      const y = (event.clientY - bounds.top) / bounds.height;
+      return x > .15 && x < .9 && y > (cat.querySelector(".cat-pose-sleep") ? .45 : .22) && y < .95;
+    });
+    const id = touched?.dataset.petId as PetId | undefined;
+    if (!id || id === game.pet && (walking || resting || wakingUp || scratching || headShaking)) return false;
+    haltStroll(id);
+    const asleep = Boolean(touched?.querySelector(".cat-pose-sleep"));
+    if (id === game.pet && !asleep) resetStatusAnimation();
+    playSound("purr");
+    setPetting((current) => ({ id, asleep, frame: 0, serial: (current?.serial ?? 0) + 1 }));
+    return true;
+  }
+
+  // Put a strolling roommate back at rest where it is on screen.
+  function haltStroll(id: PetId) {
+    const stroll = strolls.current.get(id);
+    if (!stroll) return;
+    window.clearInterval(stroll.timer);
+    strolls.current.delete(id);
+    lastStrollAt.current = Date.now();
+    setGame((current) => ({ ...current, petPositions: { ...current.petPositions, [id]: stroll.point } }));
+    setRoommateWalks((current) => current[id] ? { ...current, [id]: { ...current[id], walking: false } } : current);
+  }
+
+  function startStroll(id: PetId) {
+    const room = roomRef.current;
+    const element = room?.querySelector<HTMLElement>(`[data-pet-id="${id}"]`);
+    if (!room || !element || strolls.current.size) return;
+    const from = game.petPositions[id] ?? ROOMMATE_POSITIONS[id];
+    const others = game.adoptedPets.filter((other) => other !== id).map((other) => catFootprint(readCatPosition(other)));
+    const roomBounds = room.getBoundingClientRect();
+    const hudTop = Math.min(...Array.from(document.querySelectorAll(".pet-status, .game-dock")).map((node) => node.getBoundingClientRect().top));
+    const maxY = Math.min(88, (hudTop - roomBounds.top) / roomBounds.height * 100 - 3);
+    const path = pickStrollPath(from, [...getSceneObstacles(undefined, true), ...others], maxY);
+    if (!path) return;
+    const steps = planStroll(path, roomBounds, element.getBoundingClientRect().width);
+    let tick = 0;
+    const stroll = { point: from, timer: 0 };
+    stroll.timer = window.setInterval(() => {
+      const step = steps[tick];
+      tick += 1;
+      if (step) {
+        stroll.point = step.point;
+        element.style.left = `${step.point.x}%`;
+        element.style.top = `${step.point.y}%`;
+        setRoommateWalks((current) => current[id]?.walking && current[id].frame === step.frame && current[id].direction === step.direction
+          ? current : { ...current, [id]: { direction: step.direction, frame: step.frame, walking: true } });
+      } else if (tick === steps.length + 1) {
+        // Paws together for a moment before sitting down.
+        setRoommateWalks((current) => ({ ...current, [id]: { direction: steps[steps.length - 1].direction, frame: 0, walking: true } }));
+      } else if (tick > steps.length + STROLL_SETTLE_TICKS) haltStroll(id);
+    }, CAT_ANIMATION_TICK_MS);
+    strolls.current.set(id, stroll);
+  }
+
+  const strollRoommate = useEffectEvent(() => {
+    if (document.hidden || strolls.current.size || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const now = Date.now();
+    if (now - lastStrollAt.current < ROOMMATE_STROLL_COOLDOWN_MS) return;
+    const calm = game.adoptedPets.filter((id) => {
+      if (id === game.pet || petting?.id === id || getSleepRemainingMs(game.petSleep[id]?.endsAt, now) > 0) return false;
+      const stats = game.petStats[id];
+      const frame = getLoopedStatusFrame(CAT_STATUS_ANIMATIONS[getCatStatus(stats.energy, stats.sleepiness)].frames, now + ROOMMATE_CLOCK_OFFSET[id]);
+      return frame.pose === "idle" && canPetMove(stats.energy) && Math.random() < WANDER_CHANCE[getCatStatLevel(stats.energy)];
+    });
+    if (calm.length) startStroll(calm[Math.floor(Math.random() * calm.length)]);
+  });
+  const haltStrolls = useEffectEvent(() => { for (const id of [...strolls.current.keys()]) haltStroll(id); });
+
+  useEffect(() => {
+    if (!ready || game.scene !== "room" || game.adoptedPets.length < 2 || overlay || decorating || sceneTransition || studyOpen) return;
+    const timer = window.setInterval(strollRoommate, ROOMMATE_STROLL_CHECK_MS);
+    return () => { window.clearInterval(timer); haltStrolls(); };
+  }, [decorating, game.adoptedPets.length, game.scene, overlay, ready, sceneTransition, studyOpen]);
+
+  useEffect(() => {
+    if (!petting) return;
+    const frames = petting.asleep ? CAT_PET_SLEEP_FRAMES : CAT_PET_FRAMES;
+    const timer = window.setTimeout(() => {
+      setPetting((current) => current?.serial !== petting.serial ? current
+        : petting.frame + 1 < frames.length ? { ...petting, frame: petting.frame + 1 } : null);
+    }, frames[petting.frame].duration);
+    return () => window.clearTimeout(timer);
+  }, [petting]);
+
+  // In portrait the room is wider than the screen: bring the cat, or the field, into view.
+  const showInRoom = useEffectEvent(() => {
+    const scroller = roomRef.current?.parentElement;
+    if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 1) return;
+    const x = game.scene === "yard" ? 53 : feedingBusy ? bowlPosition.x : game.catPosition.x;
+    scroller.scrollTo({ left: x / 100 * scroller.scrollWidth - scroller.clientWidth / 2 });
+  });
+  useEffect(() => { if (ready) showInRoom(); }, [feedingBusy, game.pet, game.scene, ready]);
+
+  function moveCat(event: React.MouseEvent<HTMLDivElement>) {
     if (game.scene !== "room" || decorating || overlay || sceneTransition || (event.target as HTMLElement).closest("[data-interactive], [data-furniture]")) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const clicked = { x: (event.clientX - bounds.left) / bounds.width * 100, y: (event.clientY - bounds.top) / bounds.height * 100 };
@@ -2739,6 +2917,7 @@ export default function Home() {
     if (!path.length) { setToast("这里暂时走不过去，试试其他位置吧"); return; }
     window.clearTimeout(walkingTimer.current);
     window.cancelAnimationFrame(motionFrame.current);
+    setPetting(null);
     resetStatusAnimation();
     setResting(false);
     setLounging(false);
@@ -2762,7 +2941,11 @@ export default function Home() {
       liveWalk.current = { point, speed: sample.speed, stride: plan.strideOffset + sample.distance };
       // Position goes straight to the DOM; React only re-renders when the leg frame or facing changes.
       if (catElement) { catElement.style.left = `${point.x}%`; catElement.style.top = `${point.y}%`; }
-      if (sample.frame !== shownFrame) { shownFrame = sample.frame; setWalkFrame(sample.frame); }
+      if (sample.frame !== shownFrame) {
+        shownFrame = sample.frame;
+        setWalkFrame(sample.frame);
+        if (sample.frame % 2 === 0) playSound("step");
+      }
       if (sample.direction !== shownDirection) { shownDirection = sample.direction; setDirection(sample.direction); }
       if (!sample.done) { motionFrame.current = window.requestAnimationFrame(animate); return; }
       liveWalk.current = null;
@@ -2895,6 +3078,7 @@ export default function Home() {
       berries: current.berries - item.price,
       inventory: { ...current.inventory, [item.id]: current.inventory[item.id] + 1 },
     });
+    playSound("buy");
     setToast(`${item.name} 已放进背包`);
   }
 
@@ -2922,6 +3106,7 @@ export default function Home() {
         furniturePositions: { ...current.furniturePositions, [item.id]: available },
       };
     });
+    playSound("buy");
     setToast(`${item.name} 已送到小屋`);
   }
 
@@ -2950,6 +3135,7 @@ export default function Home() {
     });
     setRecipeBookIndex(0);
     setOverlay("bag");
+    playSound("buy");
     setToast("莓果调酒书已放进背包");
   }
 
@@ -2967,6 +3153,8 @@ export default function Home() {
     }
     const sleep = game.petSleep[inspectedPetId];
     const placement = getBowlPlacement(inspectedPetId, game.bowlPosition, true);
+    haltStroll(inspectedPetId);
+    setPetting(null);
     const from = readCatPosition(inspectedPetId);
     const session = placement && beginFeeding(feedingRef.current, {
       from, target: placement.target, obstacles: getSceneObstacles(sleep?.furnitureId ?? undefined),
@@ -3029,6 +3217,8 @@ export default function Home() {
     const savedTargetStats = game.petStats[id] ?? INITIAL_GAME.petStats[id];
     const targetStats = settlePetSleep(savedTargetStats.energy, savedTargetStats.sleepiness, savedTargetStats.statsUpdatedAt > 0 ? savedTargetStats.statsUpdatedAt : now, targetSleep.endsAt, targetSleep.rest, now);
     haltWalk();
+    haltStroll(id);
+    setPetting(null);
     setWalking(false);
     setJumping(false);
     setLounging(false);
@@ -3144,6 +3334,7 @@ export default function Home() {
       berries: current.berries - crop.seedPrice,
       seeds: { ...current.seeds, [cropId]: current.seeds[cropId] + 1 },
     }));
+    playSound("buy");
     setToast(`买到一包${crop.name}种子`);
   }
 
@@ -3161,9 +3352,18 @@ export default function Home() {
     }));
     if (game.seeds[cropId] <= 1) setSelectedSeed(null);
     setFarmNow(now);
+    playSound("plant");
     setPlotEffect({ index, type: "seed" });
     window.setTimeout(() => setPlotEffect(null), 700);
     setToast(wateredAt ? "种子种下啦，雨水也帮忙浇好了" : "种子种下啦，记得去拿浇水壶");
+  }
+
+  function toggleWateringCan() {
+    setWatering((value) => !value);
+    setWateringPlot(null);
+    setSeedStorageOpen(false);
+    setSelectedSeed(null);
+    setToast(watering ? "放下浇水壶" : "拿起浇水壶，再点击田地浇水");
   }
 
   function handlePlot(index: number) {
@@ -3180,6 +3380,7 @@ export default function Home() {
     }
     if (watering) {
       setWateringPlot(index);
+      playSound("water");
       window.setTimeout(() => setWateringPlot(null), 900);
       if (plot.wateredAt) setToast("这块土已经湿润啦");
       else {
@@ -3202,6 +3403,7 @@ export default function Home() {
       produce: { ...current.produce, [plot.cropId]: current.produce[plot.cropId] + 1 },
       farmPlots: current.farmPlots.map((item, plotIndex) => plotIndex === index ? null : item),
     }));
+    playSound("harvest");
     setPlotEffect({ index, type: "harvest" });
     window.setTimeout(() => setPlotEffect(null), 700);
     setToast(`收获${crop.name}，成品已放进背包`);
@@ -3272,13 +3474,17 @@ export default function Home() {
       <section className="game-stage" aria-label="OH 像素生活小屋">
         <audio ref={audioRef} onPlaying={() => setIsPlaying(musicSource.current === "vinyl")} onPause={() => setIsPlaying(false)} onEnded={(event) => { if (event.currentTarget.ended) finishVinylTrack(); }} onError={() => { void recoverPlayback(); }} />
         <audio ref={backgroundAudioRef} src={CHRISTMAS_MUSIC} loop onPlaying={() => setBackgroundPlaying(true)} onPause={() => setBackgroundPlaying(false)} />
+        <div className="room-scroller">
         <div
           className={`game-room scene-${game.scene} ${decorating ? "decorating" : ""} ${sceneTransition ? "scene-fading" : ""} ${selectedSeed ? "seed-selected" : ""} ${watering ? "watering-selected" : ""} ${plannerOpen ? "planner-background" : ""}`}
           data-period={timePeriod}
           data-weather={weather.kind}
           ref={roomRef}
           tabIndex={0}
+          onPointerDownCapture={handleRoomPointerDown}
+          onClickCapture={handleRoomClick}
           onPointerDown={game.scene === "room" ? moveCat : undefined}
+          onClick={(event) => { if (tapDeferred.current) moveCat(event); }}
           onPointerMove={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
             if (selectedSeed) {
@@ -3308,12 +3514,12 @@ export default function Home() {
             </div>
           )}
           {game.scene === "room" && <TreeSparkles ref={treeSparklesRef} dim={timePeriod === "morning" || timePeriod === "noon"} />}
-          <button type="button" data-interactive className={`scene-door scene-door-${game.scene} room-hint`} data-hint={game.scene === "room" ? "去院子" : "回到室内"} onPointerDown={(event) => { event.stopPropagation(); changeScene(); }} aria-label={game.scene === "room" ? "去院子" : "回到室内"} />
-          {game.scene === "room" && <button type="button" data-interactive className="kitchen-hotspot room-hint" data-hint="厨房烹饪" onPointerDown={(event) => { event.stopPropagation(); openOverlay("kitchen"); }} aria-label="打开左墙厨房烹饪" />}
-          {game.scene === "room" && <button type="button" data-interactive className="study-hotspot room-hint" data-hint="进入自习室" onPointerDown={(event) => { event.stopPropagation(); setDecorating(false); setStudyOpen(true); }} aria-label="进入自习室（计划板和黑胶唱片在里面）" />}
-          {game.scene === "room" && <button type="button" data-interactive className="bar-hotspot room-hint" data-hint="开始调酒" onPointerDown={(event) => { event.stopPropagation(); openOverlay("bar"); }} aria-label="打开调酒台" />}
+          <button type="button" data-interactive className={`scene-door scene-door-${game.scene} room-hint`} data-hint={game.scene === "room" ? "去院子" : "回到室内"} onPointerDown={(event) => { event.stopPropagation(); changeScene(); }} onClick={onActivate(changeScene)} aria-label={game.scene === "room" ? "去院子" : "回到室内"} />
+          {game.scene === "room" && <button type="button" data-interactive className="kitchen-hotspot room-hint" data-hint="厨房烹饪" onPointerDown={(event) => { event.stopPropagation(); openOverlay("kitchen"); }} onClick={onActivate(() => openOverlay("kitchen"))} aria-label="打开左墙厨房烹饪" />}
+          {game.scene === "room" && <button type="button" data-interactive className="study-hotspot room-hint" data-hint="进入自习室" onPointerDown={(event) => { event.stopPropagation(); setDecorating(false); setStudyOpen(true); }} onClick={onActivate(() => { setDecorating(false); setStudyOpen(true); })} aria-label="进入自习室（计划板和黑胶唱片在里面）" />}
+          {game.scene === "room" && <button type="button" data-interactive className="bar-hotspot room-hint" data-hint="开始调酒" onPointerDown={(event) => { event.stopPropagation(); openOverlay("bar"); }} onClick={onActivate(() => openOverlay("bar"))} aria-label="打开调酒台" />}
           {game.scene === "room" && (
-            <button type="button" data-interactive data-scene-depth="tv" className="theater-tv room-hint" data-hint="进入放映室" onPointerDown={(event) => { event.stopPropagation(); openTheater(); }} aria-label="进入放映室" />
+            <button type="button" data-interactive data-scene-depth="tv" className="theater-tv room-hint" data-hint="进入放映室" onPointerDown={(event) => { event.stopPropagation(); openTheater(); }} onClick={onActivate(openTheater)} aria-label="进入放映室" />
           )}
           {game.scene === "room" && <button type="button" data-interactive className="christmas-window room-hint" data-hint="看窗外的雪林" onClick={openForest} aria-label="看窗外的雪林" />}
 
@@ -3322,7 +3528,7 @@ export default function Home() {
             const stage = getCropStage(plot, farmNow);
             const progress = getCropProgress(plot, farmNow);
             return (
-              <button key={index} type="button" data-interactive data-plot={index} className={`farm-plot ${stage === "mature" ? "mature" : ""}`} style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${position.width}%`, height: `${position.height}%`, zIndex: Math.round(position.y) }} onPointerDown={(event) => { event.stopPropagation(); handlePlot(index); }} aria-label={plot ? `${cropItems.find((crop) => crop.id === plot.cropId)?.name}，${stage === "mature" ? "点击收获" : plot.wateredAt ? "生长中" : "等待浇水"}` : selectedSeed ? `空田，点击播种${cropItems.find((crop) => crop.id === selectedSeed)?.name}` : "空田，请先从种子仓库选择种子"}>
+              <button key={index} type="button" data-interactive data-plot={index} className={`farm-plot ${stage === "mature" ? "mature" : ""}`} style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${position.width}%`, height: `${position.height}%`, zIndex: Math.round(position.y) }} onPointerDown={(event) => { event.stopPropagation(); handlePlot(index); }} onClick={onActivate(() => handlePlot(index))} aria-label={plot ? `${cropItems.find((crop) => crop.id === plot.cropId)?.name}，${stage === "mature" ? "点击收获" : plot.wateredAt ? "生长中" : "等待浇水"}` : selectedSeed ? `空田，点击播种${cropItems.find((crop) => crop.id === selectedSeed)?.name}` : "空田，请先从种子仓库选择种子"}>
                 {plot && <img className="crop-sprite" src={`/game/crop-${plot.cropId}-${stage}.png`} alt="" />}
                 {plot && <span className={`crop-progress ${stage === "mature" ? "complete" : ""}`}><progress max={1} value={progress} /><b>{stage === "mature" ? "已成熟" : plot.wateredAt ? `${Math.round(progress * 100)}%` : "待浇水"}</b></span>}
                 {plotEffect?.index === index && <img className="plot-effect" src={`/game/effect-${plotEffect.type}.png`} alt="" />}
@@ -3330,15 +3536,22 @@ export default function Home() {
             );
           })}
 
-          {game.scene === "yard" && <button type="button" data-interactive className="seed-storage" onPointerDown={(event) => { event.stopPropagation(); setSelectedSeed(null); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); }} aria-label="打开种子仓库"><span>种子仓库</span></button>}
+          {game.scene === "yard" && <button type="button" data-interactive className="seed-storage" onPointerDown={(event) => { event.stopPropagation(); setSelectedSeed(null); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); }} onClick={onActivate(() => { setSelectedSeed(null); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); })} aria-label="打开种子仓库"><span>种子仓库</span></button>}
           {game.scene === "yard" && selectedSeed && <img className="seed-cursor" src={`/game/crop-${selectedSeed}-seed.png`} alt="" />}
           {game.scene === "yard" && watering && wateringPlot === null && <img className="watering-cursor" src="/game/watering-can-matched.png" alt="" />}
           {game.scene === "yard" && wateringPlot !== null && <div className="watering-animation" style={{ left: `${PLOT_POSITIONS[wateringPlot].x}%`, top: `${PLOT_POSITIONS[wateringPlot].y}%`, zIndex: Math.round(PLOT_POSITIONS[wateringPlot].y) + 5 }}><img src="/game/watering-can-matched.png" alt="" /><span className="water-spray"><i /><i /><i /><i /><i /></span><span className="water-impact"><i /><i /><i /></span></div>}
-          {game.scene === "yard" && <button type="button" data-interactive className={`watering-can ${watering ? "selected" : ""}`} onPointerDown={(event) => { event.stopPropagation(); const rect = roomRef.current?.getBoundingClientRect(); if (rect) { roomRef.current?.style.setProperty("--watering-x", `${event.clientX - rect.left}px`); roomRef.current?.style.setProperty("--watering-y", `${event.clientY - rect.top}px`); } setWatering((value) => !value); setWateringPlot(null); setSeedStorageOpen(false); setSelectedSeed(null); setToast(watering ? "放下浇水壶" : "拿起浇水壶，再点击田地浇水"); }} aria-label={watering ? "放下浇水壶" : "拿起浇水壶"}><span>浇水壶</span></button>}
+          {game.scene === "yard" && <button type="button" data-interactive className={`watering-can ${watering ? "selected" : ""}`} onPointerDown={(event) => { event.stopPropagation(); const rect = roomRef.current?.getBoundingClientRect(); if (rect) { roomRef.current?.style.setProperty("--watering-x", `${event.clientX - rect.left}px`); roomRef.current?.style.setProperty("--watering-y", `${event.clientY - rect.top}px`); } toggleWateringCan(); }} onClick={onActivate(toggleWateringCan)} aria-label={watering ? "放下浇水壶" : "拿起浇水壶"}><span>浇水壶</span></button>}
 
           {game.scene === "room" && ownedFurniture.map((item) => {
             const position = game.furniturePositions[item.id] ?? DEFAULT_FURNITURE_POSITIONS[item.id];
             const [width, height, anchor] = FURNITURE_SIZES[item.id];
+            const sendCatToFurniture = (event: React.MouseEvent<HTMLButtonElement>) => {
+              const heights = "platformHeights" in item ? item.platformHeights : undefined;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              // A key press has no pointer position: send the cat to the lower platform.
+              const upper = event.detail !== 0 && (event.clientY - bounds.top) / bounds.height < .5;
+              moveCatToFurniture(item, position, heights ? heights[upper ? 1 : 0] : undefined);
+            };
             return (
               <button
                 key={item.id}
@@ -3347,18 +3560,15 @@ export default function Home() {
                 data-scene-depth={item.id === "rug" ? "rug" : "furniture"}
                 className={`placed-furniture furniture-${item.id} ${dragging === item.id ? "dragging" : ""}`}
                 style={{ left: `${position.x}%`, top: `${position.y}%`, maxWidth: `${width}%`,
-                  "--furniture-height-limit": `${height}dvh`, "--furniture-anchor": `${anchor}%`, zIndex: Math.round(position.y) } as CSSProperties}
+                  "--furniture-height-limit": `${height}cqh`, "--furniture-anchor": `${anchor}%`, zIndex: Math.round(position.y) } as CSSProperties}
                 onPointerDown={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
                   if (feedingRef.current.phase !== "IDLE") return;
                   if (decorating) setDragging(item.id);
-                  else {
-                    const heights = "platformHeights" in item ? item.platformHeights : undefined;
-                    const relativeY = (event.clientY - event.currentTarget.getBoundingClientRect().top) / event.currentTarget.getBoundingClientRect().height;
-                    moveCatToFurniture(item, position, heights ? heights[relativeY < .5 ? 1 : 0] : undefined);
-                  }
+                  else sendCatToFurniture(event);
                 }}
+                onClick={(event) => { if (!decorating && isDeferredActivation(event)) sendCatToFurniture(event); }}
                 aria-label={`${item.name}${decorating ? "，拖动可调整位置" : item.rest ? "，睡觉3小时" : item.standHeight === null ? "，走到旁边" : item.standHeight ? "，跳上去" : "，走上去"}`}
               >
                 <img src={item.asset} alt="" draggable={false} />
@@ -3382,10 +3592,16 @@ export default function Home() {
               const roommateSleepRemaining = getSleepRemainingMs(roommateSleep.endsAt, sleepNow);
               const roommateStats = game.petStats[id] ?? INITIAL_GAME.petStats[id];
               const roommateStatus = getCatStatus(roommateStats.energy, roommateStats.sleepiness);
-              const roommateFrame = getLoopedStatusFrame(CAT_STATUS_ANIMATIONS[roommateStatus].frames, roommateAnimationNow + (id === "doubao" ? 320 : id === "xueqiu" ? 640 : 0));
-              const roommateAsset = roommateSleepRemaining > 0 ? cat.sleep : getStatusPoseAsset(cat, roommateFrame, isBreathRising(roommateAnimationNow + (id === "doubao" ? 700 : 1400)));
+              const roommatePetted = petting?.id === id ? pettingFrame : null;
+              const roommateFrame = roommatePetted ?? getLoopedStatusFrame(CAT_STATUS_ANIMATIONS[roommateStatus].frames, roommateAnimationNow + ROOMMATE_CLOCK_OFFSET[id]);
+              const roommateWalk = roommateWalks[id];
+              const roommateFlip = roommateWalk?.direction.includes("left") && roommateSleepRemaining === 0 ? -1 : 1;
+              const roommateAsset = roommateSleepRemaining > 0 ? cat.sleep : getStatusPoseAsset(cat, roommateFrame, isBreathRising(roommatePetted ? 0 : roommateAnimationNow + (id === "doubao" ? 700 : 1400)));
               return <div className={`scene-cat roommate-cat ${roommateSleepRemaining > 0 ? "sleeping" : ""}`} data-pet-id={id} data-scene-depth="cat" data-on-furniture={roommateSleepRemaining > 0 ? roommateSleep.furnitureId ?? undefined : undefined} key={id} style={{ left: `${position.x}%`, top: `${position.y}%`, zIndex: Math.round(position.y) + 1 }}>
-                <img className={`cat-base cat-pose-${roommateSleepRemaining > 0 ? "sleep" : roommateFrame.pose}`} src={roommateAsset} alt={roommateSleepRemaining > 0 ? `${game.petNames[id]}正在睡觉` : `${game.petNames[id]}正在${CAT_STATUS_ANIMATIONS[roommateStatus].name}`} style={{ translate: roommateSleepRemaining > 0 ? undefined : `${roommateFrame.x ?? 0}px ${roommateFrame.y ?? 0}px` }} />
+                {roommateWalk?.walking && roommateSleepRemaining === 0
+                  ? <span className="cat-base cat-walk-sprite cat-pose-walk" role="img" aria-label={`${game.petNames[id]}正在散步`} style={{ "--walk-frame": (roommateWalk.frame + WALK_REST_FRAME[roommateWalk.direction]) % 4, "--walk-row": WALK_DIRECTION_ROW[roommateWalk.direction] } as CSSProperties}><img className="cat-walk-sheet" src={cat.walkSheet} alt="" decoding="sync" draggable={false} /></span>
+                  : <img className={`cat-base cat-pose-${roommateSleepRemaining > 0 ? "sleep" : roommateFrame.pose}`} src={roommateAsset} alt={roommateSleepRemaining > 0 ? `${game.petNames[id]}正在睡觉` : `${game.petNames[id]}正在${CAT_STATUS_ANIMATIONS[roommateStatus].name}`} style={{ transform: `scaleX(${roommateFlip})`, translate: roommateSleepRemaining > 0 && !roommatePetted ? undefined : `${(roommateFrame.x ?? 0) * roommateFlip}px ${roommateFrame.y ?? 0}px` }} />}
+                {roommatePetted && <PetHearts key={petting?.serial} />}
                 <b>{roommateSleepRemaining > 0 ? `${game.petNames[id]} · ${formatSleepRemaining(roommateSleepRemaining)}` : game.petNames[id]}</b>
               </div>;
             }
@@ -3405,10 +3621,12 @@ export default function Home() {
                 : walking
                 ? <span className="cat-base cat-walk-sprite cat-pose-walk" role="img" aria-label={`${game.petNames[id]}正在行走`} data-walk-direction={direction} data-walk-frame={walkSheetFrame} style={{ "--walk-frame": walkSheetFrame, "--walk-row": WALK_DIRECTION_ROW[direction] } as CSSProperties}><img className="cat-walk-sheet" src={pet.walkSheet} alt="" decoding="sync" draggable={false} /></span>
                 : <img className={`cat-base cat-pose-${activePose}`} src={feeding.phase === "WAKING" ? feeding.elapsed < 280 ? pet.sleep : feeding.elapsed < 560 ? pet.wake : pet.wakeYawnFrames[Math.min(3, Math.floor((feeding.elapsed - 560) / 210))] : feedingBusy ? pet.idle : catAsset} alt={`${game.petNames[id]}正在小屋里`} decoding="sync" draggable={false} style={{ transform: `scaleX(${facingLeft ? -1 : 1})`, translate: `${motionX}px ${motionY}px` }} />}
+              {petting?.id === id && <PetHearts key={petting.serial} />}
               <b>{feedingBusy ? feeding.phase === "WAKING" ? "起床吃饭…" : feeding.phase === "WALK_TO_BOWL" ? "去吃饭…" : feeding.phase === "FINISH_EATING" ? "吃饱啦" : "吃饭中…" : headShaking ? "太困啦…" : wakingUp ? "起床中…" : resting ? `还剩 ${formatSleepRemaining(sleepRemainingMs)}` : scratching ? "玩耍中…" : lounging ? "休息中…" : game.petNames[id]}</b>
             </div>;
           })}
 
+        </div>
         </div>
 
         <dialog ref={forestDialogRef} className="christmas-view" aria-label="窗外的雪林" onClose={(event) => { if (!event.currentTarget.open) setForestOpen(false); }}>
@@ -3475,6 +3693,9 @@ export default function Home() {
           <button type="button" className="christmas-music-toggle" aria-label="圣诞背景音乐" aria-pressed={backgroundPlaying} title={backgroundPlaying ? "暂停圣诞背景音乐" : "播放圣诞背景音乐"} onClick={toggleBackgroundMusic}>
             <span className="christmas-stocking" aria-hidden="true" />
             <span className="christmas-play-state" aria-hidden="true" />
+          </button>
+          <button type="button" className="sound-toggle" aria-label="小屋音效" aria-pressed={soundOn} title={soundOn ? "关闭小屋音效" : "打开小屋音效"} onClick={toggleSound}>
+            <PixelIcon name={soundOn ? "sound" : "mute"} size={30} />
           </button>
           {currentTrack && !studyOpen && overlay !== "music" && <NowPlaying
             track={currentTrack}
@@ -3712,7 +3933,7 @@ export default function Home() {
                     onToggle={togglePlayback}
                     onSkip={skipTrack}
                     onSeek={seekTrack}
-                    onVolume={setVolume}
+                    onVolume={changeVolume}
                     playMode={playMode}
                     onPlayMode={changePlayMode}
                     onHint={(track) => { if (track.neteaseAccount) void window.gameUpdater?.netease?.prefetch([track.id]).catch(() => undefined); }}

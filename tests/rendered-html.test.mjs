@@ -578,7 +578,7 @@ test("moves the watering can with the pointer and tips it over the selected plot
   assert.doesNotMatch(css, /water-stream|water-flow|water-drops/);
   assert.match(source, /className=\{`crop-progress[\s\S]*<progress max=\{1\} value=\{progress\}/);
   assert.match(css, /\.crop-progress \{[^}]*bottom: 4%;[^}]*width: 96px/);
-  assert.match(css, /\.crop-progress b \{[^}]*font-size: 11px/);
+  assert.match(css, /\.crop-progress b \{[^}]*font-size: 12px/);
   assert.match(css, /\.farm-plot \.crop-sprite \{[^}]*z-index: 1;[^}]*inset: auto 4% 2%;[^}]*height: 145%/);
   assert.doesNotMatch(css, /\.farm-plot:has\(\.crop-sprite\)::after/);
   assert.doesNotMatch(css, /crop-ready|farm-plot\.mature \.crop-sprite/);
@@ -1005,7 +1005,7 @@ test("switches movement control and independent stats with the selected pet", as
   const adoptPetSource = source.slice(source.indexOf("function adoptPet"), source.indexOf("function resetFurniture"));
   assert.match(adoptPetSource, /switchControlledPet\(id\)[\s\S]*已切换控制/);
   assert.match(source, /菜品可以喂给 \{inspectedPet\.name\}[\s\S]*`喂给 \$\{inspectedPet\.name\}`/);
-  assert.match(css, /\.scene-cat \{[^}]*width: clamp\(92px, 10vw, 168px\)[^}]*transform: translate\(-50%, -79%\)/);
+  assert.match(css, /\.scene-cat \{[^}]*width: clamp\(92px, 10cqw, 168px\)[^}]*transform: translate\(-50%, -79%\)/);
   assert.match(css, /\.game-room \{[^}]*z-index: 0/);
   assert.doesNotMatch(css, /\.roommate-cat \{[^}]*\b(?:width|transform):/);
 });
@@ -1122,7 +1122,7 @@ test("sizes furniture for placement with the same widths the CSS draws", async (
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   const table = source.slice(source.indexOf("const FURNITURE_CSS_WIDTHS"), source.indexOf("};", source.indexOf("const FURNITURE_CSS_WIDTHS")));
-  const widths = new Map([...table.matchAll(/(\w+): \[([\d.]+), ([\d.]+), ([\d.]+)\]/g)].map(([, id, min, vw, max]) => [id, `clamp(${min}px, ${vw}vw, ${max}px)`]));
+  const widths = new Map([...table.matchAll(/(\w+): \[([\d.]+), ([\d.]+), ([\d.]+)\]/g)].map(([, id, min, vw, max]) => [id, `clamp(${min}px, ${vw}cqw, ${max}px)`]));
   assert.equal(widths.size, 20);
   for (const [id, clamp] of widths) {
     const rule = new RegExp(`(\\.furniture-${id}\\b|\\[data-furniture="${id}"\\])[^{]*\\{ width: ([^;]+);`);
