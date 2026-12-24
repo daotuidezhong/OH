@@ -87,7 +87,7 @@ const goRow=d=>{const n=curRows().length,i=clamp(pk.r+d,0,n-1);if(i===pk.r)pk.rp
 const pkPlay=()=>{const l=curList(),t=curRows()[pk.r];if(!t)return;if(l.login){say2({t:'login'});return}if(t.find){findOpen();return}if(t.more){findAsk(l,l.q,l.page+1);return}if(t.msg){if(t.go)wantTracks();return}if(t.ok===false){pk.nope=1;return}
   pk.press=1;if(isNow(l,t)){if(l.id===LOCAL)discStop();else say2({t:'toggle'});return}
   pkClose();discPick(l.id===LOCAL?{local:t.id,key:String(t.id),name:t.name,by:t.artist,cover:''}:{list:l.id,id:t.id,key:'x'+t.id,name:t.name,by:t.artist,cover:t.cover,dur:t.duration/1000})};
-const pkOpen=()=>{if(view!=='in'||mail.st||pk.on||sit.st===1||sit.st===3)return;volClose();touch();unlock();held.clear();vel.set(0,0,0);pk.on=true;pk.cas=0;pk.kick=0;pk.li=clamp(pk.li,0,lib.lists.length-1);
+const pkOpen=()=>{if(view!=='in'||mail.st||dia.st||pk.on||sit.st===1||sit.st===3)return;volClose();touch();unlock();held.clear();vel.set(0,0,0);pk.on=true;pk.cas=0;pk.kick=0;pk.li=clamp(pk.li,0,lib.lists.length-1);
   const cur=disc.on?LOCAL:lib.track?lib.listId:null,i=cur===null?-1:lib.lists.findIndex(l=>l.id===cur);if(i>=0)pk.li=i;pk.lp=pk.li;atNow();for(const R of pk.rows)R.key='';drawTip();wantTracks();say2({t:'refresh'});setTimeout(()=>wake().catch(()=>{}),700);
   const tall=W<Hh*.72,k=tall?.80:1,q=eye.clone().applyMatrix4(HI);pk.k=k;let p,c;
   if(sit.st===2){const S_=SEATS[sit.i],[y]=sitYaw(S_.s,S_.l),d=tall?.215:.190;c=V(...S_.s);p=c.clone().add(V(-sin(y)*d,S_.tb?.036:.004,-cos(y)*d));sit.free=true;yawT+=near2(y-yawT);pitchT=S_.tb?.14:-.02;pk.gl=null}
@@ -108,7 +108,7 @@ addEventListener('pointercancel',()=>{pd=null},true);
 let wh=0;addEventListener('wheel',e=>{if(!own(e))return;e.preventDefault();e.stopPropagation();wh+=clamp(e.deltaY,-120,120);while(abs(wh)>=60){goRow(Math.sign(wh));wh-=Math.sign(wh)*60}},{capture:true,passive:false});
 /* 每帧：面板弹出、转轮和封套滑动、灯串、跳动的小柱子 */
 const pkP=V(),pkQ=V();
-const simPick=(dt,t)=>{if(pk.on&&(view!=='in'||mail.st||gl&&gl!==pk.gl))pkClose();if(!pk.on&&pk.o<.002){if(PG.visible)PG.visible=false;pk.o=pk.v=0;return}PG.visible=true;
+const simPick=(dt,t)=>{if(pk.on&&(view!=='in'||mail.st||dia.st||gl&&gl!==pk.gl))pkClose();if(!pk.on&&pk.o<.002){if(PG.visible)PG.visible=false;pk.o=pk.v=0;return}PG.visible=true;
   if(calm){pk.o=pk.on?1:0;pk.v=0}else{const k=pk.on?78:120,c=pk.on?14:22;pk.v+=((pk.on?1:0)-pk.o)*k*dt-pk.v*c*dt;pk.o=max(0,pk.o+pk.v*dt)}
   const o=pk.o,e=clamp(o),bob=calm?0:sin(t*1.25)*.0010;pk.L+=(pk.mx-pk.L)*(1-exp(-dt*6));pk.kick*=exp(-dt*6);pk.nope*=exp(-dt*7);pkA.value=sstep(0,.8,e);
   PG.position.copy(pk.p);PG.position.y+=bob-(1-o)*.045;PG.scale.setScalar(max(.02,mix(.62,pk.k,o)));PG.rotation.set((1-e)*-.75-.03+pk.my*-.04,pk.ry+(1-e)*.35+pk.L*.10-pk.kick*.06,0,'YXZ');
@@ -130,12 +130,13 @@ const simPick=(dt,t)=>{if(pk.on&&(view!=='in'||mail.st||gl&&gl!==pk.gl))pkClose(
 
 /* ───────── 收 OH 发来的消息 ───────── */
 const setLists=(L,fresh)=>{const id=curList()?.id,old=new Map(lib.lists.map(l=>[l.id,l]));const fd=old.get('search')&&!lib.anew?old.get('search'):{id:'search',name:'搜歌',count:0,find:true,cover:'',q:''};if(!fd.tracks)findRows(fd);lib.anew=false;lib.lists=[...(lib.signed?[fd]:[]),...L.map(l=>{const o=old.get(l.id);return{...l,tracks:!fresh&&o&&o.count===l.count?o.tracks:null,error:o?.error||''}}),...(lib.account&&(!lib.signed||lib.problem)?[{id:'login',name:lib.signed?'网易云音乐':'登录网易云',msg:lib.problem?lib.problem+(coarse?' · 点这里打开唱片柜':' · 按回车打开唱片柜'):'用网易云音乐扫码登录，听自己的歌单',count:0,login:true,cover:''}]:[]),localList()];const i=lib.lists.findIndex(l=>l.id===id);if(i>=0){if(i!==pk.li){pk.li=pk.lp=i}}else{pk.li=pk.lp=clamp(pk.li,0,lib.lists.length-1);atNow()}if(!lib.seen&&L.length){lib.seen=1;pk.li=pk.lp=max(0,lib.lists.findIndex(l=>l.id===L[0].id));atNow()}if(pk.on)wantTracks()};
-const sleep=on=>{if(on){fireOff();pkClose();volClose();if(vk.v!==vk.done){vk.done=vk.sent=vk.v;say2({t:'volume',v:vk.v,done:true})}held.clear();unlock();if(playing)boxOff();if(disc.on)discStop();renderer.setAnimationLoop(null)}else{if(view!=='out')fireOn();prev=performance.now();renderer.setAnimationLoop(frame);canvas.focus({preventScroll:true})}};
+const sleep=on=>{if(on){if(dia.st){dDone();tell({t:'book',on:false});for(const k in quills)quills[k].k=0;dEl.classList.remove('on');dEnd()}fireOff();pkClose();volClose();if(vk.v!==vk.done){vk.done=vk.sent=vk.v;say2({t:'volume',v:vk.v,done:true})}held.clear();unlock();if(playing)boxOff();if(disc.on)discStop();renderer.setAnimationLoop(null)}else{if(view!=='out')fireOn();prev=performance.now();renderer.setAnimationLoop(frame);canvas.focus({preventScroll:true})}};
 const onHost=m=>{if(m.t==='state'){if(!lib.on){lib.on=true;document.body.classList.add('oh');pk.li=pk.lp=0}volHost(m.volume);fire.quiet=m.quiet===true;lib.account=!!m.account;if(lib.signed&&!m.signed)lib.anew=true;lib.signed=!!m.signed;lib.problem=String(m.problem||'');Object.assign(lib,{track:m.track||null,playing:!!m.playing,loading:!!m.loading,listId:String(m.listId||'')});
     const k=JSON.stringify([m.lists,lib.account,lib.signed,lib.problem,m.rev]);if(k!==lib.k){lib.k=k;const fresh=m.rev!==lib.rev;lib.rev=m.rev;setLists(m.lists.map(l=>({...l,id:String(l.id)})),fresh)}
     if(lib.playing&&(disc.on||playing)&&!lib.was){if(disc.on)discStop();boxOff()}lib.was=lib.playing;const X=lib.track,P=disc.pend;
     if(P){if(P.sent&&X?.id===P.id&&lib.playing){disc.pend=null}else return}
     disc.ext=X?{...X,playing:lib.playing,loading:lib.loading,pos:disc.ext?.id===X.id?disc.ext.pos:0,dur:disc.ext?.id===X.id&&disc.ext.dur||X.duration/1000}:null;if(X&&!disc.on&&!SW.on)dress(discs[SW.cur],'x'+X.id,X.name,X.artist,X.cover)}
+  else if(m.t==='diary'||m.t==='pen'||m.t==='hand'||m.t==='link')onDiary(m)
   else if(m.t==='fail'){if(disc.pend?.id===m.id)disc.pend=disc.ext=null}
   else if(m.t==='clock'&&disc.ext&&!disc.pend){disc.ext.pos=m.pos;if(m.dur>0)disc.ext.dur=m.dur}
   else if(m.t==='tracks'){const l=lib.lists.find(l=>l.id===String(m.id));if(l){if(m.tracks){l.tracks=m.tracks;l.count=m.tracks.length;l.error=''}else l.error=(m.error||'这张歌单没有取到')+' · '+(coarse?'点一下':'按回车')+'再试';if(l===curList()){atNow();pk.cas=0;for(const R of pk.rows)R.key=''}}}

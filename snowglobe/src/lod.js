@@ -52,7 +52,7 @@ const LW={normal:16,color:70,vc:9,ve:7,mu:6,uv:5,fl:4,k:8};             // 朝�
 const lodRun=async tick=>{
   // 挑出值得处理的模型
   const jobs=new Map(),skip=new Set(),roots=[scene,inner];for(const p of[...pengs,...furs,...yfurs])p.traverse(o=>skip.add(o));
-  const all=[];for(const r of roots)r.traverse(o=>{if(o.isMesh&&!skip.has(o)&&o!==plate&&o!==table&&!all.includes(o))all.push(o)});
+  const all=[];for(const r of roots)r.traverse(o=>{if(o.isMesh&&!o.userData.cloth&&!skip.has(o)&&o!==plate&&o!==table&&!all.includes(o))all.push(o)});
   // 成片的实例（松枝、积雪）按位置分成小丛，镜头外的不画
   for(const o of all.slice()){if(!o.isInstancedMesh||!o.still||o.count<160||Object.values(o.geometry.attributes).some(a=>a.isInstancedBufferAttribute))continue;const G=new Map(),e=o.instanceMatrix.array,s=o.still;for(let i=0;i<o.count;i++){const k=floor(e[i*16+12]/s)+','+floor(e[i*16+14]/s);(G.get(k)??G.set(k,[]).get(k)).push(i)}
     const par=o.parent;par.remove(o);all.splice(all.indexOf(o),1);for(const L of G.values()){const q=new T.InstancedMesh(o.geometry,o.material,L.length);let mx=0;L.forEach((i,j)=>{const a=e.subarray(i*16,i*16+16);q.instanceMatrix.array.set(a,j*16);mx=max(mx,hypot(a[0],a[1],a[2]),hypot(a[4],a[5],a[6]),hypot(a[8],a[9],a[10]))});

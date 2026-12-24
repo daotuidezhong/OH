@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { cleanDiaryText, createDiaryLink, diaryHave, diaryLines, DIARY_PREFIX, DIARY_STORAGE_KEY, eraseLine, mergeLog, missingLogs, normalizeBook, readFrame, readHand, readLines, readShelf, shelfCode, writeHand, writeLine } from "../app/study/diary.ts";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+const pens = (...names) => () => names.shift();
+const bookOf = (pen) => normalizeBook(null, pens(pen));
+const texts = (book, ink = "a") => diaryLines(book, ink).map((line) => line.text);
+const settle = async () => { for (let i = 0; i < 150; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** 两台电脑和中间的服务器：wire 里是服务器看得到的全部内容 */
+function pair(a, b, drop = () => false, shuffled = false) {
+  const clock = { now: 1000 };
+  const wire = [];
+  const held = [];
+  const side = (book, other) => {
+    const me = { book, pen: ["", false] };
+    me.link = createDiaryLink({ now: () => clock.now, book: () => me.book, onBook: (next) => { me.book = next; }, onPen: (...value) => { me.pen = value; }, onHand: (...value) => { me.hand = value; }, send: (text) => { wire.push(text); if (shuffled) held.unshift(() => other().link.handle(text)); else if (!drop(text, wire.length)) other().link.handle(text); } });
+    return me;
+  };
+  const one = side(a, () => two);
+  const two = side(b, () => one);
+  const run = async (ms) => { for (let t = 0; t < ms; t += 200) { clock.now += 200; one.link.tick(); two.link.tick(); await settle(); for (const give of held.splice(0)) give(); if (shuffled) await settle(); } };
+  return { one, two, wire, run };
+}
+
+test("both people see the same diary, whoever wrote first", () => {
+  let a = writeLine(bookOf("aaaaaaaa"), "第一句", 10);
+  let b = writeLine(bookOf("bbbbbbbb"), "第二句", 20);
+  a = writeLine(a, "第三句", 30);
+  const [fa, fb] = [missingLogs(a, diaryHave(b)), missingLogs(b, diaryHave(a))];
+  for (const frame of fa) b = mergeLog(b, frame).book;
+  for (const frame of fb) a = mergeLog(a, frame).book;
+  assert.deepEqual(texts(a), ["第一句", "第二句", "第三句"]);
+  assert.deepEqual(diaryLines(a, "a").map(({ id, ink, text }) => ({ id, ink, text })), diaryLines(b, "b").map(({ id, ink, text }) => ({ id, ink, text })));
+  assert.deepEqual(diaryLines(b, "b").map((line) => line.mine), [false, true, false]);
+});
+
+test("merging is repeatable, notices gaps, and nobody can write with my pen", () => {
+  const mine = writeLine(bookOf("aaaaaaaa"), "我写的", 1);
+  const log = (from, ...lines) => ({ t: "log", pen: "bbbbbbbb", own: 1, from, e: lines.map((text, i) => ({ at: 5 + i, text })) });
+  const once = mergeLog(mine, log(0, "甲", "乙")).book;
+  assert.equal(mergeLog(once, log(0, "甲", "乙")).changed, false);
+  assert.deepEqual(texts(mergeLog(once, log(1, "乙", "丙")).book), ["我写的", "甲", "乙", "丙"]);
+  assert.equal(mergeLog(once, log(4, "丁")).gap, true);
+  assert.equal(mergeLog(mine, { t: "log", pen: "aaaaaaaa", own: 1, from: 1, e: [{ at: 9, text: "冒充" }] }).changed, false);
+});
+
+test("a line can only be erased by the person who wrote it", () => {
+  let a = writeLine(writeLine(bookOf("aaaaaaaa"), "留着", 1), "写错了", 2);
+  a = eraseLine(a, "aaaaaaaa-1", 3);
+  assert.deepEqual(texts(a), ["留着"]);
+  let b = bookOf("bbbbbbbb");
+  for (const frame of missingLogs(a, [])) b = mergeLog(b, frame).book;
+  assert.deepEqual(texts(b), ["留着"]);
+  assert.equal(eraseLine(b, "aaaaaaaa-0", 4), b);
+  b = mergeLog(a, { t: "log", pen: "bbbbbbbb", own: 1, from: 0, e: [{ at: 5, erase: "aaaaaaaa-0" }] }).book;
+  assert.deepEqual(texts(b), ["留着"]);
+});
+
+test("a computer that lost its diary gets its own lines back as its own", () => {
+  let partner = bookOf("bbbbbbbb");
+  for (const frame of missingLogs(writeLine(bookOf("aaaaaaaa"), "还在", 1), [])) partner = mergeLog(partner, frame).book;
+  let fresh = bookOf("cccccccc");
+  for (const frame of missingLogs(partner, diaryHave(fresh))) fresh = mergeLog(fresh, frame).book;
+  assert.deepEqual(diaryLines(fresh, "a").map((line) => [line.text, line.mine]), [["还在", true]]);
+});
+
+test("the live link shows words as they are written, and the relay only sees ciphertext", async () => {
+  const { one, two, wire, run } = pair(writeLine(bookOf("aaaaaaaa"), "昨天写的悄悄话", 1), bookOf("bbbbbbbb"));
+  await run(800);
+  assert.ok(one.link.together && two.link.together);
+  assert.deepEqual(texts(two.book, "b"), ["昨天写的悄悄话"]);
+  one.link.pen("我想", true);
+  await run(200);
+  assert.deepEqual(two.pen, ["我想", true]);
+  one.link.pen("我想你了", true);
+  await run(400);
+  assert.deepEqual(two.pen, ["我想你了", true]);
+  one.book = writeLine(one.book, "我想你了", 2000);
+  one.link.wrote();
+  await run(400);
+  assert.deepEqual([texts(two.book, "b"), two.pen[0]], [["昨天写的悄悄话", "我想你了"], ""]);
+  assert.ok(wire.every((text) => text.startsWith(DIARY_PREFIX) && text.length <= 2000 && !/悄悄话|我想/.test(text)));
+});
+
+test("lost messages and time apart are made up for", async () => {
+  let a = bookOf("aaaaaaaa");
+  for (let i = 0; i < 60; i += 1) a = writeLine(a, `第${i}天，`.repeat(20), i);
+  const { one, two, wire, run } = pair(a, writeLine(bookOf("bbbbbbbb"), "我也写了", 5), (_text, count) => count % 4 === 0);
+  await run(40_000);
+  assert.equal(texts(two.book, "b").length, 61);
+  assert.deepEqual(texts(one.book), texts(two.book, "b"));
+  assert.ok(wire.every((text) => text.length <= 2000));
+  two.link.close();
+  await run(12_000);
+  assert.equal(one.link.together, false);
+});
+
+// 真实的中转服务器会把几乎同时发的几条打乱次序（2026-12-24 实测）
+test("messages sent together may arrive in any order", async () => {
+  let a = bookOf("aaaaaaaa");
+  for (let i = 0; i < 12; i += 1) a = writeLine(a, `第${i}天`.repeat(40), i);
+  const { one, two, run } = pair(a, writeLine(bookOf("bbbbbbbb"), "我也写了", 5), undefined, true);
+  await run(5000);
+  assert.ok(one.link.together && two.link.together);
+  assert.deepEqual([texts(two.book, "b").length, texts(one.book).length], [13, 13]);
+  one.link.pen("晚", true);
+  one.link.pen("晚安", true);
+  one.book = writeLine(one.book, "晚安", 9000);
+  one.link.wrote();
+  await run(1000);
+  assert.deepEqual([texts(two.book, "b").at(-1), two.pen[0]], ["晚安", ""]);
+});
+
+test("junk from the room is ignored", async () => {
+  const { one, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"));
+  assert.equal(one.link.handle("你好"), false);
+  for (const text of ["", "H", "H{}", "Exxxx", `H${JSON.stringify({ s: "zzzzzzzz", k: "AAAA" })}`]) one.link.handle(DIARY_PREFIX + text);
+  await run(800);
+  assert.ok(one.link.together);
+  assert.equal(readFrame('{"t":"log","pen":"bbbbbbbb","own":1,"from":0,"e":[{"at":1,"text":""}]}'), null);
+  assert.equal(readFrame('{"t":"log","pen":"../../x","own":1,"from":0,"e":[{"at":1,"text":"a"}]}'), null);
+  assert.equal(cleanDiaryText(" a\n\u2063b\u202e "), "a b");
+  assert.equal(Array.from(cleanDiaryText("😀".repeat(400))).length, 300);
+});
+
+test("every pairing keeps its own diary, and it is saved with the OH backup", async () => {
+  assert.equal(shelfCode(null), "solo");
+  assert.equal(shelfCode({ code: "K7Q2MX", role: "member" }), "K7Q2MX");
+  assert.ok(DIARY_STORAGE_KEY.startsWith("berry-"));
+  const shelf = readShelf(JSON.stringify({ v: 1, books: { solo: writeLine(bookOf("aaaaaaaa"), "只给自己", 1), "../x": {} } }));
+  assert.deepEqual(Object.keys(shelf.books), ["solo"]);
+  assert.deepEqual(texts(shelf.books.solo), ["只给自己"]);
+  assert.deepEqual(readShelf("坏了").books, {});
+});
+
+test("the diary meets in its own room, so nobody seems to be in the study room", async () => {
+  const study = await read("../electron/study.cjs");
+  const source = study.match(/function studyRoomCredentials[\s\S]*?\n\}/)[0] + study.match(/function bookRoomCredentials[\s\S]*?\n\}/)[0];
+  const rooms = new Function(`${source}; return [studyRoomCredentials("K7Q2MX"), bookRoomCredentials("K7Q2MX")]`)();
+  assert.notEqual(rooms[0].name, rooms[1].name);
+  assert.deepEqual(rooms[1], { name: "OH-BOOK-K7Q2MX", password: "oh-k7q2mx-book" });
+  assert.match(await read("../electron/preload.cjs"), /enter: \(room\) => ipcRenderer\.send\("study:enter", room\)/);
+  assert.match(await read("../app/game/useGlobeDiary.ts"), /bridge\.enter\("book"\)[\s\S]*bridge\.leave\(\)/);
+});
+
+test("handwriting travels stroke by stroke, is kept in pieces, and comes back whole", async () => {
+  const stroke = (i) => `Ab${"xYz09-_".repeat(20)}${i % 10}`;
+  const drawing = Array.from({ length: 30 }, (_, i) => stroke(i)).join(".");
+  const { one, two, wire, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"), undefined, true);
+  await run(3000);
+  one.link.hand(0, 2, `${stroke(0)}.${stroke(1)}`);
+  await run(200);
+  assert.deepEqual(two.hand, [0, 2, `${stroke(0)}.${stroke(1)}`]);
+  const { book, parts } = writeHand(one.book, drawing, 5000);
+  one.book = book;
+  one.link.wrote(parts);
+  assert.ok(parts > 3);
+  await run(4000);
+  const [line, ...rest] = diaryLines(two.book, "b");
+  assert.deepEqual([line.hand, line.text, line.mine, rest.length], [drawing, "", false, 0]);
+  assert.deepEqual(diaryLines(normalizeBook(JSON.parse(JSON.stringify(two.book))), "b"), [line]);
+  one.book = eraseLine(one.book, diaryLines(one.book, "a")[0].id, 6000);
+  one.link.wrote();
+  await run(1000);
+  assert.deepEqual(diaryLines(two.book, "b"), []);
+  assert.ok(wire.every((text) => text.length <= 2000));
+});
+
+test("a half-arrived drawing waits, and broken strokes are refused", () => {
+  const drawing = Array.from({ length: 12 }, () => "A".repeat(200)).join(".");
+  const { book, parts } = writeHand(writeLine(bookOf("aaaaaaaa"), "先写一句", 1), drawing, 2);
+  const cut = { ...book, pens: { aaaaaaaa: { mine: true, log: book.pens.aaaaaaaa.log.slice(0, parts) } } };
+  assert.deepEqual([texts(cut), diaryLines(book, "a").length], [["先写一句"], 2]);
+  for (const bad of ["", "ab", "AAAAA..AAAAA", "AAAAA <b>", "A".repeat(700), `${"A".repeat(500)}.`.repeat(30)]) assert.equal(writeHand(book, bad, 3).parts, 0);
+  assert.equal(readHand(0, 1, "AAAAA.BBBBB"), null);
+  assert.equal(readHand(-1, 1, "AAAAA"), null);
+  assert.deepEqual(readHand(0, 0, ""), { from: 0, count: 0, strokes: "" });
+});
+
+test("a line is marked read only by the other side, survives a restart, and reaches the writer", async () => {
+  const { one, two, run } = pair(writeLine(bookOf("aaaaaaaa"), "TA 还没翻开书", 1), bookOf("bbbbbbbb"), undefined, true);
+  await run(4000);
+  const [mine] = diaryLines(one.book, "a");
+  assert.equal(mine.read, undefined);
+  assert.equal(readLines(one.book, [mine.id], 2).count, 0);
+  one.link.pen("还在写的草稿", true);
+  await run(400);
+  const { book, count } = readLines(two.book, [mine.id, "zzzzzzzz-0", "乱写"], 3);
+  two.book = book;
+  assert.equal(count, 1);
+  two.link.saw(count);
+  await run(400);
+  assert.equal(diaryLines(one.book, "a")[0].read, true);
+  assert.deepEqual(two.pen, ["还在写的草稿", true]);
+  assert.equal(diaryLines(normalizeBook(JSON.parse(JSON.stringify(one.book))), "a")[0].read, true);
+  assert.equal(readLines(two.book, [mine.id], 4).count, 0);
+});

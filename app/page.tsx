@@ -526,6 +526,8 @@ function writePersisted(key: string, value: string) {
   window.localStorage.setItem(key, value);
 }
 
+const PERSISTED = { load: readPersisted, save: writePersisted };
+
 function removePersisted(key: string) {
   window.gameUpdater?.storage.remove?.(key);
   try { window.localStorage.removeItem(key); } catch { /* Nothing cached to clear. */ }
@@ -3834,6 +3836,8 @@ export default function Home() {
           onGain={changeGlobeGain}
           volume={volume}
           onVolume={turnGlobeVolume}
+          study={typeof window !== "undefined" ? window.gameUpdater?.study : undefined}
+          storage={PERSISTED}
           soundOn={soundOn}
         />
 

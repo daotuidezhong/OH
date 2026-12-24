@@ -298,6 +298,7 @@ bulbSet(bulbs,.0094,globe);
 
 /*ROOM*/
 /*PLUSH*/
+/*CLOTH*/
 /*DISC*/
 /* 门：独立的活动部件，铰链在左侧 */
 const door=new T.Group();{const b=new Batch(),L=[];for(let i=0;i<5;i++)rb(b,'door',.0332,.314,.016,.0022,.0172+i*.0338,.158,.001);b.box('dark',.165,.31,.004,.0855,.158,-.004);
@@ -581,12 +582,14 @@ const ping=e=>{if(calm)return;const d=document.createElement('i');d.className='p
 // 院子里：沿视线找第一个碰到的地面或东西
 const tapYard=(o,e)=>{const a=o.origin,d=o.direction,p=V();{const w=V(MB.x,MB.y+.2,MB.z),t=w.clone().sub(a).dot(d);if(t>0&&p.copy(a).addScaledVector(d,t).distanceTo(w)<.075){ping(e);return mail.near?mStart():roam([lx_(MSTAND[0]),lz_(MSTAND[1])],[lx_(MB.x),(MB.y+.195-G0)/HS,lz_(MB.z)])}}for(let t=.03;t<4;t+=.006){p.copy(a).addScaledVector(d,t);if(hypot(p.x,p.z)>1.86)break;const X=lx_(p.x),Z=lz_(p.z),fy=G0+HS*floorY(X,Z);if(Z<.445&&Z>-.4&&X>.10&&X<.30&&(p.y-G0)/HS<.39){ping(e);return roam(INSIDE,SEE,1,()=>visit(1))}if(p.y<=fy||occD(p.x,p.z)<.004&&p.y<fy+.32){ping(e);return roam([lx_(p.x-d.x*.03),lz_(p.z-d.z*.03)],null)}}};
 const tapIn=e=>{const o=aim(e);touch();if(!inRoom(eye.clone().applyMatrix4(HI)))return tapYard(o,e);ray.near=.01;ray.far=3;const h=ray.intersectObject(inner,true).find(h=>h.object.visible&&h.object.isMesh);if(!h)return;ping(e);
-  const q=h.point.clone().applyMatrix4(HI),i=IN.findIndex(s=>s[3]?.(q));const st_=seatAt(q);if(st_>=0&&!(sit.st===2&&sit.i===st_))return sitGo(st_);if(cine.w)return cineOff();if(i>0){if(IN[i][0]==='唱片'&&disc.near)return discGo();return visit(i)}if(q.z>.33&&q.x>.09&&q.x<.31)return roam([.2,.95],null);
+  const q=h.point.clone().applyMatrix4(HI),i=IN.findIndex(s=>s[3]?.(q));if(q.distanceTo(BREST)<.036)return dia.near?dStart():(cine.w||sit.st)?undefined:glide(V(BSTAND[0],STANDY,BSTAND[1]),BREST.clone());const st_=seatAt(q);if(st_>=0&&!(sit.st===2&&sit.i===st_))return sitGo(st_);if(h.object.userData.cloth&&h.distance<.42&&pjPoke(q,o.direction))return;if(cine.w)return cineOff();if(i>0){if(IN[i][0]==='唱片'&&disc.near)return discGo();return visit(i)}if(q.z>.33&&q.x>.09&&q.x<.31)return roam([.2,.95],null);
   if(q.y<.075)return glide(V(q.x,.27,q.z));
   const c=eye.clone().applyMatrix4(HI),d=V(c.x-q.x,0,c.z-q.z),L=d.length()||1;glide(V(q.x,clamp(q.y+.03,.2,.37),q.z).addScaledVector(d,min(.2,L)/L),q)};
+// 鼠标点到近处的睡衣：戳一下
+const pjHit=e=>{if(mail.st||dia.st||pk.on||sit.st)return false;const o=locked()?(ray.setFromCamera(new T.Vector2(0,0),camera),ray.ray):aim(e);ray.near=.005;ray.far=.30;const h=ray.intersectObject(inner,true).find(h=>h.object.visible&&h.object.isMesh);return!!h&&!!h.object.userData.cloth&&pjPoke(h.point.clone().applyMatrix4(HI),o.direction)};
 let tap=null;
 canvas.addEventListener('pointerdown',e=>{tap=e.isPrimary&&e.button===0?[e.clientX,e.clientY,performance.now()]:null;if(gl)gl.free=true;sit.free=true});
-canvas.addEventListener('pointerup',e=>{const k=tap;tap=null;if(view!=='in'||!k||!e.isPrimary||hypot(e.clientX-k[0],e.clientY-k[1])>9||performance.now()-k[2]>450)return;e.pointerType==='mouse'?toggleLock():tapIn(e)});
+canvas.addEventListener('pointerup',e=>{const k=tap;tap=null;if(view!=='in'||!k||!e.isPrimary||hypot(e.clientX-k[0],e.clientY-k[1])>9||performance.now()-k[2]>450)return;e.pointerType==='mouse'?pjHit(e)||toggleLock():tapIn(e)});
 /* 鼠标转视角：点一下画面锁住鼠标，移动就是转头；再点一下或按 Esc 松开。有的环境不许锁鼠标（比如嵌在别的网页里），就改成跟随：移动即转头，靠近左右边缘会一直转 */
 let unlockAt=-1e9,soft=false,edge=0;const locked=()=>document.pointerLockElement===canvas,unlock=()=>{soft=false;edge=0;canvas.style.cursor='';if(locked())document.exitPointerLock()};
 const turn=(x,y)=>{if(gl)gl.free=true;sit.free=true;const k=.0021;yawT-=clamp(x,-160,160)*k;pitchT=clamp(pitchT-clamp(y,-160,160)*k,-1.100,1.200)};
@@ -613,8 +616,8 @@ const rotBy=(da,dp)=>{if(view!=='out'){yawT-=da;pitchT=clamp(pitchT-dp,-1.100,1.
 /* 键盘走路：W/S 前后，A/D 左右横移，左右方向键转身；人有身体宽度，绕着家具走 */
 const held=new Set(),vel=V(),KEY={KeyW:'u',KeyS:'d',KeyA:'l',KeyD:'r',ArrowUp:'u',ArrowDown:'d',ArrowLeft:'tl',ArrowRight:'tr',ShiftLeft:'run',ShiftRight:'run'};
 // 家具占地：方的 [x,z,半宽,半深]，圆的 [x,z,半径]
-const BOXES=[[.122,.025,.060,.112],[.432,.216,.130,.060],[.420,-.240,.172,.130],[-.090,-.310,.080,.030],[.030,.320,.030,.024],...[-1,1].map(s=>[TB[0]+s*.152,TB[1],.028,.029]),discBox],DISCS=[[.405,.046,.054],[.122,-.125,.032],[.208,-.258,.040],[.240,-.214,.020],[-.405,-.165,.160],[-.252,-.086,.045],[-.462,.075,.068],[-.500,.252,.066],[.268,-.012,.028],[TB[0],TB[1],TB[2]-.004]],BODY=.022;   // 餐桌椅扣掉 4 毫米：飘窗里侧着身子走
-const bump=(q,dt)=>{const x0=q.x,z0=q.z;for(let n=0;n<3;n++){for(const[x,z,a,b]of BOXES){const dx=q.x-x,dz=q.z-z,ox=a+BODY-abs(dx),oz=b+BODY-abs(dz);if(ox>0&&oz>0){if(ox<oz)q.x+=dx<0?-ox:ox;else q.z+=dz<0?-oz:oz}}for(const[x,z,a]of DISCS){const l=hypot(q.x-x,q.z-z)||1e-6,o=a+BODY-l;if(o>0){q.x+=(q.x-x)/l*o;q.z+=(q.z-z)/l*o}}q.x=clamp(q.x,-.51,.51);if(q.z>.262){const[l,r]=q.x<.03?BAY:[.142,.258],o=max(l-q.x,q.x-r);if(o>0){if(o<.022||q.z-.262>o)q.x=clamp(q.x,l,r);else q.z=.262}if(q.x<.03)q.z=min(q.z,BAY[2])}q.z=max(q.z,-.28)}
+const BOXES=[[.122,.025,.060,.112],[.432,.216,.130,.060],[.420,-.240,.172,.130],[-.090,-.310,.080,.030],[.030,.320,.030,.024],...[-1,1].map(s=>[TB[0]+s*.152,TB[1],.028,.029]),discBox],DISCS=[[.405,.046,.054],[.122,-.125,.032],[.208,-.258,.040],[.240,-.214,.020],[-.405,-.165,.160],[-.252,-.086,.045],[-.462,.075,.068],[.268,-.012,.028],[TB[0],TB[1],TB[2]-.004]],BODY=.022;   // 餐桌椅扣掉 4 毫米：飘窗里侧着身子走
+const bump=(q,dt)=>{const x0=q.x,z0=q.z;for(let n=0;n<3;n++){for(const[x,z,a,b]of BOXES){const dx=q.x-x,dz=q.z-z,ox=a+BODY-abs(dx),oz=b+BODY-abs(dz);if(ox>0&&oz>0){if(ox<oz)q.x+=dx<0?-ox:ox;else q.z+=dz<0?-oz:oz}}for(const[x,z,a]of DISCS){const l=hypot(q.x-x,q.z-z)||1e-6,o=a+BODY-l;if(o>0){q.x+=(q.x-x)/l*o;q.z+=(q.z-z)/l*o}}pjWall(q);q.x=clamp(q.x,-.51,.51);if(q.z>.262){const[l,r]=q.x<.03?BAY:[.142,.258],o=max(l-q.x,q.x-r);if(o>0){if(o<.022||q.z-.262>o)q.x=clamp(q.x,l,r);else q.z=.262}if(q.x<.03)q.z=min(q.z,BAY[2])}q.z=max(q.z,-.28)}
   const dx=q.x-x0,dz=q.z-z0,l=hypot(dx,dz),m=.7*dt+.0005;if(l>m){q.x=x0+dx/l*m;q.z=z0+dz/l*m}return q};
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=KEY[e.code];if(k){if(view==='out'&&/^(Key|Shift)/.test(e.code))return;held.add(k);zoomTo=null;touch();e.preventDefault()}else if(e.key==='+'||e.key==='=')zoom(.85);else if(e.key==='-')zoom(1.180);else if(e.key==='Escape'){if(soft)unlock();else if(!locked()&&performance.now()-unlockAt>400){if(view==='out')say2({t:'close'});else goOut()}}else if(e.key===' '&&e.target.tagName!=='BUTTON'){if(view==='out')shake();e.preventDefault()}});
 addEventListener('keyup',e=>held.delete(KEY[e.code]));addEventListener('blur',()=>held.clear());
@@ -635,6 +638,8 @@ const keyStep=dt=>{const h=k=>held.has(k)?1:0;if(view==='out'){if(held.size)rotB
 /*SIT*/
 /*VOL*/
 /*FIRE*/
+/*DIARY*/
+/*MAGIC*/
 /* ───────── 逐帧模拟 ───────── */
 let lastA=null,swirl=0;
 const inHouse=(x,y,z)=>{const a=(x-HOUSE.x)/HOUSE.s,h=(y-G0)/HOUSE.s,c=(z-HOUSE.z)/HOUSE.s;if(h>.95||a<-.72||a>.72||c<-.46||c>.73)return false;if(abs(c)<.45&&h<.925-1.105*abs(c))return true;const q=abs(a+.27);if(q<.3&&c>0&&h<.87-1.5*q)return true;return a>-.02&&c>0&&h<.45};
@@ -704,6 +709,7 @@ const govern=(now,raw)=>{const z=zoneNow();if(z!==qual.zone){qual.zone=z;gvn.fro
   else if(f<.0178&&qual.i>0){if((gvn.ok+=f<.0115?1.8:.45)>=gvn.wait){gvn.ok=0;gvn.up=now;setTier(qual.i-1)}}else gvn.ok=0};
 // 站在球里时，桌面只有在离玻璃很近、又朝外看时才露得出来；露不出来就不画它，也不画它的倒影
 const rimSeen=()=>{const p=camera.position,h2=atan2(Math.tan(camera.fov*PI/360)*camera.aspect,1),pt=abs(camera.rotation.x),w=min(PI,h2/max(.18,cos(min(1.45,pt+camera.fov*PI/360)))+.08),y=camera.rotation.y;for(let i=-6;i<=6;i++){const a=y+i/6*w,dx=-sin(a),dz=-cos(a),b=p.x*dx+p.z*dz,c=p.x*p.x+p.z*p.z-1.87*1.87;if(-b+sqrt(max(0,b*b-c))<.72)return true}return false};
+const camB=V();                                      // 人站着时镜头该在的位置。凑近看唱片、旋钮的镜头都从这里算起，不能从上一帧已经凑过去的位置接着凑，否则会先猛冲、收回时又粘住再弹开
 let azV=0,rotK=1,prev=performance.now(),fade=0,tick=0,resz=false;const cW=V();
 const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}                    // 换分辨率放在画之前，避免闪一帧黑
   const raw=max(0,(now-prev)/1000);prev=now;const dt=clamp(raw,0,.05);uTime.value+=dt;const t=uTime.value;
@@ -719,7 +725,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
   const d0=camera.position.distanceTo(cW.set(0,0,0));if(d0<R*1.060)camera.position.setLength(R*1.060);          // 镜头不穿过玻璃
   const d=camera.position.distanceTo(ctl.target),fv0=mix(25,FAR(),sstep(2.300,W<Hh?11:5.500,d));if(abs(fv0-camera.fov)>.02)setFov(fv0);doorA=doorV=0;doorOpen=false
   }else if(view==='fly'){flyStep(dt);doorStep(dt)}
-  else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);camera.position.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14));camera.rotation.set(pitch,yaw,sit.r=sit.st===1?sit.r||0:0,'YXZ');cineStep(dt);volCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
+  else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);if(!cine.w&&!vk.e)camB.copy(camera.position);camera.position.copy(camB.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14)));camera.rotation.set(pitch,yaw,sit.r=sit.st===1?sit.r||0:0,'YXZ');cineStep(dt);volCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
   simMail(dt);door.rotation.y=doorA;{const[x,z]=hinge();door.position.x=doorIn.position.x=x;door.position.z=doorIn.position.z=z}
   const az=atan2(camera.position.x,camera.position.z);if(view==='out'&&lastA!==null&&dt>0){let da=az-lastA;if(da>PI)da-=2*PI;if(da<-PI)da+=2*PI;const w=da/dt;azV+=(w-azV)*(1-exp(-dt*12));if(abs(w)>1.200)swirl=clamp(swirl+w*dt*.8,-1.200,1.200)}lastA=az;
   key1.position.set(sin(az-.65)*6,4,cos(az-.65)*6);
@@ -727,7 +733,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
   simSnow(dt,t);simSled(dt,t);simSmoke(t);
   star.rotation.y=t*.7;starGlow.material.opacity=.42+.12*sin(t*2.300);if(playing)key.rotation.z-=dt*1.300;
   const fl=1+.07*sin(t*9)+.05*sin(t*15.300);porch.intensity=.42*fl;const fk=.82+.16*sin(t*8.3)*sin(t*3.1)+.12*sin(t*17.7+1)+.06*sin(t*29);fireL.intensity=.13*fk;boxL.intensity=.012*fk;if(view!=='out')fireL.position.set(.42+.004*sin(t*11),FY+.075+.004*sin(t*7.300),-.137);
-  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
+  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
   for(const q of yfurs){let d=9;for(const c of q.near??=[...nearOf(q)])d=min(d,camera.position.distanceTo(c));q.visible=view!=='out'&&d<1.05}
   simPeng(t);bakeAur();simWorld(t);if(view==='in'&&lz_(eye.z)<1)simCat(dt,t);for(const q of furs)q.visible=view==='in'&&lz_(eye.z)<1&&lz_(eye.z)>-.4;
   for(let i=0;i<train.length;i++){const a=t*.42-i*.176,g=train[i];g.position.set(train.X[0]+cos(a)*train.r,FY+.002,train.X[1]+sin(a)*train.r);g.rotation.y=-a}
@@ -768,5 +774,5 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
  view='out';ctl.enabled=true;camera.position.copy(keep[0]);camera.quaternion.copy(keep[1]);camera.near=keep[3];skyIn.value=keep[4];setFov(keep[2]);await gauge('out');fade=0;tick=0;size()}
 say2({t:'ready'});frame(performance.now());$('bar').style.transform='none';$('load').classList.add('off');prev=performance.now();
 renderer.setAnimationLoop(frame);
-window.__globe={fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
+window.__globe={dia,dStart,dClose,flipTo,bookG,setLines,onDiary,dT,mg,mGlyph,mEnc,mDec,mDense,mBounds,pjs,pjPoke,SPN,slotIn,slvFly,atHome,DG,draw,fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
 })().catch(e=>{console.error(e);document.getElementById('msg').textContent='加载时出错：'+e.message});

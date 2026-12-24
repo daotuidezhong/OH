@@ -23,12 +23,14 @@ const starP=(g,x,y,r,c)=>{g.fillStyle=c;g.beginPath();for(let i=0;i<10;i++){cons
   dAcr:new T.MeshPhysicalMaterial({color:0xf2f8ff,transparent:true,opacity:.10,roughness:.03,envMapIntensity:7,side:T.DoubleSide,depthWrite:false}),dAcE:new T.MeshPhysicalMaterial({color:0xeaf4ff,transparent:true,opacity:.36,roughness:.12,envMapIntensity:7,depthWrite:false}),
   nGold:f(0xffc45e,.20,{metalness:1,envMapIntensity:7,emissive:0xff9c2e,emissiveIntensity:.34}),nRose:f(0xff9fae,.22,{metalness:.55,envMapIntensity:5,emissive:0xff5f78,emissiveIntensity:.34}),nPerl:f(0xfff1e2,.18,{metalness:.35,envMapIntensity:5,emissive:0xffcf9e,emissiveIntensity:.34})})}
 /* 柜子 */
+// 柜里能抽的唱片：每张记着自己的格子（位置、厚薄、高矮、颜色）
+const SPN=[];
 const CT=.092,DTX=-.030,DTZ=-.001,DPT=CT+.012;                                   // 柜面高、唱机位置、唱机台面高
 {const b=new Batch();b.lab='唱片柜';const W=.200,D=.056,SR=(i,j)=>h2(i*3.17+1.9,j*5.3+4.4);
  rb(b,'dWal',W,.0056,D,.0014,0,CT-.0028,0);rb(b,'dWal',W-.005,.0046,D-.003,.0012,0,.0213,0);for(const s of[-1,1])rb(b,'dWal',.0046,.066,D-.003,.0012,s*(W/2-.0048),.0533,0);for(const s of[-1,1])rb(b,'dWal',.0034,.0628,D-.006,.0008,s*.0315,.0548,-.001);b.box('dWalD',W-.012,.064,.0022,0,.0548,-.0254);
  for(const x of[-1,1])for(const z of[-1,1]){const p=V(x*.082,.0195,z*.0185),q=V(x*.0885,0,z*.0225),m=p.clone().lerp(q,.68);b.rod('dWal',p,m,.0034,.0024,18);b.rod('iGold',m,q,.0024,.0019,18)}for(const z of[-1,1])rb(b,'dWalD',.166,.0032,.0038,.0008,0,.0176,z*.0180);
  // 两边立着的唱片：厚薄不一，有几张抽出来一点，有几张微微斜靠
- for(const s of[-1,1]){let x=s<0?-.0925:.0340;const GAP=s>0?[[.0548,.0572],[.0688,.0712]]:[];const E=s<0?-.0340:.0925;let i=0;while(x<E-.0014){const gp=GAP.find(q=>x+.0018>q[0]&&x<q[1]);if(gp){x=gp[1];continue}const t=.00085+.0009*SR(i,s+2),k='dS'+floor(SR(i,s+5)*8),out=SR(i,s+9)>.86?.0032:.0011*SR(i,s+7),h=.0425-.0012*SR(i,s+8);b.box(k,t*.86,h,.0425,x+t/2,.0238+h/2,.0020+out,0,SR(i,s+3)>.9?.02:0,0);if(SR(i,s+4)>.45)b.box(SR(i,1)>.5?'dS1':'dS6',t*.88,h*(.10+.2*SR(i,s)),.0002,x+t/2,.0238+h*(.35+.4*SR(i,3)),.0233+out);x+=t+.00012;i++}}
+ for(const s of[-1,1]){let x=s<0?-.0925:.0340;const E=s<0?-.0340:.0925;let i=0;while(x<E-.0014){const t=.00085+.0009*SR(i,s+2),k='dS'+floor(SR(i,s+5)*8),out=SR(i,s+9)>.86?.0032:.0011*SR(i,s+7),h=.0425-.0012*SR(i,s+8);const tl=SR(i,s+3)>.9,tag=SR(i,s+4)>.45;if(!tl&&!tag&&t>.00095)SPN.push({x:x+t/2,z:.0020+out,t:t*.86,h,k});else b.box(k,t*.86,h,.0425,x+t/2,.0238+h/2,.0020+out,0,tl?.02:0,0);if(tag)b.box(SR(i,1)>.5?'dS1':'dS6',t*.88,h*(.10+.2*SR(i,s)),.0002,x+t/2,.0238+h*(.35+.4*SR(i,3)),.0233+out);x+=t+.00012;i++}}
  // 中间：上层功放，下层抽屉
  rb(b,'dWal',.0596,.0034,D-.006,.0008,0,.0538,-.001);
  b.in(mat4(0,.0555,-.001),()=>{rb(b,'dBlk',.054,.0240,.042,.0012,0,.0142,-.002);for(const x of[-1,1])for(const z of[-1,1])b.cyl('dRub',.0022,.0022,.0022,16,x*.022,.0011,z*.014-.002);rb(b,'dAlu',.0545,.0245,.0022,.0009,0,.0142,.0200);
@@ -84,8 +86,13 @@ platter.position.copy(DPC);DG.add(platter);
  // 两张唱片、两只封套轮流用：一张在唱机上，另一张收在柜子里。原点在唱片正中，封套原点在下沿正中，开口朝上
  const vg=lathe([[.0068,-.0002],[.0070,.00025],[.0085,.00025],[.0112,.00025],[.0150,.00025],[.0190,.00025],[LR_-.0004,.00025],[LR_,0],[LR_-.0002,-.00025],[.0150,-.00025],[.0085,-.00025],[.0068,-.00025]],128);
  for(const k of[0,1]){const rec=new T.Group(),slv=new T.Group(),c=new Batch(),n=k||'',m=new T.Mesh(vg,vin);m.castShadow=false;c.lab='唱片';for(const s of[-1,1]){c.add('dLab'+n,new T.CircleGeometry(.0071,72),mat4(0,s*.00031,0,-s*PI/2));c.add('dBlk',new T.CircleGeometry(.0006,20),mat4(0,s*.00034,0,-s*PI/2))}rec.add(m,c.build(false));
-  const q=new Batch(),W=.0450,t=.0003,g=.0008;q.lab='封套';q.box('dSlv',W,W,t,0,W/2,g/2+t/2);q.box('dSlv',W,W,t,0,W/2,-g/2-t/2);q.box('dSlv',W,t,g+2*t,0,t/2,0);for(const s of[-1,1])q.box('dSlv',t,W,g+2*t,s*(W/2-t/2),W/2,0);q.add('dCov'+n,new T.PlaneGeometry(W-.0002,W-.0002),mat4(0,W/2,g/2+t+.00004));q.add('dCov'+n,new T.PlaneGeometry(W-.0002,W-.0002),mat4(0,W/2,-g/2-t-.00004,0,PI));slv.add(q.build(false));
-  for(const o of[rec,slv]){o.traverse(o=>{if(o.isMesh)o.userData.fine=3});DG.add(o)}discs.push({rec,slv,cov:M['dCov'+n],lab:M['dLab'+n],home:V(k?.0700:.0560,.0241,.0020)})}}
+  const q=new Batch(),W=.0450,t=.0003,g=.0008;q.lab='封套';const e='dSlv'+n;M[e]??=M.dSlv.clone();q.box(e,W,W,t,0,W/2,g/2+t/2);q.box(e,W,W,t,0,W/2,-g/2-t/2);q.box(e,W,t,g+2*t,0,t/2,0);for(const s of[-1,1])q.box(e,t,W,g+2*t,s*(W/2-t/2),W/2,0);q.add('dCov'+n,new T.PlaneGeometry(W-.0002,W-.0002),mat4(0,W/2,g/2+t+.00004));q.add('dCov'+n,new T.PlaneGeometry(W-.0002,W-.0002),mat4(0,W/2,-g/2-t-.00004,0,PI));slv.add(q.build(false));
+  for(const o of[rec,slv]){o.traverse(o=>{if(o.isMesh)o.userData.fine=3});DG.add(o)}discs.push({rec,slv,cov:M['dCov'+n],lab:M['dLab'+n],edge:M['dSlv'+n],home:V(),sc:V(1,1,1),s:-1})}}
+/* 能抽的唱片一起画；被抽走的那格空着 */
+const spnM=(()=>{const m=new T.InstancedMesh(new T.BoxGeometry(1,1,.0425),new T.MeshStandardMaterial({color:0xffffff,roughness:.7}),SPN.length);SPN.forEach((q,i)=>m.setColorAt(i,M[q.k].color));m.castShadow=false;m.receiveShadow=true;m.frustumCulled=false;DG.add(m);return m})();
+const spnShow=(i,on)=>{const q=SPN[i];spnM.setMatrixAt(i,mat4(q.x,.0238+q.h/2,q.z,0,0,0,on?q.t:0,on?q.h:0,on?1:0));spnM.instanceMatrix.needsUpdate=true};SPN.forEach((q,i)=>spnShow(i,true));
+// 让唱片 d 顶替第 i 格的那一张：大小、颜色、位置都一样，看不出换过
+const slotIn=(d,i)=>{if(d.s>=0)spnShow(d.s,true);const q=SPN[d.s=i];spnShow(i,false);d.home.set(q.x,.0238,q.z);d.sc.set(.0425/.045,q.h/.045,q.t/.00148);d.edge.color.copy(M[q.k].color);d.path=null};
 /* 唱臂：绕立柱水平转，抬起时略微后仰。S 形臂管、配重、唱头和唱针 */
 const tarm=new T.Group(),AP=V(DTX+.0232,DPT,DTZ-.0155),AL=.0375;tarm.rotation.order='YXZ';
 {const c=new Batch(),h=0;c.lab='唱臂';c.add('dChr',loft([[0,h,-.0065],[0,h,0],[-.0002,h,.0070],[-.0010,h,.0135],[.0004,h,.0205],[.0026,h,.0262],[.0030,h,.0300]],[.00072,.00072,.00070,.00068,.00066,.00066,.00066],60,14));

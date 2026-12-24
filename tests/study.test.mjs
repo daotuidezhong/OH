@@ -142,7 +142,7 @@ test("the main process keeps a hidden, muted VideoTogether view only while the s
   assert.match(main, /setupStudy\(\{ window, configFile: path\.join\(app\.getPath\("userData"\), "study\.json"\), theaterConfigFile: path\.join\(app\.getPath\("userData"\), "theater\.json"\) \}\)/);
   assert.match(preload, /study: \{[\s\S]*study:init[\s\S]*study:config[\s\S]*study:send[\s\S]*study:enter[\s\S]*study:leave[\s\S]*study:state/);
   assert.match(study, /setAudioMuted\(true\)/);
-  assert.match(study, /sandbox: true, backgroundThrottling: false/);
+  assert.match(study, /sandbox: true, backgroundThrottling: false, focusOnNavigation: false/, "看不见的视图不抢键盘焦点");
   assert.match(study, /setBounds\(\{ x: 0, y: 0, width: 0, height: 0 \}\)/);
   assert.match(study, /event\.sender === window\.webContents/);
   assert.ok(packageJson.build.files.includes("electron/*.cjs"));

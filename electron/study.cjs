@@ -37,6 +37,11 @@ function studyRoomCredentials(code) {
   return { name: `OH-STUDY-${code}`, password: `oh-${code.toLowerCase()}-study` };
 }
 
+/** 水晶球书架上的日记本另开一间房：在球里写日记，不会让 TA 以为你坐在自习室里（见 app/study/diary.ts）。 */
+function bookRoomCredentials(code) {
+  return { name: `OH-BOOK-${code}`, password: `oh-${code.toLowerCase()}-book` };
+}
+
 function validConfig(value) {
   return Boolean(value && typeof value === "object" && ROOM_CODE.test(value.code) && (value.role === "master" || value.role === "member"));
 }
@@ -62,6 +67,7 @@ function writeConfig(file, config) {
 function setupStudy({ window, configFile, theaterConfigFile }) {
   const state = {
     config: readConfig(configFile) || (theaterConfigFile ? readConfig(theaterConfigFile) : null),
+    room: "study",
     view: null,
     timer: null,
     polling: false,
@@ -83,7 +89,7 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
   };
 
   const pushConfig = () => {
-    const credentials = state.config ? studyRoomCredentials(state.config.code) : null;
+    const credentials = state.config ? (state.room === "book" ? bookRoomCredentials : studyRoomCredentials)(state.config.code) : null;
     const payload = credentials ? { ...credentials, role: state.config.role } : null;
     return runInView(`window.__ohTheater && window.__ohTheater.configure(${JSON.stringify(payload)})`);
   };
@@ -126,13 +132,19 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
     }
   };
 
-  const enter = () => {
-    if (state.view || window.isDestroyed()) return;
+  const enter = (room) => {
+    if (window.isDestroyed()) return;
+    if (state.view) {
+      if (state.room === room) return;
+      leave();
+    }
+    state.room = room;
     const studySession = session.fromPartition(STUDY_PARTITION);
     studySession.setUserAgent(toChromeUserAgent(studySession.getUserAgent()));
     studySession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     const view = new WebContentsView({
-      webPreferences: { partition: STUDY_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+      // focusOnNavigation：看不见的视图一加载就会把键盘焦点抢走，正在写日记的话字会突然打不进去
+      webPreferences: { partition: STUDY_PARTITION, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, focusOnNavigation: false },
     });
     view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
     view.webContents.setAudioMuted(true);
@@ -182,7 +194,7 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
     if (!fromGame(event) || typeof text !== "string" || !text || text.length > 2000) return false;
     return Boolean(await runInView(`window.__ohTheater ? window.__ohTheater.send(${JSON.stringify(text)}) : false`));
   });
-  ipcMain.on("study:enter", (event) => { if (fromGame(event)) enter(); });
+  ipcMain.on("study:enter", (event, room) => { if (fromGame(event)) enter(room === "book" ? "book" : "study"); });
   ipcMain.on("study:leave", (event) => { if (fromGame(event)) leave(); });
   // 主窗口刷新（开发时）或关闭：同步视图跟着收掉，TA 那边看到你离开
   window.webContents.on("did-start-navigation", (details, _url, isInPlace, isMainFrame) => {
@@ -200,4 +212,4 @@ function setupStudy({ window, configFile, theaterConfigFile }) {
   window.on("closed", () => leave(false));
 }
 
-module.exports = { setupStudy, studyRoomCredentials, STUDY_PARTITION, SYNC_URL };
+module.exports = { setupStudy, studyRoomCredentials, bookRoomCredentials, STUDY_PARTITION, SYNC_URL };

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { message as neteaseError } from "./NeteaseShelf";
+import { useGlobeDiary, type DiaryStorage } from "./useGlobeDiary";
+import type { StudyBridge } from "../study/StudyRoom";
 import { canPlayTrack, type NeteaseAccount, type NeteasePlaylist, type Playlist, type PlaylistTrack } from "./music";
 
 /** 水晶球页面（public/snowglobe/，由 snowglobe/ 打包）发过来的消息 */
@@ -11,9 +13,15 @@ export type GlobeMessage =
   | { t: "play"; list: string; id: number }
   | { t: "sound"; on: boolean }
   | { t: "gain"; v: number }
-  | { t: "volume"; v: number; done: boolean };
+  | { t: "volume"; v: number; done: boolean }
+  | { t: "book"; on: boolean }
+  | { t: "write"; text: string; done: boolean }
+  | { t: "ink"; s: string; done: true }
+  | { t: "ink"; s: string; done: false; from: number; count: number }
+  | { t: "erase"; id: string }
+  | { t: "read"; ids: string[] };
 
-const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume"]);
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read"]);
 
 export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
@@ -23,6 +31,10 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if ((message.t === "tracks" || message.t === "play") && typeof (message.t === "play" ? message.list : message.id) !== "string") return null;
   if (message.t === "search" && (typeof message.q !== "string" || !message.q.trim() || !Number.isSafeInteger(message.page) || message.page < 0)) return null;
   if ((message.t === "gain" || message.t === "volume") && !Number.isFinite(message.v)) return null;
+  if (message.t === "write" && (typeof message.text !== "string" || message.text.length > 2000)) return null;
+  if (message.t === "ink" && (typeof message.s !== "string" || message.s.length > 10_000 || (message.done !== true && !(Number.isSafeInteger(message.from) && Number.isSafeInteger(message.count))))) return null;
+  if (message.t === "read" && !(Array.isArray(message.ids) && message.ids.length <= 100 && message.ids.every((id) => typeof id === "string"))) return null;
+  if (message.t === "erase" && typeof message.id !== "string") return null;
   return message;
 }
 
@@ -99,6 +111,10 @@ type Props = {
   soundOn: boolean;
   /** 功放上的旋钮在转；done 是松手了，这时才记下来 */
   onVolume: (level: number, done: boolean) => void;
+  /** 和自习室共用的配对与同步通道 */
+  study?: StudyBridge;
+  /** 日记存在哪 */
+  storage: DiaryStorage;
 };
 
 const KEEP_MS = 4 * 60_000;
@@ -136,6 +152,8 @@ export default function SnowGlobe(props: Props) {
   const post = useCallback((message: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ ohHost: 1, ...message }, window.location.origin);
   }, []);
+
+  const diary = useGlobeDiary({ active: open && ready, bridge: props.study, storage: props.storage, post });
 
   const refresh = useCallback(async (force = false) => {
     if (!api) return;
@@ -271,6 +289,11 @@ export default function SnowGlobe(props: Props) {
       case "toggle": props.onToggle(); break;
       case "sound": props.onOwnSound(message.on); break;
       case "gain": props.onGain(Math.min(1, Math.max(0, message.v))); break;
+      case "book": diary.opened(message.on === true); break;
+      case "write": diary.write(message.text, message.done === true); break;
+      case "ink": if (message.done) diary.writeHand(message.s); else diary.hand(message.from, message.count, message.s); break;
+      case "erase": diary.erase(message.id); break;
+      case "read": diary.read(message.ids); break;
       case "volume": props.onVolume(Math.min(1, Math.max(0, message.v)), message.done === true); break;
       case "cue": cued.current = message.id > 0; props.onCue(message.id > 0 ? message.id : null); break;
       case "tracks": {

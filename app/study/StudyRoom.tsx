@@ -24,7 +24,8 @@ export type StudyBridge = {
   init: () => Promise<{ config: StudyConfig | null } | null>;
   setConfig: (config: StudyConfig | null) => Promise<boolean>;
   send: (text: string) => Promise<boolean>;
-  enter: () => void;
+  /** "book"：水晶球里的日记本，单独一间房，不会让 TA 以为你在自习室 */
+  enter: (room?: "book") => void;
   leave: () => void;
   onState: (callback: (status: StudyStatus) => void) => () => void;
 };

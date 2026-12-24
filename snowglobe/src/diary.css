@@ -1,0 +1,18 @@
+#dia{position:fixed;inset:0;z-index:4;color:#f3e2c4;touch-action:none}
+#dia .dst{position:absolute;left:50%;top:max(12px,env(safe-area-inset-top));translate:-50% 0;margin:0;padding:7px 16px;border-radius:99px;background:rgba(26,17,12,.80);font-size:14px;line-height:1.4;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;opacity:0;transition:opacity .4s}
+#dia.on .dst,#dia.on .dbar{opacity:1}
+#dia textarea{position:absolute;left:0;top:0;width:2px;height:1.4em;padding:0;margin:0;border:0;outline:0;resize:none;overflow:hidden;background:none;color:transparent;caret-color:transparent;font:16px/1.4 KaiTi,serif;white-space:pre;opacity:.01}
+.dbar{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));translate:-50% 0;display:flex;align-items:center;gap:4px;padding:4px;border-radius:99px;background:rgba(26,17,12,.80);opacity:0;transition:opacity .4s}
+.dbar button,.derase{height:40px;padding:0 16px;border:0;border-radius:99px;background:none;color:#f3e2c4;font:600 14px/1 "PingFang SC","Microsoft YaHei",sans-serif;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dbar button:hover:not(:disabled),.derase:hover{background:rgba(240,205,140,.16)}
+.dbar button:disabled{opacity:.35}
+.dbar button:focus-visible,.derase:focus-visible{outline:2px solid #ffd9b0;outline-offset:1px}
+.dbar span{min-width:52px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;opacity:.8}
+.dbar kbd{min-width:22px;height:22px;padding:0 5px;font-size:12px;border-radius:6px}
+.derase{position:absolute;left:0;top:0;background:rgba(58,22,30,.94);border:1px solid rgba(255,196,190,.55)}
+#dnote{position:fixed;left:50%;top:max(72px,calc(env(safe-area-inset-top) + 58px));translate:-50% 0;z-index:2;margin:0;padding:8px 18px;border-radius:99px;background:rgba(58,22,30,.82);border:1px solid rgba(255,196,190,.55);color:#ffe9e2;font-size:15px;opacity:0;transition:opacity .5s;pointer-events:none}
+#dnote.on{opacity:1}.read #dnote{display:none}
+#dia [hidden]{display:none}
+.dcomp{position:absolute;left:0;top:0;font-family:KaiTi,STKaiti,"Kaiti SC",serif;line-height:1.15;white-space:pre;opacity:.5;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;pointer-events:none}
+.dtype{display:none!important}
+@media(pointer:coarse){.dbar kbd{display:none}.dtype{display:flex!important}.dbar button{padding:0 12px}.dbar span{min-width:46px}}

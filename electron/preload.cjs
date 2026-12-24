@@ -78,7 +78,7 @@ contextBridge.exposeInMainWorld("gameUpdater", {
     init: () => ipcRenderer.invoke("study:init"),
     setConfig: (config) => ipcRenderer.invoke("study:config", config),
     send: (text) => ipcRenderer.invoke("study:send", text),
-    enter: () => ipcRenderer.send("study:enter"),
+    enter: (room) => ipcRenderer.send("study:enter", room),
     leave: () => ipcRenderer.send("study:leave"),
     onState(callback) {
       const listener = (_event, status) => callback(status);

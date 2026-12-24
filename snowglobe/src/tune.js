@@ -42,8 +42,8 @@ const discPump=()=>{if(!disc.on||!disc.t0)return;while(disc.ni<DS().ev.length&&d
 let dtm=0;
 const discPlay=async(i=song)=>{touch();boxOff();song=i;if(!SW.on)dress(discs[SW.cur],String(i),DS().n,DS().by,'');say2({t:'sound',on:true});disc.on=disc.run=true;disc.b=disc.k=disc.ni=0;disc.t0=0;disc.cue=true;try{await wake();if(!disc.on)return;disc.bus?.off();disc.bus=discBus();clearInterval(dtm);dtm=setInterval(discPump,200)}catch(e){disc.on=false}};
 const discStop=()=>{touch();if(!playing)say2({t:'sound',on:false});disc.on=disc.run=false;disc.t0=0;clearInterval(dtm);disc.bus?.off();disc.bus=null;hush()};
-const discKey=$('disckey'),discGo=()=>{if(view!=='in'||mail.st)return;pkOpen();canvas.focus({preventScroll:true})};discKey.onclick=discGo;
-addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!mail.st&&!mail.near&&!sit.st&&disc.near){e.preventDefault();discGo()}});
+const discKey=$('disckey'),discGo=()=>{if(view!=='in'||mail.st||dia.st)return;pkOpen();canvas.focus({preventScroll:true})};discKey.onclick=discGo;
+addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!mail.st&&!dia.st&&!mail.near&&!sit.st&&disc.near){e.preventDefault();discGo()}});
 
 /* 每帧：转盘、唱臂、电平表、音符、提示 */
 const dHM=HM.clone().multiply(DG.matrix),dInv=dHM.clone().invert(),dEye=V(),DTOP=dHM.clone();
@@ -69,4 +69,4 @@ const simDisc=(dt,t)=>{const D=disc,X=D.on?null:D.ext;if(SW.on)D.run=false;else 
   const fc=camera.getWorldDirection(tmp).x*(HOUSE.x+HS*DKP[0]-camera.position.x)+tmp.z*(HOUSE.z+HS*DKP[1]-camera.position.z);D.near=inn&&!sit.st&&ds<(D.near?.33:.30)&&fc>.02;
   if(lib.on){const g=view==='in'?inn?clamp(1.22-ds*.62,.72,1):mix(.32,.55,min(1,abs(doorA))):.6;if(abs(g-(D.gs??9))>.03){D.gs=g;say2({t:'gain',v:g})}}
   // 两个提示并排：选歌、拧音量
-  const show=D.near&&!mail.st&&!gl&&!pk.on&&!SW.on&&!cine.w&&!vk.w&&!vk.d;let x=0,y=0;if(show){tmp.set(0,.012,.030).applyMatrix4(dHM).project(camera);x=clamp((tmp.x*.5+.5)*W,146,W-146);y=clamp((.5-tmp.y*.5)*Hh,90,Hh-120)}pill(discKey,D,show,x-68,y,{dt});pill(volKey,vk,show,x+68,y,{dt})};
+  const show=D.near&&!mail.st&&!dia.st&&!gl&&!pk.on&&!SW.on&&!cine.w&&!vk.w&&!vk.d;let x=0,y=0;if(show){tmp.set(0,.012,.030).applyMatrix4(dHM).project(camera);x=clamp((tmp.x*.5+.5)*W,146,W-146);y=clamp((.5-tmp.y*.5)*Hh,90,Hh-120)}pill(discKey,D,show,x-68,y,{dt});pill(volKey,vk,show,x+68,y,{dt})};
