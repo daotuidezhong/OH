@@ -7,7 +7,13 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const pens = (...names) => () => names.shift();
 const bookOf = (pen) => normalizeBook(null, pens(pen));
 const texts = (book, ink = "a") => diaryLines(book, ink).map((line) => line.text);
-const settle = async () => { for (let i = 0; i < 150; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+/** 正在算的加密有几个：等它们真正算完，不靠固定时间（慢机器上固定时间不够） */
+let ciphering = 0;
+for (const name of ["generateKey", "exportKey", "importKey", "deriveKey", "encrypt", "decrypt"]) {
+  const real = crypto.subtle[name].bind(crypto.subtle);
+  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...args) => { ciphering += 1; return real(...args).finally(() => { ciphering -= 1; }); } });
+}
+const settle = async () => { for (let quiet = 0; quiet < 10; quiet = ciphering ? 0 : quiet + 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** 两台电脑和中间的服务器：wire 里是服务器看得到的全部内容 */
 function pair(a, b, drop = () => false, shuffled = false) {
