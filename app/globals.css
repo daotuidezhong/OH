@@ -160,7 +160,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px
 .snowglobe-hotspot:focus-visible { outline: 3px dashed #ffdfa0; }
 .snowglobe-layer { position: absolute; inset: 0; z-index: 190; background: #0a1512; clip-path: circle(0 at var(--globe-x, 60%) var(--globe-y, 29%)); opacity: 0; visibility: hidden; transition: clip-path .7s cubic-bezier(.5, 0, .3, 1), opacity .3s ease .4s, visibility 0s linear .7s; }
 .snowglobe-layer.is-open { clip-path: circle(150vmax at var(--globe-x, 60%) var(--globe-y, 29%)); opacity: 1; visibility: visible; transition: clip-path 1.1s cubic-bezier(.45, 0, .2, 1), opacity .18s ease, visibility 0s; }
-.snowglobe-layer iframe { display: block; width: 100%; height: 100%; border: 0; background: #0a1512; }
+.snowglobe-wait { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding-bottom: 20px; color: #e9cf9a; font: 18px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif; }
+.snowglobe-layer iframe { position: relative; display: block; width: 100%; height: 100%; border: 0; background: #0a1512; }
 .snowglobe-back { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 44px; padding: 0 22px; border: 1px solid rgba(233, 184, 87, .4); border-radius: 99px; background: rgba(9, 20, 17, .72); color: #f6ead2; font: 600 15px/1 "PingFang SC", "Microsoft YaHei", sans-serif; }
 @media (prefers-reduced-motion: reduce) { .snowglobe-layer, .snowglobe-layer.is-open { transition: opacity .2s ease; } }
 .christmas-window { position: absolute; z-index: 33; left: 43.5%; top: 12%; width: 14.3%; height: 19%; padding: 0; border: 0; background: transparent; }

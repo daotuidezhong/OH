@@ -27,8 +27,9 @@ test("the crystal ball on the TV opens the globe on press, tap and Enter", () =>
 test("only well-formed messages from the globe are accepted", () => {
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "play", list: "12", id: 7 }), { ohGlobe: 1, t: "play", list: "12", id: 7 });
   assert.equal(readGlobeMessage({ ohGlobe: 1, t: "search", q: "小城夏天", page: 0 }).q, "小城夏天");
+  assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "volume", v: .4, done: false }), { ohGlobe: 1, t: "volume", v: .4, done: false });
   for (const bad of [null, "play", { t: "close" }, { ohGlobe: 1, t: "logout" }, { ohGlobe: 1, t: "play", list: "12", id: "7" }, { ohGlobe: 1, t: "play", id: 7 },
-    { ohGlobe: 1, t: "tracks", id: 3 }, { ohGlobe: 1, t: "gain", v: NaN }, { ohGlobe: 1, t: "search", q: "  ", page: 0 }, { ohGlobe: 1, t: "search", q: "a", page: -1 }]) assert.equal(readGlobeMessage(bad), null);
+    { ohGlobe: 1, t: "tracks", id: 3 }, { ohGlobe: 1, t: "gain", v: NaN }, { ohGlobe: 1, t: "volume", v: "0.5", done: true }, { ohGlobe: 1, t: "search", q: "  ", page: 0 }, { ohGlobe: 1, t: "search", q: "a", page: -1 }]) assert.equal(readGlobeMessage(bad), null);
 });
 
 test("the globe lists the default record and every account playlist, like the study room", () => {
@@ -52,5 +53,5 @@ test("the globe never talks to NetEase itself, and the packed page ships with th
   const page = read("../public/snowglobe/index.html");
   assert.match(page, /^<!doctype html>/i);
   assert.ok(page.length > 1_000_000, "整页打包好，离线也能打开");
-  assert.doesNotMatch(page, /\/\*(?:VENDOR|PHOTOS|MAIL|SIT|PICK)\*\/|<!--MAIL-->/, "没有漏掉的占位");
+  assert.doesNotMatch(page, /\/\*(?:VENDOR|PHOTOS|MAIL|SIT|PICK|VOL|FIRE|FIRESND)\*\/|<!--MAIL-->/, "没有漏掉的占位");
 });

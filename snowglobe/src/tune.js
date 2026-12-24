@@ -5,8 +5,8 @@ const SONG=(()=>{const m=[[7,1.5],[9,.5],[7,1],[4,3],[7,1.5],[9,.5],[7,1],[4,3],
 const BEAT=.46,LEN=74;
 const note=(t,n,v)=>{const f=440*2**((n-69)/12);for(const[r,a,d]of[[1,1,2.2],[2,.22,1.2],[4.07,.3,.5],[8.3,.1,.16]]){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f*r;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.05)}};
 const pump=()=>{while(nextT+SONG[ni][0]*BEAT<AC.currentTime+.4){const[b,n,v]=SONG[ni];note(max(AC.currentTime,nextT+b*BEAT)+Math.random()*.006,n,v);if(++ni>=SONG.length){ni=0;nextT+=LEN*BEAT}}};
-const wake=async()=>{if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();out=AC.createGain();out.gain.value=lib.on?.26:.55;const c=AC.createConvolver(),L=AC.sampleRate*2.6|0,bf=AC.createBuffer(2,L,AC.sampleRate);for(let k=0;k<2;k++){const d=bf.getChannelData(k);for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*(1-i/L)**3}c.buffer=bf;const w=AC.createGain();w.gain.value=.35;out.connect(AC.destination);out.connect(c).connect(w).connect(AC.destination)}await AC.resume()};
-const hush=()=>setTimeout(()=>{if(AC&&!playing&&!disc.on)AC.suspend()},500);
+const actx=()=>AC??=new(window.AudioContext||window.webkitAudioContext)(),wire=()=>{actx();if(!out){out=AC.createGain();const c=AC.createConvolver(),L=AC.sampleRate*2.6|0,bf=AC.createBuffer(2,L,AC.sampleRate);for(let k=0;k<2;k++){const d=bf.getChannelData(k);for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*(1-i/L)**3}c.buffer=bf;const w=AC.createGain();w.gain.value=.35;out.connect(AC.destination);out.connect(c).connect(w).connect(AC.destination)}out.gain.value=lib.on?.26:.55},wake=async()=>{wire();await AC.resume()};
+const hush=()=>setTimeout(()=>{if(AC&&!playing&&!disc.on&&!fire.on)AC.suspend()},500);
 const boxOff=()=>{if(!playing)return;playing=false;say2({t:'sound',on:false});clearInterval(tm);$('music').setAttribute('aria-pressed','false')};
 $('music').onclick=async()=>{touch();if(playing){boxOff();return hush()}playing=true;say2({t:'sound',on:true});$('music').setAttribute('aria-pressed','true');if(disc.on)discStop();try{await wake();if(!playing)return;nextT=AC.currentTime+.15;ni=0;clearInterval(tm);tm=setInterval(pump,120)}catch(e){boxOff()}};
 
@@ -47,7 +47,7 @@ addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.met
 
 /* 每帧：转盘、唱臂、电平表、音符、提示 */
 const dHM=HM.clone().multiply(DG.matrix),dInv=dHM.clone().invert(),dEye=V(),DTOP=dHM.clone();
-const popNote=()=>{let m=null;for(const n of notes)if(!n.visible){m=n;if(Math.random()<.45)break}if(!m)return;const a=Math.random()*PI*2,r=.006+.011*Math.random();m.visible=true;m.u=0;m.L=2.9+.9*Math.random();m.x0=cos(a)*r;m.z0=sin(a)*r;m.dx=(Math.random()-.5)*.052;m.dz=.004+.016*Math.random();m.ph=Math.random()*6.28;m.h=.058+.030*Math.random();m.s=.98+.34*Math.random()};
+const popNote=()=>{if(vk.v<.005)return;let m=null;for(const n of notes)if(!n.visible){m=n;if(Math.random()<.45)break}if(!m)return;const a=Math.random()*PI*2,r=.006+.011*Math.random();m.visible=true;m.u=0;m.L=2.9+.9*Math.random();m.x0=cos(a)*r;m.z0=sin(a)*r;m.dx=(Math.random()-.5)*.052;m.dz=.004+.016*Math.random();m.ph=Math.random()*6.28;m.h=.058+.030*Math.random();m.s=(.98+.34*Math.random())*mix(.62,1.163,vk.v)};
 const simDisc=(dt,t)=>{const D=disc,X=D.on?null:D.ext;if(SW.on)D.run=false;else if(lib.on||D.pend)D.run=D.on||!!X&&(X.playing||X.loading);if(X&&X.playing)X.pos+=dt;D.w+=((D.run?3.4907:0)-D.w)*(1-exp(-dt*(D.run?2.4:SW.on?2.6:1.0)));platter.rotation.y-=D.w*dt;
   // 唱臂：要挪动时先抬臂，挪到位再轻轻放下；唱片转起来才落针
   const want=D.run?armAt(mix(.0203,.0088,X?clamp(X.pos/(X.dur||240)):min(1,D.b/DS().len))):ARM0,off=abs(D.a-want),mv_=off>(D.mv?.002:.03)||D.cue&&D.l<.95;D.mv=mv_;if(D.cue&&D.l>=.95)D.cue=false;
@@ -58,14 +58,15 @@ const simDisc=(dt,t)=>{const D=disc,X=D.on?null:D.ext;if(SW.on)D.run=false;else 
     if(X){const n=floor(D.b);if(n!==D.xb){D.xb=n;D.lv=min(1,D.lv*.4+.48+.34*Math.random());if(X.playing&&Math.random()<.72)popNote()}}else{
     while(D.k<DS().ev.length&&DS().ev[D.k][0]<=D.b){const n=DS().ev[D.k++];if(n[4]===0){D.lv=min(1,D.lv*.4+.52+.22*Math.random());if(n[2]>=1||Math.random()<.4)popNote()}else if(n[4]===2)D.lv=max(D.lv,.5)}
     if(D.b>=DS().len+2){if(D.on)discPlay((song+1)%SONGS.length);else{D.b=0;D.k=0;D.t0=0}}}}
-  D.lv*=exp(-dt*2.1);vuN.forEach((n,i)=>{const v=clamp(D.lv*(i?.94:1)+.03*sin(t*(7+i*3))*D.lv,0,1);n.v=mix(n.v||0,v,1-exp(-dt*11));n.rotation.z=.86-1.45*n.v});
+  D.lv*=exp(-dt*2.1);vuN.forEach((n,i)=>{const v=clamp((D.lv*(i?.94:1)+.03*sin(t*(7+i*3))*D.lv)*Math.sqrt(vk.g),0,1);n.v=mix(n.v||0,v,1-exp(-dt*11));n.rotation.z=.86-1.45*n.v});
   // 音符踩着拍子往上跳：落脚时压扁，起跳时拉长，一路微微摇摆，始终朝着看它的人
   dEye.copy(camera.position).applyMatrix4(dInv);const B=(D.b%1+1)%1;for(const m of notes){if(!m.visible)continue;m.u+=dt/m.L*(down?1:2.4);const u=m.u;if(u>=1){m.visible=false;continue}
     const st=(B+m.ph*.08)%1,hop=calm?0:4*st*(1-st),sq=calm?0:exp(-st*9)+exp(-(1-st)*14)*.6,rise=m.h*(u*.92+.08*sstep(0,.12,u)),k=sstep(0,.09,u)*(1+.28*sin(min(1,u/.16)*PI))*(1-sstep(.80,1,u)),s=m.s*max(k,.001);
     m.position.set(DPC.x+m.x0*(1-u*.4)+m.dx*u+.0045*sin(u*7+m.ph),DPC.y+DRT+.0085*s+rise+.0085*hop*(1-u*.35),DPC.z+m.z0*(1-u*.5)+m.dz*u);m.scale.set(s*(1+.17*sq),s*(1-.20*sq+.07*hop),s*(1+.17*sq));
     m.rotation.set(0,atan2(dEye.x-m.position.x,dEye.z-m.position.z)*.9+.35*sin(u*6+m.ph),.20*sin((D.b+m.ph)*PI*.5)*(calm?.3:1),'YXZ')}
   // 声音随远近变化，出了屋就闷下来
-  const ds=dEye.length(),inn=view==='in'&&inRoom({x:lx_(camera.position.x),z:lz_(camera.position.z)});if(D.bus&&AC){const n=AC.currentTime,g=inn?clamp(1.18-ds*.95,.45,1.05):view==='in'?mix(.16,.34,min(1,abs(doorA))):.13;D.bus.g.gain.setTargetAtTime(g*1.6,n,.12);D.bus.far.frequency.setTargetAtTime(inn?16000:view==='in'?mix(900,2600,min(1,abs(doorA))):1000,n,.15)}
+  const ds=dEye.length(),inn=view==='in'&&inRoom({x:lx_(camera.position.x),z:lz_(camera.position.z)});if(D.bus&&AC){const n=AC.currentTime,g=inn?clamp(1.18-ds*.95,.45,1.05):view==='in'?mix(.16,.34,min(1,abs(doorA))):.13;D.bus.g.gain.setTargetAtTime(g*1.6*vk.g,n,vk.d||vk.on?.04:.12);D.bus.far.frequency.setTargetAtTime(inn?16000:view==='in'?mix(900,2600,min(1,abs(doorA))):1000,n,.15)}
   const fc=camera.getWorldDirection(tmp).x*(HOUSE.x+HS*DKP[0]-camera.position.x)+tmp.z*(HOUSE.z+HS*DKP[1]-camera.position.z);D.near=inn&&!sit.st&&ds<(D.near?.33:.30)&&fc>.02;
   if(lib.on){const g=view==='in'?inn?clamp(1.22-ds*.62,.72,1):mix(.32,.55,min(1,abs(doorA))):.6;if(abs(g-(D.gs??9))>.03){D.gs=g;say2({t:'gain',v:g})}}
-  const show=D.near&&!mail.st&&!gl&&!pk.on&&!SW.on&&!cine.w;if(show){tmp.set(0,.012,.030).applyMatrix4(dHM).project(camera);const x=clamp((tmp.x*.5+.5)*W,80,W-80),y=clamp((.5-tmp.y*.5)*Hh,90,Hh-(W<760?170:120)),tx='选择歌曲';if(discKey.lastChild.textContent!==tx)discKey.lastChild.textContent=tx;if(discKey.hidden){discKey.hidden=false;D.kx=x;D.ky=y;discKey.offsetWidth;discKey.classList.add('on')}const k=1-exp(-dt*16);D.kx+=(x-D.kx)*k;D.ky+=(y-D.ky)*k;discKey.style.transform=`translate(${D.kx.toFixed(1)}px,${(D.ky+sin(t*2.4)*3).toFixed(1)}px) translate(-50%,-50%)`}else if(!discKey.hidden){discKey.hidden=true;discKey.classList.remove('on')}};
+  // 两个提示并排：选歌、拧音量
+  const show=D.near&&!mail.st&&!gl&&!pk.on&&!SW.on&&!cine.w&&!vk.w&&!vk.d;let x=0,y=0;if(show){tmp.set(0,.012,.030).applyMatrix4(dHM).project(camera);x=clamp((tmp.x*.5+.5)*W,146,W-146);y=clamp((.5-tmp.y*.5)*Hh,90,Hh-120)}pill(discKey,D,show,x-68,y,{dt});pill(volKey,vk,show,x+68,y,{dt})};

@@ -869,6 +869,8 @@ export default function Home() {
   const [globeOpen, setGlobeOpen] = useState(false);
   const [globeOrigin, setGlobeOrigin] = useState<DOMRect | null>(null);
   const globeGain = useRef(1);
+  /** 正在响的音量：水晶球里的旋钮还没松手时，会比 volume 先变 */
+  const liveVolume = useRef(volume);
   // 自习室里一起专注：我点了橙子钟的按钮 → 记下是哪一下，等状态更新后发给 TA；收到 TA 的就照着改（不再发回去）
   const [studyTogether, setStudyTogether] = useState(false);
   const studyPomodoroLink = useRef<PomodoroLink | null>(null);
@@ -1134,6 +1136,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    liveVolume.current = volume;
     if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume) * globeGain.current;
   }, [volume]);
 
@@ -2532,7 +2535,14 @@ export default function Home() {
 
   function changeGlobeGain(gain: number) {
     globeGain.current = gain;
-    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume) * gain;
+    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(liveVolume.current) * gain;
+  }
+
+  // 转旋钮时只动播放器的音量，松手才存下来，免得整个界面跟着一遍遍重画
+  function turnGlobeVolume(level: number, done: boolean) {
+    liveVolume.current = level;
+    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(level) * globeGain.current;
+    if (done) changeVolume(level);
   }
 
   function changeVolume(level: number) {
@@ -3821,6 +3831,9 @@ export default function Home() {
           onAbandonCue={restoreBackgroundMusic}
           onOwnSound={yieldToSnowGlobe}
           onGain={changeGlobeGain}
+          volume={volume}
+          onVolume={turnGlobeVolume}
+          soundOn={soundOn}
         />
 
         {overlay && (

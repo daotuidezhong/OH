@@ -15,31 +15,28 @@ canvas:active{cursor:grabbing}
 #load.off{opacity:0;pointer-events:none}
 #load p{margin:0;font-size:18px;color:#e9cf9a}
 #load i{width:180px;height:2px;background:#2b3d36;overflow:hidden}
-#load b{display:block;height:100%;width:0;background:#e9b857;transition:width .3s}
+#load b{display:block;height:100%;transform:scaleX(0);transform-origin:0 50%;background:#e9b857;transition:transform 1.1s cubic-bezier(.2,.6,.3,1);will-change:transform}
 nav{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;padding:5px;border-radius:16px;background:rgba(9,20,17,.72);border:1px solid rgba(233,184,87,.28);z-index:2;max-width:calc(100vw - 20px)}
 button{min-width:44px;height:48px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;font-size:14px;padding:0 13px;display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
 button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 button:hover{background:rgba(233,184,87,.14)}
 button[aria-pressed=true]{color:#ffcf70;background:rgba(233,184,87,.16)}
 button:focus-visible{outline:2px solid #ffcf70;outline-offset:1px}
-#go,#act{display:flex;gap:2px}
-#go{padding-right:6px;margin-right:6px;border-right:1px solid rgba(233,184,87,.28)}
-#go button{justify-content:center;font-size:15px}
-.in #shake,.in #spin,body:not(.in) #go{display:none}
+#act{display:flex;gap:2px}
+.in #shake,.in #spin{display:none}
 .ping{position:fixed;width:56px;height:56px;margin:-28px;border-radius:50%;border:2px solid #ffcf70;pointer-events:none;z-index:1}
 #tip{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 16px;border-radius:99px;background:rgba(8,20,24,.62);top:max(22px,env(safe-area-inset-top));text-align:center;font-size:14px;color:#f3e6c6;pointer-events:none;transition:opacity 1s;z-index:2;text-shadow:0 1px 6px #000}
 #tip.off{opacity:0}
 @media(max-width:980px){#act button{padding:0 9px}#act svg{display:none}#act .ic svg{display:block}}
-@media(max-width:760px){nav{flex-direction:column;padding:4px;width:min(440px,calc(100vw - 16px))}#go{padding:0 0 3px;margin:0 0 3px;border-right:0;border-bottom:1px solid rgba(233,184,87,.28)}#go,#act{gap:0}#go button,#act button{flex:1 1 auto;min-width:36px;padding:0 3px;justify-content:center}#go button{height:46px}#act button{flex-direction:column;gap:2px;height:52px;font-size:13px}#act svg{display:block}}
+@media(max-width:760px){#tip{white-space:normal;width:max-content;max-width:calc(100vw - 32px);border-radius:18px}nav{padding:4px;width:min(440px,calc(100vw - 16px))}#act{gap:0;flex:1}#act button{flex:1 1 auto;min-width:36px;padding:0 3px;justify-content:center}#act button{flex-direction:column;gap:2px;height:52px;font-size:13px}#act svg{display:block}}
 /*MAILCSS*/</style>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="3D 圣诞水晶球：雪夜里亮着灯的小木屋，底座写着 AC forever。方向键旋转，加减键缩放；走进球里以后用 WASD 走动，碰到房门门会打开，走近信箱按 E 读信，走到沙发空位前按 E 坐下，走近唱片机按 E 选歌：左右换歌单，上下选歌，回车播放。"></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="3D 圣诞水晶球：雪夜里亮着灯的小木屋，底座写着 AC forever。方向键旋转，加减键缩放；走进球里以后用 WASD 走动，碰到房门门会打开，走近信箱按 E 读信，走到沙发空位前按 E 坐下，走近唱片机按 E 选歌：左右换歌单，上下选歌，回车播放；按 F 拧音量旋钮。"></canvas>
 <div id="load"><p id="msg">正在点亮小屋…</p><i><b id="bar"></b></i></div>
 <div id="tip">拖动旋转，放大细看，双击摇一摇</div>
 <!--MAIL-->
 <nav aria-label="水晶球控制">
-<div id="go" role="group" aria-label="去哪里看"></div>
 <div id="act">
 <button id="home" type="button"><svg viewBox="0 0 24 24"><path d="M9 6 3.500 12 9 18M4 12h16"/></svg>回 OH</button>
 <button id="shake" type="button"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></svg>摇一摇</button>
@@ -52,7 +49,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:1px}
 </div>
 </nav>
 <script>/*VENDOR*/</script>
-<script>const GLYPHS=/*GLYPHS*/,DATEG=/*DATEG*/,PHOTOS=/*PHOTOS*/,MESHOPT=/*MESHOPT*/;</script>
+<script>const GLYPHS=/*GLYPHS*/,DATEG=/*DATEG*/,PHOTOS=/*PHOTOS*/,MESHOPT=/*MESHOPT*/,FIRESND=/*FIRESND*/;</script>
 <script>
 /*SCENE*/
 </script>

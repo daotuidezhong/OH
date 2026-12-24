@@ -10,9 +10,10 @@ export type GlobeMessage =
   | { t: "cue"; id: number }
   | { t: "play"; list: string; id: number }
   | { t: "sound"; on: boolean }
-  | { t: "gain"; v: number };
+  | { t: "gain"; v: number }
+  | { t: "volume"; v: number; done: boolean };
 
-const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain"]);
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume"]);
 
 export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
@@ -21,7 +22,7 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if ((message.t === "cue" || message.t === "play") && !Number.isFinite(message.id)) return null;
   if ((message.t === "tracks" || message.t === "play") && typeof (message.t === "play" ? message.list : message.id) !== "string") return null;
   if (message.t === "search" && (typeof message.q !== "string" || !message.q.trim() || !Number.isSafeInteger(message.page) || message.page < 0)) return null;
-  if (message.t === "gain" && !Number.isFinite(message.v)) return null;
+  if ((message.t === "gain" || message.t === "volume") && !Number.isFinite(message.v)) return null;
   return message;
 }
 
@@ -92,15 +93,24 @@ type Props = {
   onOwnSound: (on: boolean) => void;
   /** 离唱片机多远、在不在屋里：0–1 */
   onGain: (gain: number) => void;
+  /** 唱片机的音量（和自习室的滑杆是同一个）：0–1 */
+  volume: number;
+  /** “小屋音效”开着没有：关了，球里壁炉的火声也不响 */
+  soundOn: boolean;
+  /** 功放上的旋钮在转；done 是松手了，这时才记下来 */
+  onVolume: (level: number, done: boolean) => void;
 };
 
 const KEEP_MS = 4 * 60_000;
+/** 画面从水晶球那里展开要 1.1 秒（见 .snowglobe-layer）。加载 3D 场景会占满主线程，等展开完再开始，动画才不会卡在半路 */
+const UNFOLD_MS = 1150;
 const LISTS_FRESH_MS = 5 * 60_000;
 
 export default function SnowGlobe(props: Props) {
-  const { open, origin, api, defaultPlaylist, playlist, currentTrack, isPlaying, loading, audioRef, shelfOpen } = props;
+  const { open, origin, api, defaultPlaylist, playlist, currentTrack, isPlaying, loading, audioRef, shelfOpen, volume, soundOn } = props;
   const frame = useRef<HTMLIFrameElement>(null);
   const [mounted, setMounted] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [mine, setMine] = useState<NeteasePlaylist[]>([]);
@@ -116,6 +126,12 @@ export default function SnowGlobe(props: Props) {
   const cued = useRef(false);
 
   if (open && !mounted) setMounted(true);
+
+  useEffect(() => {
+    if (!open || unfolded) return;
+    const timer = window.setTimeout(() => setUnfolded(true), UNFOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, unfolded]);
 
   const post = useCallback((message: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ ohHost: 1, ...message }, window.location.origin);
@@ -151,7 +167,7 @@ export default function SnowGlobe(props: Props) {
   // 离开后先留着，几分钟内再进来不用重新加载；太久没回来就收掉，把显存还回去
   useEffect(() => {
     if (open || !mounted) return;
-    const timer = window.setTimeout(() => { setMounted(false); setReady(false); }, KEEP_MS);
+    const timer = window.setTimeout(() => { setMounted(false); setUnfolded(false); setReady(false); }, KEEP_MS);
     return () => window.clearTimeout(timer);
   }, [open, mounted]);
 
@@ -190,8 +206,10 @@ export default function SnowGlobe(props: Props) {
       track: currentTrack ? { id: currentTrack.id, name: currentTrack.name, artist: currentTrack.artist, cover: httpsCover(currentTrack), duration: currentTrack.duration } : null,
       playing: isPlaying,
       loading,
+      volume,
+      quiet: !soundOn,
     });
-  }, [api, currentTrack, defaultPlaylist, isPlaying, loading, mine, playlist, post, problem, ready, revision, signedIn]);
+  }, [api, currentTrack, defaultPlaylist, isPlaying, loading, mine, playlist, post, problem, ready, revision, signedIn, soundOn, volume]);
 
   // 自习室里搜出来、正在放的那一批歌，球里也接着能翻
   useEffect(() => {
@@ -253,6 +271,7 @@ export default function SnowGlobe(props: Props) {
       case "toggle": props.onToggle(); break;
       case "sound": props.onOwnSound(message.on); break;
       case "gain": props.onGain(Math.min(1, Math.max(0, message.v))); break;
+      case "volume": props.onVolume(Math.min(1, Math.max(0, message.v)), message.done === true); break;
       case "cue": cued.current = message.id > 0; props.onCue(message.id > 0 ? message.id : null); break;
       case "tracks": {
         const { id } = message;
@@ -285,7 +304,8 @@ export default function SnowGlobe(props: Props) {
   const style = origin ? { "--globe-x": `${origin.left + origin.width / 2}px`, "--globe-y": `${origin.top + origin.height * .42}px` } as CSSProperties : undefined;
   return (
     <section className={`snowglobe-layer ${open ? "is-open" : ""}`} style={style} aria-label="圣诞水晶球" aria-hidden={!open} inert={!open}>
-      <iframe ref={frame} src="/snowglobe/index.html" title="圣诞水晶球" allow="autoplay; fullscreen" />
+      {!ready && <p className="snowglobe-wait" aria-hidden="true">正在点亮小屋…</p>}
+      {unfolded && <iframe ref={frame} src="/snowglobe/index.html" title="圣诞水晶球" allow="autoplay; fullscreen" />}
       {!ready && <button type="button" className="snowglobe-back" onClick={props.onClose}>回小屋</button>}
     </section>
   );
