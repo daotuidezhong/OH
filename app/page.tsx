@@ -150,7 +150,7 @@ const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
 const MUSIC_VOLUME_KEY = "oh-music-volume";
 const SOUND_ENABLED_KEY = "oh-sound-enabled";
-const RELEASE_VERSION = "6.33";
+const RELEASE_VERSION = "7.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -158,6 +158,7 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "7.33", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "6.33", title: "小屋有了声音", highlights: [
     { title: "推开门，听见小屋的声音", detail: "进出院子有开门声，浇水能听见水珠洒落，买东西时收银机会“叮”地一响。想安静一会儿，点右上角的小喇叭就能关掉。", crop: [54.7, 4, 39.6, 44] },
     { title: "摸摸小猫，它会蹭蹭你", detail: "点一下小猫，它会眯起眼蹭一蹭，头上冒出小爱心。没被选中的小猫，也会自己在屋里散散步。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-cat-pet.png" },
