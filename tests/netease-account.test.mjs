@@ -36,7 +36,7 @@ test("NetEase keeps credentials local, loads all playlist pages, and resolves ac
       assert.equal(uid, 42);
       playlistCalls.push(offset);
       const entries = offset === 0 ? Array.from({ length: 50 }, (_, i) => i + 1) : [51, 52];
-      return body({ more: offset === 0, playlist: entries.map((id) => ({ id, name: `List ${id}` })) });
+      return body({ more: offset === 0, playlist: entries.map((id) => ({ id, name: `List ${id}`, coverImgUrl: "http://example.com/list.jpg" })) });
     },
     playlist_detail: async () => body({ playlist: { name: "Personal", trackIds: Array.from({ length: 103 }, (_, i) => ({ id: i + 1 })) } }),
     song_detail: async ({ ids }) => {
@@ -62,7 +62,9 @@ test("NetEase keeps credentials local, loads all playlist pages, and resolves ac
   assert.deepEqual(await client.checkLogin(), { code: 803, nickname: "OH listener" });
   assert.equal(await readFile(credentialFile, "utf8"), "encrypted credential");
   assert.deepEqual(await createNeteaseAccount(options).status(), { nickname: "OH listener" });
-  assert.equal((await client.playlists()).length, 52);
+  const lists = await client.playlists();
+  assert.equal(lists.length, 52);
+  assert.equal(lists[0].cover, "https://example.com/list.jpg");
   assert.deepEqual(playlistCalls, [0, 50]);
   const playlist = await client.tracks(1);
   assert.deepEqual(trackCalls, [103], "一批最多 500 首");

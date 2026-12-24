@@ -68,6 +68,7 @@ project_009_草莓打卡屋/
 | `DESKTOP` | Windows / macOS 运行层 | 复用游戏界面、创建窗口、本地协议、存档迁移、应用更新 | `desktop/`, `electron/`, `.github/workflows/macos-build.yml` |
 | `THEATER` | 放映室 | 房间小电视入口；像素小影院场景（参考图一比一还原，固定双人座位、气泡聊天、牵手），B站画面嵌在银幕里；注入固定版本 VideoTogether 两人同步；6 位放映厅码配对；`--theater-test` 单机 A/B 测试 | `app/theater/`, `desktop/theater.tsx`, `electron/theater.cjs`, `electron/theater-bridge.js`, `electron/theater-rules.cjs`, `electron/vendor/videotogether/`, `build/art/theater-ref/` |
 | `STUDY` | 自习室 | 主屋右墙书架入口；参考图切出的雪夜自习室（窗外飘雪，只落在玻璃上），两张书桌、固定座位（创建者右、加入者左），进门玩偶自动入座；窗外是小屋同一片雪林、天色随北京时间渐变；计划板（我的 / TA 的，左右滑动翻页）和黑胶唱片机搬到这里；窗台橙子钟打开橙子专注钟，两人一起专注（开始、暂停、重置、跳过休息互相同步，专注时不能递纸条）；黑胶唱片一起听（播放、暂停、换歌和进度同步；桌面版本地歌曲经 `electron/media-range.cjs` 按 Range 返回以便拖进度）；开始专注时桌面窗口自动最小化、留橙子小窗，休息或暂停时恢复（可在橙子钟窗口关掉）；气泡聊天与纸条本；复用放映厅的 VideoTogether 桥接，在隐藏、静音的视图里加入独立的 `OH-STUDY-码` 房间，分块发送两周计划；默认沿用放映厅的配对码；网页版只能一个人自习 | `app/study/`, `electron/study.cjs`, `electron/media-range.cjs`, `public/study/`, `build/art/study-ref/` |
+| `SNOWGLOBE` | 圣诞水晶球 | 主屋电视顶上的水晶球入口；同源 iframe 打开 3D 页面 `/snowglobe/index.html`（源码在 `snowglobe/`，`cd snowglobe && node build.mjs` 打包）。球里能走进餐桌区、能坐沙发和餐椅；球里只有画面和操作：登录状态、歌单、搜歌、播放都由 `SnowGlobe.tsx` 用 postMessage 转给主页面，和自习室共用同一份网易云登录与同一个黑胶播放器。改完源码要重新打包，把 `public/snowglobe/index.html` 一起提交：发布流程直接用这一份 | `app/game/SnowGlobe.tsx`, `snowglobe/src/` |
 | `ASSETS` | 游戏素材 | 房间、猫咪动画、家具、食品、鼠标指针 | `public/game/` |
 | `TEST` | 回归检查 | 构建产物、规则、资源与关键页面结构检查 | `tests/rendered-html.test.mjs` |
 | `DOCS` | 项目文档 | 架构基线、问题清单、设计验收记录 | `docs/` |

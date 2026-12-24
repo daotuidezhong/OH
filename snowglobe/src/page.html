@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>圣诞水晶球</title>
+<meta name="claude:search" content="一个可以拖动旋转、滚轮放大的 3D 圣诞水晶球（Christmas snow globe）。球里有亮着灯的小木屋，可以沿着院子的小路走过去，推门进屋看有壁炉、沙发和圣诞树的客厅，还有圣诞树、雪人、极光和飞过的雪橇，木质底座上有金色立体字 AC forever。可以摇晃出漫天飞雪、播放八音盒、切换彩灯。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#0a1512;color:#f6ead2;font:16px/1.4 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#0a1512;transition:opacity 1.4s;z-index:3;text-align:center}
+#load.off{opacity:0;pointer-events:none}
+#load p{margin:0;font-size:18px;color:#e9cf9a}
+#load i{width:180px;height:2px;background:#2b3d36;overflow:hidden}
+#load b{display:block;height:100%;width:0;background:#e9b857;transition:width .3s}
+nav{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;padding:5px;border-radius:16px;background:rgba(9,20,17,.72);border:1px solid rgba(233,184,87,.28);z-index:2;max-width:calc(100vw - 20px)}
+button{min-width:44px;height:48px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;font-size:14px;padding:0 13px;display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button:hover{background:rgba(233,184,87,.14)}
+button[aria-pressed=true]{color:#ffcf70;background:rgba(233,184,87,.16)}
+button:focus-visible{outline:2px solid #ffcf70;outline-offset:1px}
+#go,#act{display:flex;gap:2px}
+#go{padding-right:6px;margin-right:6px;border-right:1px solid rgba(233,184,87,.28)}
+#go button{justify-content:center;font-size:15px}
+.in #shake,.in #spin,body:not(.in) #go{display:none}
+.ping{position:fixed;width:56px;height:56px;margin:-28px;border-radius:50%;border:2px solid #ffcf70;pointer-events:none;z-index:1}
+#tip{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 16px;border-radius:99px;background:rgba(8,20,24,.62);top:max(22px,env(safe-area-inset-top));text-align:center;font-size:14px;color:#f3e6c6;pointer-events:none;transition:opacity 1s;z-index:2;text-shadow:0 1px 6px #000}
+#tip.off{opacity:0}
+@media(max-width:980px){#act button{padding:0 9px}#act svg{display:none}#act .ic svg{display:block}}
+@media(max-width:760px){nav{flex-direction:column;padding:4px;width:min(440px,calc(100vw - 16px))}#go{padding:0 0 3px;margin:0 0 3px;border-right:0;border-bottom:1px solid rgba(233,184,87,.28)}#go,#act{gap:0}#go button,#act button{flex:1 1 auto;min-width:36px;padding:0 3px;justify-content:center}#go button{height:46px}#act button{flex-direction:column;gap:2px;height:52px;font-size:13px}#act svg{display:block}}
+/*MAILCSS*/</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="3D 圣诞水晶球：雪夜里亮着灯的小木屋，底座写着 AC forever。方向键旋转，加减键缩放；走进球里以后用 WASD 走动，碰到房门门会打开，走近信箱按 E 读信，走到沙发空位前按 E 坐下，走近唱片机按 E 选歌：左右换歌单，上下选歌，回车播放。"></canvas>
+<div id="load"><p id="msg">正在点亮小屋…</p><i><b id="bar"></b></i></div>
+<div id="tip">拖动旋转，放大细看，双击摇一摇</div>
+<!--MAIL-->
+<nav aria-label="水晶球控制">
+<div id="go" role="group" aria-label="去哪里看"></div>
+<div id="act">
+<button id="home" type="button"><svg viewBox="0 0 24 24"><path d="M9 6 3.500 12 9 18M4 12h16"/></svg>回 OH</button>
+<button id="shake" type="button"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></svg>摇一摇</button>
+<button id="enter" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3.500 11 12 4l8.500 7M6 9.500V20h12V9.500M10 20v-6h4v6"/></svg><span id="ename">走进去</span></button>
+<button id="music" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg>八音盒</button>
+<button id="lights" type="button"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v0h-7z"/></svg><span id="lname">彩色灯</span></button>
+<button id="spin" type="button" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500"/></svg>旋转</button>
+<button id="zout" class="ic" type="button" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="zin" class="ic" type="button" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+</div>
+</nav>
+<script>/*VENDOR*/</script>
+<script>const GLYPHS=/*GLYPHS*/,DATEG=/*DATEG*/,PHOTOS=/*PHOTOS*/,MESHOPT=/*MESHOPT*/;</script>
+<script>
+/*SCENE*/
+</script>
+</body>
+</html>

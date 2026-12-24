@@ -190,7 +190,7 @@ function createNeteaseAccount({ credentialFile, safeStorage, loadApi = () => req
         const entries = page.playlist ?? [];
         const previousSize = lists.size;
         for (const entry of entries) {
-          lists.set(entry.id, { id: songId(entry.id), name: entry.name, trackCount: entry.trackCount ?? 0 });
+          lists.set(entry.id, { id: songId(entry.id), name: entry.name, trackCount: entry.trackCount ?? 0, cover: httpsUrl(entry.coverImgUrl) });
         }
         if (page.more === false || !entries.length || lists.size === previousSize) break;
         if (page.more == null && entries.length < PAGE_SIZE) break;

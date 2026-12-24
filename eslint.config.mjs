@@ -28,6 +28,9 @@ const eslintConfig = defineConfig([
     "outputs-photo-board/**",
     // 第三方固定版本脚本，原样保留，不做 lint。
     "electron/vendor/**",
+    // 水晶球的 3D 源码（自成一套，单独打包）和打包好的页面。
+    "snowglobe/**",
+    "public/snowglobe/**",
   ]),
 ]);
 

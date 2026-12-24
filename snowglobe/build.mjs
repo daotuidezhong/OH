@@ -1,0 +1,19 @@
+// 把 three.js、字形轮廓和场景脚本合并成一个可离线打开的 HTML
+import {build} from 'esbuild'; import fs from 'fs'; import path from 'path'; import opentype from 'opentype.js';
+const FONT=process.argv[2]||'playball/files/playball-latin-400-normal';
+const r=await build({entryPoints:['src/vendor.js'],bundle:true,minify:true,format:'iife',globalName:'THREE',write:false,legalComments:'none',target:'es2020'});
+const mo=await build({stdin:{contents:"export {MeshoptSimplifier} from 'meshoptimizer/simplifier';",resolveDir:'.'},bundle:true,minify:true,format:'iife',globalName:'MO',write:false,target:'es2020'});
+const buf=fs.readFileSync(`node_modules/@fontsource/${FONT}.woff`);
+const font=opentype.parse(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));
+const n=v=>Math.round(v*1e4)/1e4;
+const outline=t=>font.getPaths(t,0,0,1).map(p=>p.commands.map(c=>c.type==='M'||c.type==='L'?[c.type,n(c.x),n(-c.y)]:c.type==='Q'?['Q',n(c.x1),n(-c.y1),n(c.x),n(-c.y)]:c.type==='C'?['C',n(c.x1),n(-c.y1),n(c.x2),n(-c.y2),n(c.x),n(-c.y)]:['Z'])).filter(p=>p.length);
+const paths=outline('AC forever'),date=outline('2026.03.04'),photos=[1,2,3].map(i=>fs.readFileSync(`src/photos/${i}.jpg`).toString('base64'));
+const safe=s=>s.replace(/<\/script/gi,'<\\/script');
+let html=fs.readFileSync('src/page.html','utf8');
+const f64=n=>fs.readFileSync(`src/fonts/${n}.woff2`).toString('base64'),face=(n,f)=>`@font-face{font-family:${n};src:url(data:font/woff2;base64,${f64(f)}) format('woff2');font-display:block}`;
+html=html.replace('/*MAILCSS*/',()=>fs.readFileSync('src/mail.css','utf8').replace('/*FONTFACE*/',()=>face('MailKai','kai')+face('MailXing','xing'))).replace('<!--MAIL-->',()=>fs.readFileSync('src/mail.html','utf8'));
+html=html.replace('/*VENDOR*/',()=>safe(r.outputFiles[0].text)).replace('/*GLYPHS*/',()=>JSON.stringify(paths)).replace('/*DATEG*/',()=>JSON.stringify(date)).replace('/*PHOTOS*/',()=>JSON.stringify(photos)).replace('/*MESHOPT*/',()=>safe(JSON.stringify(mo.outputFiles[0].text))).replace('/*SCENE*/',()=>safe(fs.readFileSync('src/scene.js','utf8').replace(/\/\*(KIT|SCULPT|YARD|ROOM|WORLD|PLUSH|SNOW|TRACKS|WALK|LOD|MAIL|FROST|DISC|TUNE|PICK|SWAP|SIT)\*\//g,(_,k)=>fs.readFileSync('src/'+k.toLowerCase()+'.js','utf8')).replace(/\/\*(TOWN1|TOWN2)\*\//g,(_,k)=>fs.readFileSync('src/'+k.toLowerCase()+'.js','utf8'))));
+if(process.env.AUDIT)html=html.replace('/*TRI1*/','{let q=0;if(lodCur<0)q=c;else for(let i=0;i<lodCur;i++)q+=lodC[i];LOD.tri=(LOD.tri||0)+q/3;LOD.dc=(LOD.dc||0)+1}').replace('/*TRI2*/','{let q=0;if(lodCur<0)q=c;else for(let i=0;i<lodCur;i++)q+=lodC[i];LOD.tri=(LOD.tri||0)+q/3*n;LOD.dc=(LOD.dc||0)+1}').replace('/*AUD*/','(window.AUD??=[]).push({l:this.lab||"外部",k,g,b:this,o:this===window.OUTB});').replace('/*AUDY*/','window.YARD={trees:TREES,bush:BUSH,get simSled(){return simSled},Y,B,F,cores,gh,globe,THREE,pengs,floes,get team(){return team},get sled(){return sled},frond,treeR,HM,HI,bulbs,swimAt,simPeng,G0,POND,get homes(){return homes},get LANT(){return LANT},get free(){return free},get pines(){return pines},get HT(){return HT},get hW(){return hW},get culled(){return culled},get world(){return world},get riverR(){return riverR},lab:Y.lab};').replace('/*FULL*/','window.FULL||').replace('/*AUDB*/','window.OUTB=B;window.HIM=HI;').replace('/*PIN*/','if(window.PIN){const p=PIN;camera.position.set(p[0],p[1],p[2]);camera.up.set(0,1,0);camera.lookAt(p[3],p[4],p[5]);if(camera.fov!==p[6])setFov(p[6]);camera.near=.012;camera.updateProjectionMatrix()}');else html=html.replace('/*TRI1*/','').replace('/*TRI2*/','').replace('/*AUD*/','').replace('/*AUDB*/','').replace('/*PIN*/','').replace('/*FULL*/','').replace('/*AUDY*/\n','');
+// 成品放进 OH 的静态资源目录；AUDIT=1 时另出一份带测试计数的，不进成品
+const out=process.env.OUT||(process.env.AUDIT?'audit.html':'../public/snowglobe/index.html');fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,html);
+console.log((html.length/1024|0)+' KB', paths.length+' glyphs');

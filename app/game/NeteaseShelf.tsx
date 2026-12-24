@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { NeteaseAccount, NeteasePlaylist, Playlist } from "./music";
 
-function message(error: unknown) {
+export function message(error: unknown) {
   return error instanceof Error ? error.message.replace(/^.*?: Error: /, "") : "网易云请求失败，请重试";
 }
 

@@ -1,0 +1,2 @@
+# 打包好的水晶球页面：逐字节保留，不转换换行，也不逐行比对
+public/snowglobe/index.html -text -diff

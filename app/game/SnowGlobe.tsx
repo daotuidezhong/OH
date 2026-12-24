@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { message as neteaseError } from "./NeteaseShelf";
+import { canPlayTrack, type NeteaseAccount, type NeteasePlaylist, type Playlist, type PlaylistTrack } from "./music";
+
+/** 水晶球页面（public/snowglobe/，由 snowglobe/ 打包）发过来的消息 */
+export type GlobeMessage =
+  | { t: "ready" | "close" | "refresh" | "login" | "toggle" }
+  | { t: "tracks"; id: string }
+  | { t: "search"; q: string; page: number }
+  | { t: "cue"; id: number }
+  | { t: "play"; list: string; id: number }
+  | { t: "sound"; on: boolean }
+  | { t: "gain"; v: number };
+
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain"]);
+
+export function readGlobeMessage(data: unknown): GlobeMessage | null {
+  if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
+  const message = data as GlobeMessage;
+  if (!GLOBE_TYPES.has(message.t)) return null;
+  if ((message.t === "cue" || message.t === "play") && !Number.isFinite(message.id)) return null;
+  if ((message.t === "tracks" || message.t === "play") && typeof (message.t === "play" ? message.list : message.id) !== "string") return null;
+  if (message.t === "search" && (typeof message.q !== "string" || !message.q.trim() || !Number.isSafeInteger(message.page) || message.page < 0)) return null;
+  if (message.t === "gain" && !Number.isFinite(message.v)) return null;
+  return message;
+}
+
+/** 默认唱片在面板上的编号：账号里可能也有同一张歌单，要分得开 */
+export const DEFAULT_LIST = "default";
+/** 搜歌的结果在面板上是单独的一张 */
+export const SEARCH_LIST = "search";
+
+/** 面板上能选的歌单：和自习室的唱片柜一样，默认唱片在最前面，后面是账号里的全部歌单 */
+export function globeLists(defaultPlaylist: Playlist | null, mine: NeteasePlaylist[]) {
+  const first = defaultPlaylist ? [{ id: DEFAULT_LIST, name: "默认唱片", count: defaultPlaylist.tracks.length, cover: defaultPlaylist.tracks[0]?.cover ?? "" }] : [];
+  return [...first, ...mine.map((list) => ({ id: String(list.id), name: list.name, count: list.trackCount, cover: list.cover ?? "" }))];
+}
+
+/** 正在放的是面板上的哪一张 */
+export function globeListId(playlist: Playlist | null, defaultPlaylist: Playlist | null) {
+  if (!playlist) return "";
+  if (playlist === defaultPlaylist) return DEFAULT_LIST;
+  return String(playlist.id).startsWith("search:") ? SEARCH_LIST : String(playlist.id);
+}
+
+function httpsCover(track: PlaylistTrack) {
+  return (track.cover ?? "").replace(/^http:/, "https:");
+}
+
+export function globeTracks(tracks: PlaylistTrack[]) {
+  return tracks.map((track) => ({ id: track.id, name: track.name, artist: track.artist, cover: httpsCover(track), duration: track.duration, ok: canPlayTrack(track) }));
+}
+
+/** 水晶球页面不进公开仓库，有的安装包里可能没有：没有就不放入口，免得点开是空的 */
+export function useSnowGlobeAvailable() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const request = new AbortController();
+    void fetch("/snowglobe/index.html", { signal: request.signal }).then((response) => {
+      setAvailable(response.ok && (response.headers.get("content-type") ?? "").includes("text/html"));
+      request.abort();
+    }).catch(() => undefined);
+    return () => request.abort();
+  }, []);
+  return available;
+}
+
+type Props = {
+  open: boolean;
+  /** 被点的那颗水晶球在画面里的位置：画面从它那里展开 */
+  origin: DOMRect | null;
+  api?: NeteaseAccount;
+  defaultPlaylist: Playlist | null;
+  /** 正在用的那张歌单（自习室里选的也算） */
+  playlist: Playlist | null;
+  currentTrack: PlaylistTrack | null;
+  isPlaying: boolean;
+  loading: boolean;
+  audioRef: RefObject<HTMLAudioElement | null>;
+  /** 登录窗口开着：关掉以后重新看一眼有没有登录 */
+  shelfOpen: boolean;
+  onClose: () => void;
+  onLogin: () => void;
+  onToggle: () => void;
+  /** 选好了歌、正在换唱片：先把正在响的停下来，新歌的地址先取好 */
+  onCue: (trackId: number | null) => void;
+  /** 唱针落下：开始放。放不出来时返回 false */
+  onPlay: (playlist: Playlist | null, track: PlaylistTrack) => Promise<boolean | null | undefined>;
+  /** 换到一半就走了：把背景音乐还回来 */
+  onAbandonCue: () => void;
+  /** 小屋自己的老唱片、八音盒响起来（true）或停下（false） */
+  onOwnSound: (on: boolean) => void;
+  /** 离唱片机多远、在不在屋里：0–1 */
+  onGain: (gain: number) => void;
+};
+
+const KEEP_MS = 4 * 60_000;
+const LISTS_FRESH_MS = 5 * 60_000;
+
+export default function SnowGlobe(props: Props) {
+  const { open, origin, api, defaultPlaylist, playlist, currentTrack, isPlaying, loading, audioRef, shelfOpen } = props;
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [mine, setMine] = useState<NeteasePlaylist[]>([]);
+  /** 登录失效、网络不通时的原因，写在面板上 */
+  const [problem, setProblem] = useState("");
+  /** 歌单重新取过一遍的次数：变了，球里记着的歌曲就都不算数 */
+  const [revision, setRevision] = useState(0);
+  const account = useRef("");
+  const listsAt = useRef(0);
+  const loaded = useRef(new Map<string, Playlist>());
+  const found = useRef<{ q: string; page: number; more: boolean; playlist: Playlist } | null>(null);
+  const searchAsk = useRef(0);
+  const cued = useRef(false);
+
+  if (open && !mounted) setMounted(true);
+
+  const post = useCallback((message: Record<string, unknown>) => {
+    frame.current?.contentWindow?.postMessage({ ohHost: 1, ...message }, window.location.origin);
+  }, []);
+
+  const refresh = useCallback(async (force = false) => {
+    if (!api) return;
+    try {
+      const nickname = (await api.status())?.nickname ?? "";
+      const switched = nickname !== account.current;
+      account.current = nickname;
+      setSignedIn(Boolean(nickname));
+      if (switched) { listsAt.current = 0; setMine([]); }
+      if (nickname && !force && Date.now() - listsAt.current < LISTS_FRESH_MS) return;
+      if (switched || force || !nickname) {
+        loaded.current.clear();
+        if (switched) found.current = null;
+      }
+      if (nickname) {
+        const lists = await api.playlists();
+        if (account.current !== nickname) return;
+        setMine(lists);
+        listsAt.current = Date.now();
+      }
+      setProblem("");
+      if (switched || force) setRevision((value) => value + 1);
+    } catch (error) {
+      // 已经有的歌单先留着，下次打开面板再试
+      setProblem(neteaseError(error));
+    }
+  }, [api]);
+
+  // 离开后先留着，几分钟内再进来不用重新加载；太久没回来就收掉，把显存还回去
+  useEffect(() => {
+    if (open || !mounted) return;
+    const timer = window.setTimeout(() => { setMounted(false); setReady(false); }, KEEP_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
+
+  const leave = useEffectEvent(() => {
+    if (cued.current) { cued.current = false; props.onAbandonCue(); }
+    props.onGain(1);
+  });
+  useEffect(() => {
+    if (!ready) return;
+    post({ t: "sleep", on: !open });
+    if (open) frame.current?.focus();
+    else leave();
+  }, [open, ready, post]);
+
+  // 自习室（或主屋）的唱片柜开过：可能登录、换账号、退出、刷新过，进球里时重新取一遍
+  const shelfUsed = useRef(false);
+  useEffect(() => {
+    if (shelfOpen) { shelfUsed.current = true; return; }
+    if (!open || !ready) return;
+    const force = shelfUsed.current;
+    shelfUsed.current = false;
+    const timer = window.setTimeout(() => { void refresh(force); if (force) frame.current?.focus(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, ready, refresh, shelfOpen]);
+
+  useEffect(() => {
+    if (!ready) return;
+    post({
+      t: "state",
+      lists: globeLists(defaultPlaylist, mine),
+      account: Boolean(api),
+      signed: signedIn,
+      problem,
+      rev: revision,
+      listId: globeListId(playlist, defaultPlaylist),
+      track: currentTrack ? { id: currentTrack.id, name: currentTrack.name, artist: currentTrack.artist, cover: httpsCover(currentTrack), duration: currentTrack.duration } : null,
+      playing: isPlaying,
+      loading,
+    });
+  }, [api, currentTrack, defaultPlaylist, isPlaying, loading, mine, playlist, post, problem, ready, revision, signedIn]);
+
+  // 自习室里搜出来、正在放的那一批歌，球里也接着能翻
+  useEffect(() => {
+    if (!ready || !playlist || !String(playlist.id).startsWith("search:") || playlist === found.current?.playlist) return;
+    const q = playlist.name.replace(/^搜索：/, "");
+    found.current = { q, page: 0, more: false, playlist };
+    post({ t: "found", q, page: 0, more: false, tracks: globeTracks(playlist.tracks) });
+  }, [playlist, post, ready, revision]);
+
+  // 唱臂跟着真实的播放进度走
+  useEffect(() => {
+    if (!ready || !open || !currentTrack) return;
+    const send = () => {
+      const audio = audioRef.current;
+      if (audio) post({ t: "clock", pos: audio.currentTime, dur: Number.isFinite(audio.duration) ? audio.duration : 0 });
+    };
+    send();
+    const timer = window.setInterval(send, 1000);
+    return () => window.clearInterval(timer);
+  }, [audioRef, currentTrack, isPlaying, open, post, ready]);
+
+  async function getPlaylist(id: string, kept?: Playlist) {
+    if (id === DEFAULT_LIST && defaultPlaylist) return defaultPlaylist;
+    if (id === SEARCH_LIST && found.current) return found.current.playlist;
+    if (kept) return kept;
+    if (!api || !Number.isSafeInteger(Number(id))) throw new Error("这张歌单现在打不开");
+    const tracks = await api.tracks(Number(id));
+    loaded.current.set(id, tracks);
+    return tracks;
+  }
+
+  // 和自习室的搜索一样；翻下一页时接在后面，这样放完一首能一直往下放
+  async function search(q: string, page: number) {
+    const ask = ++searchAsk.current;
+    try {
+      if (!api) throw new Error("请先连接网易云音乐");
+      const { playlist: result, more } = await api.search(q, page);
+      if (ask !== searchAsk.current) return;
+      const before = page > 0 && found.current?.q === q ? found.current.playlist.tracks : [];
+      const seen = new Set(before.map((track) => track.id));
+      const tracks = [...before, ...result.tracks.filter((track) => !seen.has(track.id))];
+      found.current = { q, page, more, playlist: { ...result, id: `search:${q}:${page}`, trackCount: tracks.length, tracks } };
+      post({ t: "found", q, page, more, tracks: globeTracks(tracks) });
+    } catch (error) {
+      if (ask === searchAsk.current) post({ t: "found", q, page, error: neteaseError(error) });
+    }
+  }
+
+  const onMessage = useEffectEvent((event: MessageEvent) => {
+    if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== window.location.origin) return;
+    const message = readGlobeMessage(event.data);
+    if (!message) return;
+    if (message.t === "ready") { setReady(true); return; }
+    if (!open) return;
+    switch (message.t) {
+      case "close": props.onClose(); break;
+      case "refresh": void refresh(); break;
+      case "login": props.onLogin(); break;
+      case "toggle": props.onToggle(); break;
+      case "sound": props.onOwnSound(message.on); break;
+      case "gain": props.onGain(Math.min(1, Math.max(0, message.v))); break;
+      case "cue": cued.current = message.id > 0; props.onCue(message.id > 0 ? message.id : null); break;
+      case "tracks": {
+        const { id } = message;
+        void getPlaylist(id)
+          .then((list) => post({ t: "tracks", id, tracks: globeTracks(list.tracks) }))
+          .catch((error: unknown) => post({ t: "tracks", id, error: neteaseError(error) }));
+        break;
+      }
+      case "search": void search(message.q.trim().slice(0, 100), message.page); break;
+      case "play": {
+        const { list, id } = message;
+        cued.current = false;
+        void getPlaylist(list, loaded.current.get(list)).then(async (chosen) => {
+          const track = chosen.tracks.find((item) => item.id === id);
+          const played = track ? await props.onPlay(chosen === defaultPlaylist ? null : chosen, track) : false;
+          if (played === false) { post({ t: "fail", id }); props.onAbandonCue(); }
+        }).catch(() => { post({ t: "fail", id }); props.onAbandonCue(); });
+        break;
+      }
+    }
+  });
+  useEffect(() => {
+    if (!mounted) return;
+    const listener = (event: MessageEvent) => onMessage(event);
+    window.addEventListener("message", listener);
+    return () => window.removeEventListener("message", listener);
+  }, [mounted]);
+
+  if (!mounted) return null;
+  const style = origin ? { "--globe-x": `${origin.left + origin.width / 2}px`, "--globe-y": `${origin.top + origin.height * .42}px` } as CSSProperties : undefined;
+  return (
+    <section className={`snowglobe-layer ${open ? "is-open" : ""}`} style={style} aria-label="圣诞水晶球" aria-hidden={!open} inert={!open}>
+      <iframe ref={frame} src="/snowglobe/index.html" title="圣诞水晶球" allow="autoplay; fullscreen" />
+      {!ready && <button type="button" className="snowglobe-back" onClick={props.onClose}>回小屋</button>}
+    </section>
+  );
+}

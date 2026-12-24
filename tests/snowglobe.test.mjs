@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import ts from "typescript";
+
+// 电视顶上的水晶球：入口、和球里小屋互相传的消息、歌单和自习室一致
+const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+const require = createRequire(import.meta.url);
+const source = ts.transpileModule(read("../app/game/SnowGlobe.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+const compiled = { exports: {} };
+const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount) };
+new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
+const { readGlobeMessage, globeLists, globeListId, globeTracks } = compiled.exports;
+
+const track = (id, extra = {}) => ({ id, name: `歌 ${id}`, artist: "歌手", duration: 1000, cover: "http://p1.music.126.net/a.jpg", playbackUrl: null, playbackCode: null, playbackFee: null, neteaseAccount: true, ...extra });
+const defaults = { id: "17961012548", name: "Deep Focus Mode", trackCount: 1, tracks: [track(1)] };
+
+test("the crystal ball on the TV opens the globe on press, tap and Enter", () => {
+  const line = read("../app/page.tsx").split("\n").find((text) => text.includes("snowglobe-hotspot"));
+  assert.match(line, /onPointerDown=\{\(event\) => \{ event\.stopPropagation\(\); openSnowGlobe\(event\); \}\}/);
+  assert.match(line, /isDeferredActivation\(event\)\) openSnowGlobe\(event\)/);
+  assert.match(line, /aria-label="走进电视上的水晶球"/);
+});
+
+test("only well-formed messages from the globe are accepted", () => {
+  assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "play", list: "12", id: 7 }), { ohGlobe: 1, t: "play", list: "12", id: 7 });
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "search", q: "小城夏天", page: 0 }).q, "小城夏天");
+  for (const bad of [null, "play", { t: "close" }, { ohGlobe: 1, t: "logout" }, { ohGlobe: 1, t: "play", list: "12", id: "7" }, { ohGlobe: 1, t: "play", id: 7 },
+    { ohGlobe: 1, t: "tracks", id: 3 }, { ohGlobe: 1, t: "gain", v: NaN }, { ohGlobe: 1, t: "search", q: "  ", page: 0 }, { ohGlobe: 1, t: "search", q: "a", page: -1 }]) assert.equal(readGlobeMessage(bad), null);
+});
+
+test("the globe lists the default record and every account playlist, like the study room", () => {
+  const lists = globeLists(defaults, [{ id: 17961012548, name: "我收藏的同一张", trackCount: 9 }, { id: 5, name: "法语老歌", trackCount: 1200, cover: "https://p1.music.126.net/c.jpg" }]);
+  assert.deepEqual(lists.map(({ id, name, count }) => [id, name, count]), [["default", "默认唱片", 1], ["17961012548", "我收藏的同一张", 9], ["5", "法语老歌", 1200]]);
+  assert.deepEqual(globeLists(null, []), []);
+  assert.equal(globeListId(defaults, defaults), "default");
+  assert.equal(globeListId({ ...defaults, id: "5" }, defaults), "5");
+  assert.equal(globeListId({ ...defaults, id: "search:雪:0" }, defaults), "search");
+  assert.equal(globeListId(null, defaults), "");
+});
+
+test("covers go out over https and unplayable songs are marked", () => {
+  assert.deepEqual(globeTracks([track(1), track(2, { neteaseAccount: undefined, cover: undefined })]).map(({ ok, cover }) => [ok, cover]), [[true, "https://p1.music.126.net/a.jpg"], [false, ""]]);
+});
+
+test("the globe never talks to NetEase itself, and the packed page ships with the app", () => {
+  const globe = read("../snowglobe/src/pick.js");
+  assert.doesNotMatch(globe, /gameUpdater|MUSIC_U|music\.163\.com/);
+  assert.match(globe, /e\.source===parent&&e\.origin===location\.origin/);
+  const page = read("../public/snowglobe/index.html");
+  assert.match(page, /^<!doctype html>/i);
+  assert.ok(page.length > 1_000_000, "整页打包好，离线也能打开");
+  assert.doesNotMatch(page, /\/\*(?:VENDOR|PHOTOS|MAIL|SIT|PICK)\*\/|<!--MAIL-->/, "没有漏掉的占位");
+});

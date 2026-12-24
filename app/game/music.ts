@@ -3,7 +3,7 @@ export const PLAYLIST_ID = "17961012548";
 export type PlaylistTrack = { id: number; name: string; artist: string; duration: number; cover: string; playbackUrl: string | null; playbackCode: number | null; playbackFee: number | null; neteaseAccount?: true };
 export type Playlist = { id: string; name: string; trackCount: number; tracks: PlaylistTrack[] };
 
-export type NeteasePlaylist = { id: number; name: string; trackCount: number };
+export type NeteasePlaylist = { id: number; name: string; trackCount: number; cover?: string };
 export type NeteaseAccount = {
   status(): Promise<{ nickname: string } | null>;
   beginLogin(): Promise<string>;

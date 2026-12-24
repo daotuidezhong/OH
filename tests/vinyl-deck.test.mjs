@@ -103,7 +103,7 @@ test("outside the study room the main screen shows what is playing, with pause a
   assert.match(paused, /aria-label="播放"/);
 
   const page = readFileSync(fileURLToPath(new URL("../app/page.tsx", import.meta.url)), "utf8");
-  assert.match(page, /\{currentTrack && !studyOpen && overlay !== "music" && <NowPlaying[\s\S]*onToggle=\{togglePlayback\}[\s\S]*onOpen=\{\(\) => openOverlay\("music"\)\}[\s\S]*onStop=\{stopVinyl\}/);
+  assert.match(page, /\{currentTrack && !studyOpen && !globeOpen && overlay !== "music" && <NowPlaying[\s\S]*onToggle=\{togglePlayback\}[\s\S]*onOpen=\{\(\) => openOverlay\("music"\)\}[\s\S]*onStop=\{stopVinyl\}/);
 });
 
 test("the deck shows the play mode and the page remembers it", () => {

@@ -28,6 +28,7 @@ import { getJournalReward } from "./game/journal-reward";
 import { getJournalStreak, localDate } from "./game/journal";
 import { canPlayTrack, fetchPlaylist, isPlayMode, isRemotePlaybackUrl, nextPlayMode, pickNextIndex, type NeteaseAccount, type PlayMode, type Playlist, type PlaylistTrack } from "./game/music";
 import NeteaseShelf from "./game/NeteaseShelf";
+import SnowGlobe, { useSnowGlobeAvailable } from "./game/SnowGlobe";
 import { getWalkDirection, WALK_DIRECTION_ROW, WALK_REST_FRAME, type WalkDirection } from "./game/movement-direction";
 import { advanceFeeding, beginFeeding, DEFAULT_BOWL_POSITION, EMPTY_FEEDING, findBowlPlacement, normalizeBowlPosition } from "./game/feeding";
 import { EatingSprite, FoodBowl } from "./game/FeedingSprites";
@@ -862,6 +863,11 @@ export default function Home() {
   const [dataTransferBusy, setDataTransferBusy] = useState<"export" | "import" | null>(null);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [studyOpen, setStudyOpen] = useState(false);
+  // 电视顶上的水晶球：点它进到球里的小屋
+  const globeAvailable = useSnowGlobeAvailable();
+  const [globeOpen, setGlobeOpen] = useState(false);
+  const [globeOrigin, setGlobeOrigin] = useState<DOMRect | null>(null);
+  const globeGain = useRef(1);
   // 自习室里一起专注：我点了橙子钟的按钮 → 记下是哪一下，等状态更新后发给 TA；收到 TA 的就照着改（不再发回去）
   const [studyTogether, setStudyTogether] = useState(false);
   const studyPomodoroLink = useRef<PomodoroLink | null>(null);
@@ -1127,7 +1133,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume);
+    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume) * globeGain.current;
   }, [volume]);
 
   useEffect(() => {
@@ -1651,7 +1657,7 @@ export default function Home() {
   }, [feedingBusy, catStatus, decorating, desiredCatStatus, lounging, overlay, resting, scratching, statusFrame, statusIdle, statusTransition, statusTransitionTarget, wakingUp, walking]);
 
   useEffect(() => {
-    if (game.scene !== "room" || overlay || decorating || sceneTransition) return;
+    if (game.scene !== "room" || overlay || decorating || sceneTransition || globeOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (forestDialogRef.current?.open || (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable='true']"))) return;
       const moves: Record<string, Point> = {
@@ -1674,7 +1680,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [decorating, game.pet, game.purchased, game.furniturePositions, game.catFurniture, game.energy, game.scene, overlay, resting, sceneTransition, sleepRemainingMs, wakingUp]);
+  }, [decorating, game.pet, game.purchased, game.furniturePositions, game.catFurniture, game.energy, game.scene, globeOpen, overlay, resting, sceneTransition, sleepRemainingMs, wakingUp]);
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
@@ -2500,6 +2506,34 @@ export default function Home() {
     if (backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
   }
 
+  function openSnowGlobe(event: React.SyntheticEvent<HTMLElement>) {
+    setGlobeOrigin(event.currentTarget.getBoundingClientRect());
+    setDecorating(false);
+    setGlobeOpen(true);
+  }
+
+  // 水晶球里选了新歌、正在换唱片：先让唱片机安静下来，新歌的地址提前去取，落针时马上能响
+  function hushForNewRecord(trackId: number | null) {
+    vinylSelection.current += 1;
+    takeOverForVinyl();
+    audioRef.current?.pause();
+    if (trackId !== null) void window.gameUpdater?.netease?.prefetch([trackId]).catch(() => undefined);
+    else musicSource.current = "background";
+  }
+
+  // 水晶球里自带的老唱片、八音盒响的时候，OH 的音乐都让一让
+  function yieldToSnowGlobe(on: boolean) {
+    if (on) {
+      restoreBackgroundMusic();
+      backgroundAudioRef.current?.pause();
+    } else if (musicSource.current === "background" && backgroundEnabled.current) void backgroundAudioRef.current?.play().catch(() => undefined);
+  }
+
+  function changeGlobeGain(gain: number) {
+    globeGain.current = gain;
+    if (audioRef.current) audioRef.current.volume = toPlaybackVolume(volume) * gain;
+  }
+
   function changeVolume(level: number) {
     setVolume(level);
     try { window.localStorage.setItem(MUSIC_VOLUME_KEY, String(level)); } catch { /* 记不住也没关系，下次还是默认音量 */ }
@@ -2862,10 +2896,10 @@ export default function Home() {
   const haltStrolls = useEffectEvent(() => { for (const id of [...strolls.current.keys()]) haltStroll(id); });
 
   useEffect(() => {
-    if (!ready || game.scene !== "room" || game.adoptedPets.length < 2 || overlay || decorating || sceneTransition || studyOpen) return;
+    if (!ready || game.scene !== "room" || game.adoptedPets.length < 2 || overlay || decorating || sceneTransition || studyOpen || globeOpen) return;
     const timer = window.setInterval(strollRoommate, ROOMMATE_STROLL_CHECK_MS);
     return () => { window.clearInterval(timer); haltStrolls(); };
-  }, [decorating, game.adoptedPets.length, game.scene, overlay, ready, sceneTransition, studyOpen]);
+  }, [decorating, game.adoptedPets.length, game.scene, globeOpen, overlay, ready, sceneTransition, studyOpen]);
 
   useEffect(() => {
     if (!petting) return;
@@ -3526,6 +3560,7 @@ export default function Home() {
           {game.scene === "room" && (
             <button type="button" data-interactive data-scene-depth="tv" className="theater-tv room-hint" data-hint="进入放映室" onPointerDown={(event) => { event.stopPropagation(); openTheater(); }} onClick={onActivate(openTheater)} aria-label="进入放映室" />
           )}
+          {globeAvailable && game.scene === "room" && <button type="button" data-interactive data-scene-depth="tv" className="snowglobe-hotspot room-hint" data-hint="走进水晶球" onPointerDown={(event) => { event.stopPropagation(); openSnowGlobe(event); }} onClick={(event) => { if (isDeferredActivation(event)) openSnowGlobe(event); }} aria-label="走进电视上的水晶球" />}
           {game.scene === "room" && <button type="button" data-interactive className="christmas-window room-hint" data-hint="看窗外的雪林" onClick={openForest} aria-label="看窗外的雪林" />}
 
           {game.scene === "yard" && PLOT_POSITIONS.map((position, index) => {
@@ -3702,7 +3737,7 @@ export default function Home() {
           <button type="button" className="sound-toggle" aria-label="小屋音效" aria-pressed={soundOn} title={soundOn ? "关闭小屋音效" : "打开小屋音效"} onClick={toggleSound}>
             <PixelIcon name={soundOn ? "sound" : "mute"} size={30} />
           </button>
-          {currentTrack && !studyOpen && overlay !== "music" && <NowPlaying
+          {currentTrack && !studyOpen && !globeOpen && overlay !== "music" && <NowPlaying
             track={currentTrack}
             isPlaying={isPlaying}
             loading={loadingTrackId === currentTrack.id}
@@ -3765,6 +3800,27 @@ export default function Home() {
             onTogetherChange={setStudyTogether}
           />
         )}
+
+        <SnowGlobe
+          open={globeOpen && game.scene === "room"}
+          origin={globeOrigin}
+          api={typeof window !== "undefined" ? window.gameUpdater?.netease : undefined}
+          defaultPlaylist={defaultPlaylist}
+          playlist={playlist}
+          currentTrack={currentTrack}
+          isPlaying={isPlaying}
+          loading={loadingTrackId !== null}
+          audioRef={audioRef}
+          shelfOpen={overlay === "music"}
+          onClose={() => setGlobeOpen(false)}
+          onLogin={() => openOverlay("music")}
+          onToggle={togglePlayback}
+          onCue={hushForNewRecord}
+          onPlay={(list, track) => { setAccountPlaylist(list); return playTrack(track); }}
+          onAbandonCue={restoreBackgroundMusic}
+          onOwnSound={yieldToSnowGlobe}
+          onGain={changeGlobeGain}
+        />
 
         {overlay && (
           <div className="window-layer" onPointerDown={closeOverlay}>
