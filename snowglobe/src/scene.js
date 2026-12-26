@@ -298,6 +298,8 @@ bulbSet(bulbs,.0094,globe);
 
 /*ROOM*/
 /*PLUSH*/
+/*PALMAP*/
+/*PAL*/
 /*CLOTH*/
 /*DISC*/
 /* 门：独立的活动部件，铰链在左侧 */
@@ -550,7 +552,7 @@ const walk=k=>{if(sit.st)return;gl=null;const c=cos(pitchT),d=V(-sin(yawT)*c,sin
 /* 一键到位：屋里有几个看点，点名字镜头自己走过去（触屏上也可以直接点东西） */
 // [名字, 站位, 看向, 点中判定]（小屋坐标）
 const IN=[['小路',null,null],['全屋',[-.015,.335,.195],SEE],
-  ['小猫',[.236,.150,.100],[.268,.095,-.012],q=>hypot(q.x-.268,q.y-.095,q.z+.012)<.07],
+  ['小猫',[.262,.170,.000],[.292,.114,-.130],q=>hypot(q.x-.292,q.y-.114,q.z+.130)<.07],
   ['玩偶',[.425,.245,.050],[.430,.122,.200],q=>q.x>.29&&q.z>.12&&q.y>.065&&q.y<.24],
   ['照片',[.420,.370,.170],[.420,.385,-.185],q=>q.x>.25&&q.z<-.12&&q.y>.215],
   ['圣诞树',[-.120,.270,.080],[-.405,.225,-.165],q=>hypot(q.x+.405,q.z+.165)<.17],
@@ -616,7 +618,7 @@ const rotBy=(da,dp)=>{if(view!=='out'){yawT-=da;pitchT=clamp(pitchT-dp,-1.100,1.
 /* 键盘走路：W/S 前后，A/D 左右横移，左右方向键转身；人有身体宽度，绕着家具走 */
 const held=new Set(),vel=V(),KEY={KeyW:'u',KeyS:'d',KeyA:'l',KeyD:'r',ArrowUp:'u',ArrowDown:'d',ArrowLeft:'tl',ArrowRight:'tr',ShiftLeft:'run',ShiftRight:'run'};
 // 家具占地：方的 [x,z,半宽,半深]，圆的 [x,z,半径]
-const BOXES=[[.122,.025,.060,.112],[.432,.216,.130,.060],[.420,-.240,.172,.130],[-.090,-.310,.080,.030],[.030,.320,.030,.024],...[-1,1].map(s=>[TB[0]+s*.152,TB[1],.028,.029]),discBox],DISCS=[[.405,.046,.054],[.122,-.125,.032],[.208,-.258,.040],[.240,-.214,.020],[-.405,-.165,.160],[-.252,-.086,.045],[-.462,.075,.068],[.268,-.012,.028],[TB[0],TB[1],TB[2]-.004]],BODY=.022;   // 餐桌椅扣掉 4 毫米：飘窗里侧着身子走
+const BOXES=[[.122,.025,.060,.112],[.432,.216,.130,.060],[.420,-.240,.172,.130],[-.090,-.310,.080,.030],[.030,.320,.030,.024],...[-1,1].map(s=>[TB[0]+s*.152,TB[1],.028,.029]),discBox],DISCS=[[.405,.046,.054],[.122,-.125,.032],[.208,-.258,.040],[.240,-.214,.020],[-.405,-.165,.160],[-.252,-.086,.045],[-.462,.075,.068],[TB[0],TB[1],TB[2]-.004]],BODY=.022;   // 餐桌椅扣掉 4 毫米：飘窗里侧着身子走
 const bump=(q,dt)=>{const x0=q.x,z0=q.z;for(let n=0;n<3;n++){for(const[x,z,a,b]of BOXES){const dx=q.x-x,dz=q.z-z,ox=a+BODY-abs(dx),oz=b+BODY-abs(dz);if(ox>0&&oz>0){if(ox<oz)q.x+=dx<0?-ox:ox;else q.z+=dz<0?-oz:oz}}for(const[x,z,a]of DISCS){const l=hypot(q.x-x,q.z-z)||1e-6,o=a+BODY-l;if(o>0){q.x+=(q.x-x)/l*o;q.z+=(q.z-z)/l*o}}pjWall(q);q.x=clamp(q.x,-.51,.51);if(q.z>.262){const[l,r]=q.x<.03?BAY:[.142,.258],o=max(l-q.x,q.x-r);if(o>0){if(o<.022||q.z-.262>o)q.x=clamp(q.x,l,r);else q.z=.262}if(q.x<.03)q.z=min(q.z,BAY[2])}q.z=max(q.z,-.28)}
   const dx=q.x-x0,dz=q.z-z0,l=hypot(dx,dz),m=.7*dt+.0005;if(l>m){q.x=x0+dx/l*m;q.z=z0+dz/l*m}return q};
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k=KEY[e.code];if(k){if(view==='out'&&/^(Key|Shift)/.test(e.code))return;held.add(k);zoomTo=null;touch();e.preventDefault()}else if(e.key==='+'||e.key==='=')zoom(.85);else if(e.key==='-')zoom(1.180);else if(e.key==='Escape'){if(soft)unlock();else if(!locked()&&performance.now()-unlockAt>400){if(view==='out')say2({t:'close'});else goOut()}}else if(e.key===' '&&e.target.tagName!=='BUTTON'){if(view==='out')shake();e.preventDefault()}});
@@ -639,6 +641,7 @@ const keyStep=dt=>{const h=k=>held.has(k)?1:0;if(view==='out'){if(held.size)rotB
 /*VOL*/
 /*FIRE*/
 /*DIARY*/
+/*MATE*/
 /*MAGIC*/
 /* ───────── 逐帧模拟 ───────── */
 let lastA=null,swirl=0;
@@ -673,7 +676,7 @@ const plate=(()=>{const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMateri
   m.customDepthMaterial=new T.ShaderMaterial({uniforms:{m:{value:null}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`#include <packing>
 uniform highp sampler2D m;void main(){vec4 v=texelFetch(m,ivec2(gl_FragCoord.xy),0);float d=unpackRGBAToDepth(v);if(d>=.9999)discard;gl_FragColor=v;gl_FragDepth=d;}`});m.frustumCulled=false;m.castShadow=true;m.visible=false;scene.add(m);return m})();
 const moonStep=()=>{const S=moonL.shadow,on=(a,v)=>{for(const o of a)o.castShadow=v};renderer.shadowMap.needsUpdate=true;
-  if(!shK.L.length){const mv=new Set([sled,...pengs,...floes,door,key,mailLid,ltr3]);scene.traverse(o=>{if(!o.castShadow||!o.isMesh||o===plate)return;let p=o,d=false;while(p){if(mv.has(p))d=true;p=p.parent}(d?shK.D:shK.L).push(o)})}
+  if(!shK.L.length){const mv=new Set([sled,...pengs,...floes,door,key,mailLid,ltr3]);scene.traverse(o=>{if(!o.castShadow||!o.isMesh||o===plate)return;let p=o,d=false;while(p){if(mv.has(p))d=true;p=p.parent}(d?shK.D:shK.L).push(o)});for(const p of pals)p.g.traverse(o=>{if(o.isMesh&&o.castShadow&&!shK.D.includes(o))shK.D.push(o)})}
   if(shakeAmp>0||tick<5){if(shK.st!==0){shK.st=0;on(shK.L,true);plate.visible=false}return}      // 摇晃时整座院子都在动，照常全画
   if(shK.st===0){shK.st=1;on(shK.L,true);on(shK.D,false);plate.visible=false;if(shK.base){const b=S.map;S.map=shK.base;shK.base=b}return}   // 这一帧只拍不动的
   if(shK.st===1){shK.st=2;const b=S.map;S.map=shK.base;shK.base=b;plate.customDepthMaterial.uniforms.m.value=b.texture;on(shK.L,false);on(shK.D,true);plate.visible=true}};
@@ -723,7 +726,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
   rotK=min(1,rotK+dt/2.2);ctl.autoRotateSpeed=.55*rotK*rotK*(3-2*rotK);ctl.update(dt);
   if(ctl.target.length()>1.300){const o=ctl.target.clone().setLength(1.300).sub(ctl.target);ctl.target.add(o);camera.position.add(o)}
   const d0=camera.position.distanceTo(cW.set(0,0,0));if(d0<R*1.060)camera.position.setLength(R*1.060);          // 镜头不穿过玻璃
-  const d=camera.position.distanceTo(ctl.target),fv0=mix(25,FAR(),sstep(2.300,W<Hh?11:5.500,d));if(abs(fv0-camera.fov)>.02)setFov(fv0);doorA=doorV=0;doorOpen=false
+  const d=camera.position.distanceTo(ctl.target),fv0=mix(25,FAR(),sstep(2.300,W<Hh?11:5.500,d));if(abs(fv0-camera.fov)>.02)setFov(fv0);if(mate.p?.g.visible)doorStep(dt);else{doorA=doorV=0;doorOpen=false}
   }else if(view==='fly'){flyStep(dt);doorStep(dt)}
   else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);if(!cine.w&&!vk.e)camB.copy(camera.position);camera.position.copy(camB.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14)));camera.rotation.set(pitch,yaw,sit.r=sit.st===1?sit.r||0:0,'YXZ');cineStep(dt);volCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
   simMail(dt);door.rotation.y=doorA;{const[x,z]=hinge();door.position.x=doorIn.position.x=x;door.position.z=doorIn.position.z=z}
@@ -733,7 +736,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
   simSnow(dt,t);simSled(dt,t);simSmoke(t);
   star.rotation.y=t*.7;starGlow.material.opacity=.42+.12*sin(t*2.300);if(playing)key.rotation.z-=dt*1.300;
   const fl=1+.07*sin(t*9)+.05*sin(t*15.300);porch.intensity=.42*fl;const fk=.82+.16*sin(t*8.3)*sin(t*3.1)+.12*sin(t*17.7+1)+.06*sin(t*29);fireL.intensity=.13*fk;boxL.intensity=.012*fk;if(view!=='out')fireL.position.set(.42+.004*sin(t*11),FY+.075+.004*sin(t*7.300),-.137);
-  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
+  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simPals(dt,t);simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
   for(const q of yfurs){let d=9;for(const c of q.near??=[...nearOf(q)])d=min(d,camera.position.distanceTo(c));q.visible=view!=='out'&&d<1.05}
   simPeng(t);bakeAur();simWorld(t);if(view==='in'&&lz_(eye.z)<1)simCat(dt,t);for(const q of furs)q.visible=view==='in'&&lz_(eye.z)<1&&lz_(eye.z)>-.4;
   for(let i=0;i<train.length;i++){const a=t*.42-i*.176,g=train[i];g.position.set(train.X[0]+cos(a)*train.r,FY+.002,train.X[1]+sin(a)*train.r);g.rotation.y=-a}
@@ -761,18 +764,19 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
 };
 /* 开场准备：后台生成简化模型，同时让显卡驱动并行编译所有着色器；都好了再把院子和屋里各画一遍，之后走到哪里都不会顿一下 */
 {const msg='正在打磨细节…';await step(90,msg);renderer.debug.checkShaderErrors=false;const bar=$('bar');let pa=0,pb=0;const show=()=>{bar.style.transform=`scaleX(${(.9+.07*(pa*.5+pb*.5)).toFixed(3)})`};
- const seeAll=[...furs,...yfurs],prep=async()=>{const all=[];renderer.setRenderTarget(rtA);renderer.shadowMap.needsUpdate=true;all.push(renderer.compileAsync(inner,camera),renderer.compileAsync(scene,camera),renderer.compileAsync(fgScene,camera));renderer.setRenderTarget(rtB);const q=m=>{const o=new T.Mesh(new T.PlaneGeometry(2,2),m),s=new T.Scene();s.add(o);return renderer.compileAsync(s,camera)};all.push(q(glass));renderer.setRenderTarget(null);all.push(q(fin));let k=0;await Promise.all(all.map(p=>p.then(()=>{pb=++k/all.length;show()})))};
+ const seeAll=[...furs,...yfurs,...pfurs],prep=async()=>{const all=[];// 对方的玩偶屋里屋外都会出现，两边的着色器都先编好
+ for(const h of[yardP,room]){for(const p of pals)h.add(p.g);if(h===yardP){all.push(renderer.compileAsync(scene,camera))}}renderer.setRenderTarget(rtA);renderer.shadowMap.needsUpdate=true;all.push(renderer.compileAsync(inner,camera),renderer.compileAsync(scene,camera),renderer.compileAsync(fgScene,camera));renderer.setRenderTarget(rtB);const q=m=>{const o=new T.Mesh(new T.PlaneGeometry(2,2),m),s=new T.Scene();s.add(o);return renderer.compileAsync(s,camera)};all.push(q(glass));renderer.setRenderTarget(null);all.push(q(fin));let k=0;await Promise.all(all.map(p=>p.then(()=>{pb=++k/all.length;show()})))};
  try{wire();fireLoad().catch(()=>{});if(AC.state==='running')AC.suspend()}catch(e){}
  await Promise.all([lodRun(x=>{pa=x;show()}),prep()]);
  await step(97,'马上就好…');const keep=[camera.position.clone(),camera.quaternion.clone(),camera.fov,camera.near,skyIn.value,ctl.autoRotate],pose=(p,l)=>{eye.copy(HW(...p));camera.position.copy(eye);const d=HW(...l).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(IFOV())};
  // 画一遍并等显卡真正画完；顺便按这台电脑的速度挑好起步档位
  const px=new Uint16Array(4),sync=()=>renderer.readRenderTargetPixels(rtB,0,0,1,1,px),shot=()=>{frame(prev,true);sync()};
  const gauge=async z=>{qual.zone=z;qual.i=0;LOD.eps=TIERS[0].eps;size();shot();shot();let f=0,j=0;for(let i=0;i<4;i++){const a=performance.now();frame(prev,true);j+=(performance.now()-a)/4;sync();f+=(performance.now()-a)/4}if(j>14)qual.lite=1;qual.js={...qual.js,[z]:+j.toFixed(1)};if(j>f*.6)f=(f-j)*1.5;qual.ms={...qual.ms,[z]:+f.toFixed(1)};qual.by[z]=qual.i=f<19?0:f<24?1:f<30?2:f<38?3:f<55?4:f<90?5:6;LOD.eps=TIERS[qual.i].eps};
- for(const q of seeAll)q.frustumCulled=false;view='in';skyIn.value=1;ctl.enabled=false;pose([SEE[0]*0-.015,.335,.195],SEE);shot();await step(97.5);for(const q of seeAll)q.frustumCulled=true;await gauge('room');pose([lx_(.2),(floorY(lx_(.2),lz_(1.45))+EYE),lz_(1.45)],[.15,.3,.42]);await gauge('yard');
+ for(const q of seeAll)q.frustumCulled=false;view='in';skyIn.value=1;ctl.enabled=false;pose([SEE[0]*0-.015,.335,.195],SEE);mateWarm([.10,.02]);shot();shot();mateWarm(null);await step(97.5);for(const q of seeAll)q.frustumCulled=true;await gauge('room');pose([lx_(.2),(floorY(lx_(.2),lz_(1.45))+EYE),lz_(1.45)],[.15,.3,.42]);mateWarm([.14,.95]);for(let i=0;i<4;i++)shot();mateWarm(null);await gauge('yard');
  // 飞进来的一路上也各画一遍，沿途第一次出现的东西先送进显卡
  for(const u of[.2,.35,.48,.6,.7,.8,.9,.97]){view='fly';fly={u,d:0,s:HOMEV(),c:MID.clone()};flyStep(9);shot()}fly=null;glass.uniforms.kG.value=1;
  view='out';ctl.enabled=true;camera.position.copy(keep[0]);camera.quaternion.copy(keep[1]);camera.near=keep[3];skyIn.value=keep[4];setFov(keep[2]);await gauge('out');fade=0;tick=0;size()}
 say2({t:'ready'});frame(performance.now());$('bar').style.transform='none';$('load').classList.add('off');prev=performance.now();
 renderer.setAnimationLoop(frame);
-window.__globe={dia,dStart,dClose,flipTo,bookG,setLines,onDiary,dT,mg,mGlyph,mEnc,mDec,mDense,mBounds,pjs,pjPoke,SPN,slotIn,slvFly,atHome,DG,draw,fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
+window.__globe={setDoor:a=>{doorA=a},palAt,eye_:eye,palBump,doorStep,simPals,leafAt,pvars:()=>({doorA,doorOpen,doorDir,view}),mate,onMate,here,palSpot,palWait,palIn,palPath,yardP,mTag,palMe,palFoot,doors:[door,doorIn],occD,pals,palStep,palWalk,palSeat,palHop,PSEAT,palRoom,palNear,palC,palG,PIN_,PEX,PDOOR,palPlan,palLeaf,palGet,palFloor,dia,dStart,dClose,flipTo,bookG,setLines,onDiary,dT,mg,mGlyph,mEnc,mDec,mDense,mBounds,pjs,pjPoke,SPN,slotIn,slvFly,atHome,DG,draw,fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
 })().catch(e=>{console.error(e);document.getElementById('msg').textContent='加载时出错：'+e.message});

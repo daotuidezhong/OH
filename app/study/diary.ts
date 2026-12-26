@@ -165,13 +165,27 @@ export function diaryHave(book: DiaryBook): Have {
   return Object.entries(book.pens).filter(([, pen]) => pen.log.length).map(([id, pen]) => [id, pen.log.length, pen.mine ? 1 : 0]);
 }
 
+/** 在水晶球小屋里的位置：x、z 是毫米，y、p 是朝向和抬头（1/50 弧度），s 是坐在第几个座位（0 没坐），b 是在看日记 */
+export type GlobeSpot = { x: number; z: number; y: number; p: number; s: number; b: 0 | 1 };
+
+/** 走得出小屋和院子的、不是数字的，都不算 */
+export function readSpot(value: unknown): GlobeSpot | null {
+  if (!value || typeof value !== "object") return null;
+  const { x, z, y, p, s, b } = value as Record<string, unknown>;
+  const within = (item: unknown, low: number, high: number): item is number => Number.isSafeInteger(item) && Number(item) >= low && Number(item) <= high;
+  if (!within(x, -1600, 1600) || !within(z, -1600, 1700) || !within(y, 0, 314) || !within(p, -80, 80) || !within(s, 0, 4)) return null;
+  return { x, z, y, p, s, b: b === 1 ? 1 : 0 };
+}
+
 export type DiaryFrame =
   | { t: "have"; p: Have }
   | { t: "log"; pen: string; own: 0 | 1; from: number; e: DiaryRecord[] }
   /** 正在写、还没落笔成句的字；o：日记本是不是翻开着 */
   | { t: "pen"; x: string; o: 0 | 1 }
   /** 正在手写的笔画：从第 f 笔起是 s，一共 c 笔（撤掉一笔时 c 变小） */
-  | { t: "ink"; f: number; c: number; s: string };
+  | { t: "ink"; f: number; c: number; s: string }
+  /** 在小屋里的位置；a 是 null：没走进小屋 */
+  | { t: "at"; a: GlobeSpot | null };
 
 /** 正在手写的几笔合不合规矩 */
 export function readHand(from: unknown, count: unknown, strokes: unknown) {
@@ -222,6 +236,7 @@ export function readFrame(raw: string): DiaryFrame | null {
     const value = JSON.parse(raw) as Record<string, unknown>;
     if (value.t === "pen" && typeof value.x === "string") return { t: "pen", x: Array.from(value.x.replace(/[\u0000-\u001f\u2063]+/g, " ")).slice(0, DIARY_LINE_MAX).join(""), o: value.o === 1 ? 1 : 0 };
     if (value.t === "ink") { const hand = readHand(value.f, value.c, value.s); return hand && { t: "ink", f: hand.from, c: hand.count, s: hand.strokes }; }
+    if (value.t === "at") { const spot = readSpot(value.a); return spot || value.a === null ? { t: "at", a: spot } : null; }
     if (value.t === "have" && Array.isArray(value.p)) {
       const p = value.p.filter((item): item is [string, number, 0 | 1] => Array.isArray(item) && PEN.test(String(item[0])) && Number.isSafeInteger(item[1]) && item[1] >= 0);
       return { t: "have", p: p.slice(0, PENS_MAX) };
@@ -242,6 +257,9 @@ export const DIARY_HELLO_MS = 3000;
 export const DIARY_TIMEOUT_MS = 11_000;
 const HAVE_EVERY_MS = 15_000;
 const PEN_EVERY_MS = 160;
+/** 走动时多久报一次位置；站着不动时隔几秒重报一次，漏了也能补上 */
+const SPOT_EVERY_MS = 200;
+const SPOT_AGAIN_MS = 3000;
 /** 通道一次收不下太多条：补旧句子时分批送，对方收完一批再要下一批 */
 const LOGS_AT_ONCE = 8;
 const ASK_AGAIN_MS = 500;
@@ -255,15 +273,17 @@ type LinkOptions = {
   onPen: (text: string, open: boolean) => void;
   /** 对方正在手写的笔画 */
   onHand?: (from: number, count: number, strokes: string) => void;
+  /** 对方走到哪了；null：不在小屋里 */
+  onSpot?: (spot: GlobeSpot | null) => void;
   now?: () => number;
 };
 
 /** 两台电脑之间的那条线：互报家门、换钥匙、补齐缺的句子、实时送正在写的字 */
-export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.now }: LinkOptions) {
+export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now = Date.now }: LinkOptions) {
   const me = randomPen();
   const keys = crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
   const hello = keys.then(async (pair) => toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))));
-  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number } | null = null;
+  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number; spotTop: number } | null = null;
   /** 比招呼先到的密文：等招呼到了再拆 */
   let early: string[] = [];
   let helloAt = -Infinity;
@@ -274,6 +294,9 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
   let draft = "";
   let open = false;
   let penDirty = false;
+  let spot: GlobeSpot | null = null;
+  let spotAt = -Infinity;
+  let spotDirty = false;
   let closed = false;
   // 收和发各排各的队，先后次序不乱
   let outbox = Promise.resolve();
@@ -306,6 +329,10 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
   const behind = () => { const { pens } = book(); return theirs.some(([id, size]) => id !== book().pen && size > (pens[id]?.log.length ?? 0)); };
   const sendPen = () => { penAt = now(); penDirty = false; post({ t: "pen", x: draft, o: open ? 1 : 0 }); };
 
+  const sendSpot = () => { spotAt = now(); spotDirty = false; post({ t: "at", a: spot }); };
+  /** 对方不在了 */
+  const gone = () => { peer = null; onPen("", false); onSpot?.(null); };
+
   const receive = async (raw: string) => {
     if (raw[0] === "H") {
       const { s, k, r } = JSON.parse(raw.slice(1)) as { s?: unknown; k?: unknown; r?: unknown };
@@ -313,12 +340,14 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
       if (peer?.id !== s) {
         const theirKey = await crypto.subtle.importKey("raw", fromBase64(k), { name: "ECDH", namedCurve: "P-256" }, false, []);
         const key = await crypto.subtle.deriveKey({ name: "ECDH", public: theirKey }, (await keys).privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0 };
+        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0, spotTop: 0 };
         theirs = [];
         onPen("", false);
+        onSpot?.(null);
         sayHello();
         sendHave();
         sendPen();
+        sendSpot();
       } else peer.seenAt = now();
       // 对方还不认得我（刚进来，或者漏收了我的招呼）：再报一次
       if (r !== me && now() - helloAt > 500) sayHello();
@@ -350,6 +379,8 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
       if (merged.gap) theirs = [...theirs.filter(([id]) => id !== frame.pen), [frame.pen, end, frame.own]];
       if (frame.own) from.penTop = Math.max(from.penTop, count); // 这句已经写完，晚到的草稿不再显示
       if (merged.changed) onBook(merged.book);
+    } else if (frame.t === "at") {
+      if (count > from.spotTop) { from.spotTop = count; onSpot?.(frame.a); }
     } else if (count > from.penTop) {
       from.penTop = count;
       if (frame.t === "ink") onHand?.(frame.f, frame.c, frame.s);
@@ -370,10 +401,11 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
       const time = now();
       if (time - helloAt >= DIARY_HELLO_MS) sayHello();
       if (!peer) return;
-      if (time - peer.seenAt > DIARY_TIMEOUT_MS) { peer = null; onPen("", false); return; }
+      if (time - peer.seenAt > DIARY_TIMEOUT_MS) { gone(); return; }
       if (time - haveAt >= (behind() ? ASK_AGAIN_MS : HAVE_EVERY_MS)) sendHave();
       // 正在写的字隔几秒重发一遍，漏了一条也能补上
       if (penDirty ? time - penAt >= PEN_EVERY_MS : (draft || open) && time - penAt >= 4000) sendPen();
+      if (time - spotAt >= (spotDirty ? SPOT_EVERY_MS : SPOT_AGAIN_MS)) sendSpot();
     },
     /** 写到哪了 */
     pen(text: string, isOpen: boolean) {
@@ -386,6 +418,12 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
     },
     /** 手写到哪了（水晶球那边已经隔一会儿才送一次） */
     hand(from: number, count: number, strokes: string) { post({ t: "ink", f: from, c: count, s: strokes }); },
+    /** 走到哪了；null：退出小屋了 */
+    at(next: GlobeSpot | null) {
+      spot = next;
+      spotDirty = true;
+      if (now() - spotAt >= SPOT_EVERY_MS) sendSpot();
+    },
     /** 看过对方的句子了：只送这几条，正在写的草稿不动 */
     saw(count: number) { sendLast(book(), count); },
     /** 落笔成句：把自己这支笔的最后几条送过去 */
@@ -398,7 +436,7 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, now = Date.
     },
     get together() { return Boolean(peer && now() - peer.seenAt <= DIARY_TIMEOUT_MS); },
     /** 对方说了再见 */
-    lost() { if (peer) { peer = null; onPen("", false); } },
+    lost() { if (peer) gone(); },
     close() { closed = true; peer = null; },
   };
 }

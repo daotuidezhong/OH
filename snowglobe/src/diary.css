@@ -12,6 +12,14 @@
 .derase{position:absolute;left:0;top:0;background:rgba(58,22,30,.94);border:1px solid rgba(255,196,190,.55)}
 #dnote{position:fixed;left:50%;top:max(72px,calc(env(safe-area-inset-top) + 58px));translate:-50% 0;z-index:2;margin:0;padding:8px 18px;border-radius:99px;background:rgba(58,22,30,.82);border:1px solid rgba(255,196,190,.55);color:#ffe9e2;font-size:15px;opacity:0;transition:opacity .5s;pointer-events:none}
 #dnote.on{opacity:1}.read #dnote{display:none}
+/* 对方在哪：TA 不在眼前时，贴着画面边上的一小片 */
+#mtag{position:fixed;left:0;top:0;z-index:2;pointer-events:none}
+#mtag>span{position:absolute;left:0;top:0;translate:-50% -50%;white-space:nowrap;padding:7px 14px 7px 32px;border-radius:99px;background:rgba(38,20,24,.62);border:1px solid rgba(255,226,206,.28);color:#fff1e6;font-size:14px;opacity:0;transition:opacity .28s}
+#mtag[data-side=l]>span{translate:0 -50%}#mtag[data-side=r]>span{translate:-100% -50%}
+#mtag.on>span{opacity:1}
+#mtag>span::before{content:'';position:absolute;left:13px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:#f3a9a4;box-shadow:0 0 8px rgba(255,190,180,.7)}
+#mtag[data-who=bear]>span::before{background:#6fa3ec;box-shadow:0 0 8px rgba(130,175,255,.75)}
+.read #mtag{display:none}
 #dia [hidden]{display:none}
 .dcomp{position:absolute;left:0;top:0;font-family:KaiTi,STKaiti,"Kaiti SC",serif;line-height:1.15;white-space:pre;opacity:.5;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;pointer-events:none}
 .dtype{display:none!important}

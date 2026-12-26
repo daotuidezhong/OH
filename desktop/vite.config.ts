@@ -12,6 +12,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(import.meta.dirname, "index.html"),
+        lock: path.resolve(import.meta.dirname, "lock.html"),
         pomodoro: path.resolve(import.meta.dirname, "pomodoro.html"),
         theater: path.resolve(import.meta.dirname, "theater.html"),
       },

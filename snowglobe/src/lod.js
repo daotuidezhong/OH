@@ -51,14 +51,14 @@ const lodHook=(o,fn)=>{o.onBeforeRender=(r,s,cam)=>{const t=r.getRenderTarget(),
 const LW={normal:16,color:70,vc:9,ve:7,mu:6,uv:5,fl:4,k:8};             // 朝向、颜色、贴图坐标的误差也要管，权重越大越不许变
 const lodRun=async tick=>{
   // 挑出值得处理的模型
-  const jobs=new Map(),skip=new Set(),roots=[scene,inner];for(const p of[...pengs,...furs,...yfurs])p.traverse(o=>skip.add(o));
+  const jobs=new Map(),skip=new Set(),roots=[scene,inner];for(const p of[...pengs,...furs,...yfurs,...pfurs])p.traverse(o=>skip.add(o));
   const all=[];for(const r of roots)r.traverse(o=>{if(o.isMesh&&!o.userData.cloth&&!skip.has(o)&&o!==plate&&o!==table&&!all.includes(o))all.push(o)});
   // 成片的实例（松枝、积雪）按位置分成小丛，镜头外的不画
   for(const o of all.slice()){if(!o.isInstancedMesh||!o.still||o.count<160||Object.values(o.geometry.attributes).some(a=>a.isInstancedBufferAttribute))continue;const G=new Map(),e=o.instanceMatrix.array,s=o.still;for(let i=0;i<o.count;i++){const k=floor(e[i*16+12]/s)+','+floor(e[i*16+14]/s);(G.get(k)??G.set(k,[]).get(k)).push(i)}
     const par=o.parent;par.remove(o);all.splice(all.indexOf(o),1);for(const L of G.values()){const q=new T.InstancedMesh(o.geometry,o.material,L.length);let mx=0;L.forEach((i,j)=>{const a=e.subarray(i*16,i*16+16);q.instanceMatrix.array.set(a,j*16);mx=max(mx,hypot(a[0],a[1],a[2]),hypot(a[4],a[5],a[6]),hypot(a[8],a[9],a[10]))});
       if(o.instanceColor){q.instanceColor=new T.InstancedBufferAttribute(new Float32Array(L.length*3),3);L.forEach((i,j)=>q.instanceColor.array.set(o.instanceColor.array.subarray(i*3,i*3+3),j*3))}
       q.castShadow=o.castShadow;q.receiveShadow=o.receiveShadow;q.renderOrder=o.renderOrder;q.matrix.copy(o.matrix);q.position.copy(o.position);q.quaternion.copy(o.quaternion);q.scale.copy(o.scale);q.computeBoundingSphere();q.lodS=mx;par.add(q);all.push(q)}o.dispose()}
-  const town=new Set(culled.map(q=>q.m)),shells=new Map([...furs,...yfurs].map(q=>[q.base,q]));
+  const town=new Set(culled.map(q=>q.m)),shells=new Map([...furs,...yfurs,...pfurs].map(q=>[q.base,q]));
   for(const o of all){const g=o.geometry,n=(g.index?g.index.count:g.attributes.position?.count||0)/3,A=Object.entries(g.attributes);if(g.isInstancedBufferGeometry||g.morphAttributes.position||A.some(([,a])=>!(a.array instanceof Float32Array)||a.isInterleavedBufferAttribute||a.isInstancedBufferAttribute))continue;if(o.isInstancedMesh&&!town.has(o)&&!o.boundingSphere)continue;if(n*(o.isInstancedMesh?town.has(o)?culled.find(q=>q.m===o).n:o.count:1)<700||n<60)continue;(jobs.get(g)??jobs.set(g,{g,us:[]}).get(g)).us.push(o)}
   const Q=[...jobs.values()].map(j=>{const g=j.g;g.computeBoundingSphere();const r=g.boundingSphere.radius,ins=j.us.some(o=>o.isInstancedMesh),uvU=j.us.some(o=>{const m=o.material;return m.isShaderMaterial||m.map||m.bumpMap||m.normalMap||m.roughnessMap||m.emissiveMap||m.alphaMap||/\buv\b|vS|onBeforeCompile\w*\(/.test(String(m.onBeforeCompile).slice(0,4e3))}),nm=Object.keys(g.attributes).filter(k=>k!=='position'&&(k!=='uv'||uvU));   // 没人用的贴图坐标不留，顶点才并得起来
 

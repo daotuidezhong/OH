@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSPrope
 import { message as neteaseError } from "./NeteaseShelf";
 import { useGlobeDiary, type DiaryStorage } from "./useGlobeDiary";
 import type { StudyBridge } from "../study/StudyRoom";
+import { readSpot, type GlobeSpot } from "../study/diary";
 import { canPlayTrack, type NeteaseAccount, type NeteasePlaylist, type Playlist, type PlaylistTrack } from "./music";
 
 /** 水晶球页面（public/snowglobe/，由 snowglobe/ 打包）发过来的消息 */
@@ -19,9 +20,11 @@ export type GlobeMessage =
   | { t: "ink"; s: string; done: true }
   | { t: "ink"; s: string; done: false; from: number; count: number }
   | { t: "erase"; id: string }
-  | { t: "read"; ids: string[] };
+  | { t: "read"; ids: string[] }
+  /** 我在小屋里走到哪了；null：没进去，或者出来了 */
+  | { t: "here"; at: GlobeSpot | null };
 
-const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read"]);
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read", "here"]);
 
 export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
@@ -34,6 +37,7 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (message.t === "write" && (typeof message.text !== "string" || message.text.length > 2000)) return null;
   if (message.t === "ink" && (typeof message.s !== "string" || message.s.length > 10_000 || (message.done !== true && !(Number.isSafeInteger(message.from) && Number.isSafeInteger(message.count))))) return null;
   if (message.t === "read" && !(Array.isArray(message.ids) && message.ids.length <= 100 && message.ids.every((id) => typeof id === "string"))) return null;
+  if (message.t === "here" && message.at !== null && !readSpot(message.at)) return null;
   if (message.t === "erase" && typeof message.id !== "string") return null;
   return message;
 }
@@ -293,6 +297,7 @@ export default function SnowGlobe(props: Props) {
       case "write": diary.write(message.text, message.done === true); break;
       case "ink": if (message.done) diary.writeHand(message.s); else diary.hand(message.from, message.count, message.s); break;
       case "erase": diary.erase(message.id); break;
+      case "here": diary.here(readSpot(message.at)); break;
       case "read": diary.read(message.ids); break;
       case "volume": props.onVolume(Math.min(1, Math.max(0, message.v)), message.done === true); break;
       case "cue": cued.current = message.id > 0; props.onCue(message.id > 0 ? message.id : null); break;

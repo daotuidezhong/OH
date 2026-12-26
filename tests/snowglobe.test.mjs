@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import ts from "typescript";
+import { readSpot } from "../app/study/diary.ts";
 
 // 电视顶上的水晶球：入口、和球里小屋互相传的消息、歌单和自习室一致
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
@@ -11,7 +12,7 @@ const require = createRequire(import.meta.url);
 const source = ts.transpileModule(read("../app/game/SnowGlobe.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const compiled = { exports: {} };
 const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount) };
-new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
+new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name === "../study/diary" ? { readSpot } : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
 const { readGlobeMessage, globeLists, globeListId, globeTracks } = compiled.exports;
 
 const track = (id, extra = {}) => ({ id, name: `歌 ${id}`, artist: "歌手", duration: 1000, cover: "http://p1.music.126.net/a.jpg", playbackUrl: null, playbackCode: null, playbackFee: null, neteaseAccount: true, ...extra });
@@ -27,6 +28,9 @@ test("the crystal ball on the TV opens the globe on press, tap and Enter", () =>
 test("only well-formed messages from the globe are accepted", () => {
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "play", list: "12", id: 7 }), { ohGlobe: 1, t: "play", list: "12", id: 7 });
   assert.equal(readGlobeMessage({ ohGlobe: 1, t: "search", q: "小城夏天", page: 0 }).q, "小城夏天");
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: { x: 10, z: 20, y: 30, p: 0, s: 0, b: 0 } }).at.x, 10);
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: null }).at, null);
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: { x: "10" } }), null);
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "volume", v: .4, done: false }), { ohGlobe: 1, t: "volume", v: .4, done: false });
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "write", text: "今天下雪了", done: true }), { ohGlobe: 1, t: "write", text: "今天下雪了", done: true });
   for (const bad of [null, "play", { t: "close" }, { ohGlobe: 1, t: "logout" }, { ohGlobe: 1, t: "play", list: "12", id: "7" }, { ohGlobe: 1, t: "play", id: 7 },

@@ -1,6 +1,6 @@
 /* 猫的动作：坐着眨眼 → 抬爪低头舔几下 → 停下来看你一眼 → 再舔几下 → 放下 */
 const catA={uni:{},c:2.2,head:new T.Group(),lid:{value:0}};catA.head.matrixAutoUpdate=false;room.add(catA.head);
-const simCat=(dt,t)=>{const near=eye.distanceTo(HW(.268,.095,-.012))<.26*HOUSE.s;if(near&&!catA.near&&catA.c<3.4)catA.c=3.4;catA.near=near;catA.c=(catA.c+dt)%17;const c=catA.c,on=(a,b,p,q)=>sstep(a,b,c)-sstep(p,q,c),up=on(4,5.15,14.3,15.6),L=on(5.0,5.5,9.7,10.0)+on(11.5,11.9,13.9,14.2),look=on(9.8,10.3,11.2,11.6),ph=(c/.66)%1,st=L*sin(PI*clamp((ph-.10)/.62))**.8,nod=L*cos((ph-.10)*PI*2);
+const simCat=(dt,t)=>{const near=eye.distanceTo(HW(.292,.114,-.130))<.26*HOUSE.s;if(near&&!catA.near&&catA.c<3.4)catA.c=3.4;catA.near=near;catA.c=(catA.c+dt)%17;const c=catA.c,on=(a,b,p,q)=>sstep(a,b,c)-sstep(p,q,c),up=on(4,5.15,14.3,15.6),L=on(5.0,5.5,9.7,10.0)+on(11.5,11.9,13.9,14.2),look=on(9.8,10.3,11.2,11.6),ph=(c/.66)%1,st=L*sin(PI*clamp((ph-.10)/.62))**.8,nod=L*cos((ph-.10)*PI*2);
   M.kLidU.color.copy(lidA).lerp(lidB,sstep(.45,.9,catA.lid.value));catA.uni.cA.value.set(-1.02*up-.035*nod*up,-1.47*up+.06*nod*up,-.27*up,0);
   const bow=up*(1-look),rx_=.36*bow+.085*nod+.012*sin(t*1.1),ry=-.13*bow+.22*look+(1-up)*.16*sin(t*.37)*sstep(.2,.9,abs(sin(t*.21))),rz=.10*bow-.12*look;catA.head.matrix.copy(catA.piv).multiply(mat4(0,0,0,rx_,ry,rz)).multiply(catA.pivI);catA.head.matrixWorldNeedsUpdate=true;
   const bl=(p,o)=>max(0,1-abs(((t+o)%p)-.13)/.13);catA.lid.value=max(.93*L+.55*bow*(1-L),bl(4.3,0),look*on(10.5,10.7,10.9,11.1));
@@ -14,7 +14,7 @@ M.kEye.onBeforeCompile=s=>{s.uniforms.lid=catA.lid;s.fragmentShader=s.fragmentSh
  {vec2 e=vMapUv-.5;float y=mix(.44,-.27,lid)-e.x*e.x*mix(.2,-.55,lid);lk=smoothstep(y-.012,y+.012,e.y);vec3 c=mix(vec3(.68,.38,.17),vec3(.60,.33,.14),clamp((e.y-y)*2.,0.,1.));c*=.80+.40*fract(sin(floor(e.x*210.+e.y*60.)*12.9)*437.5);c*=.10+.90*smoothstep(.0,.05,e.y-y);diffuseColor.rgb=mix(diffuseColor.rgb,c,lk);}`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,lk);').replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-lk;')};
 /* ───────── 端坐的橘猫：绿眼睛、浅色口鼻、淡虎斑，系红色绒围巾 ───────── */
 {
-  const S0=.0705,CM=mat4(.268,FY+.0042,-.012,0,-.80,0,S0),HMx=CM.clone().multiply(mat4(0,.552,.066,.05,-.16,.045)).multiply(mat4(0,-.60,-.05));
+  const S0=.0705,CM=mat4(.292,FY+.0184,-.130,0,-.42,0,S0),HMx=CM.clone().multiply(mat4(0,.552,.066,.05,-.16,.045)).multiply(mat4(0,-.60,-.05));
   // 舔毛用的骨架：抬起的是左前爪（x<0 那条），肩和肘各一个转轴；脑袋整个绕脖子转
   const rP=(x,y,z)=>V(x,y,z).applyMatrix4(CM),rD=(x,y,z)=>V(x,y,z).transformDirection(CM);
   Object.assign(catA.uni,{cA:{value:new T.Vector4()},cS:{value:rP(-.058,.352,.020)},cE:{value:rP(-.060,.236,.066)},cX:{value:rD(1,0,0)},cZ:{value:rD(0,0,1)}});catA.piv=CM.clone().multiply(mat4(0,.575,.030));catA.pivI=catA.piv.clone().invert();

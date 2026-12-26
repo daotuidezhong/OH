@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { StudyBridge } from "../study/StudyRoom";
 import type { StudyConfig } from "../study/protocol";
-import { createDiaryLink, diaryLines, DIARY_STORAGE_KEY, eraseLine, normalizeBook, readLines, readShelf, shelfCode, writeHand, writeLine, type DiaryBook } from "../study/diary";
+import { createDiaryLink, diaryLines, DIARY_STORAGE_KEY, eraseLine, normalizeBook, readLines, readShelf, shelfCode, writeHand, writeLine, type DiaryBook, type GlobeSpot } from "../study/diary";
 
 export type DiaryStorage = { load: (key: string) => string | null; save: (key: string, value: string) => void };
 type Options = { active: boolean; bridge?: StudyBridge; storage: DiaryStorage; post: (message: Record<string, unknown>) => void };
@@ -9,13 +9,14 @@ type Options = { active: boolean; bridge?: StudyBridge; storage: DiaryStorage; p
 /** 进球以后先让画面顺下来，再去连对方 */
 const CONNECT_AFTER_MS = 3500;
 
-/** 书架上的日记本：存在这台电脑上，两个人都在水晶球里时实时同步 */
+/** 书架上的日记本：存在这台电脑上，两个人都在水晶球里时实时同步；两个人走到哪也走同一条加密的线 */
 export function useGlobeDiary({ active, bridge, storage, post }: Options) {
   const config = useRef<StudyConfig | null>(null);
   const book = useRef<DiaryBook | null>(null);
   const link = useRef<ReturnType<typeof createDiaryLink> | null>(null);
   const state = useRef("solo");
   const bookOpen = useRef(false);
+  const spot = useRef<GlobeSpot | null>(null);
 
   const show = () => {
     if (!book.current) return;
@@ -47,7 +48,9 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
     onBook: (next) => { keep(next); show(); },
     onPen: (text, open) => post({ t: "pen", text, open }),
     onHand: (from, count, strokes) => post({ t: "hand", from, count, s: strokes }),
+    onSpot: (at) => post({ t: "mate", at }),
   }));
+  const hide = useEffectEvent(() => post({ t: "mate", at: null }));
   const update = useEffectEvent((next: string) => setLink(next));
 
   useEffect(() => {
@@ -63,6 +66,7 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
         const line = connect();
         link.current = line;
         line.pen("", bookOpen.current);
+        line.at(spot.current);
         const off = bridge.onState((status) => {
           for (const { msg } of status.messages) line.handle(msg);
           if (!status.inRoom) { update("connecting"); return; }
@@ -71,7 +75,7 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
           update(line.together ? "together" : "waiting");
         });
         bridge.enter("book");
-        stop = () => { off(); line.close(); link.current = null; bridge.leave(); };
+        stop = () => { off(); line.close(); link.current = null; hide(); bridge.leave(); };
       }, CONNECT_AFTER_MS);
       stop = () => window.clearTimeout(timer);
     });
@@ -79,6 +83,8 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
   }, [active, bridge]);
 
   return {
+    /** 我走到哪了 */
+    here(at: GlobeSpot | null) { spot.current = at; link.current?.at(at); },
     /** 球里写字：done 是写完一句 */
     write(text: string, done: boolean) {
       if (!book.current) return;

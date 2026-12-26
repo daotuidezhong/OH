@@ -1,0 +1,28 @@
+@import url("https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap");
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #10172c; color: #4e352f; font-family: "ZCOOL KuaiLe", system-ui, sans-serif; user-select: none; }
+.lock { position: relative; height: 100%; }
+/* 小院的夜景，放大到门和亮着的窗在左边；--door 是门在画面里的位置 */
+.lock-yard { position: absolute; inset: 0; background: url("/game/yard-clear-night.png") 0 18% / max(150vw, 267vh) auto no-repeat; image-rendering: auto; transform-origin: 27% 52%; transition: transform 1s cubic-bezier(.5, 0, .7, .4); }
+.lock-yard::after { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 40%, rgb(12 17 34 / .62)); content: ""; }
+.lock-glow { position: absolute; inset: 0; background: radial-gradient(circle at 27% 52%, #fff3d2 0, #ffdf9b 18%, rgb(255 205 120 / 0) 52%); opacity: 0; transition: opacity .8s ease-in; }
+.lock-sign { position: absolute; top: 50%; right: clamp(36px, 11vw, 190px); width: 316px; padding: 26px 28px 28px; border: 4px solid #6d4228; border-radius: 14px; background: #fff8e9; box-shadow: inset 0 0 0 4px #efd3a4, 0 10px 0 rgb(18 14 24 / .38); text-align: center; transform: translateY(-50%); transition: opacity .35s; }
+h1 { margin: 0; color: #9d4048; font-size: 30px; font-weight: 400; letter-spacing: .06em; }
+p { min-height: 22px; margin: 8px 0 16px; color: #84624f; font-size: 16px; }
+.lock-dots { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
+.lock-dots i { width: 18px; height: 18px; border: 3px solid #b98c62; border-radius: 50%; background: #fffdf6; transition: transform .12s, background .12s, border-color .12s; }
+.lock-dots i.on { border-color: #b43f4b; background: #e95d68; transform: scale(1.12); }
+.lock-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+button { height: 54px; border: 3px solid #a9774c; border-radius: 10px; background: #fbe6bf; box-shadow: 0 4px 0 #c99a68; color: #5a3517; font: inherit; font-size: 24px; cursor: pointer; }
+button:hover { background: #fff0d2; }
+button:active, button.down { box-shadow: 0 1px 0 #c99a68; transform: translateY(3px); }
+button:focus-visible { outline: 3px solid #e95d68; outline-offset: 2px; }
+.is-checking .lock-dots i { animation: lock-wait .7s ease-in-out infinite alternate; }
+.is-wrong .lock-sign { animation: lock-no .42s; }
+.is-wrong p { color: #c23c49; }
+.is-open .lock-sign { opacity: 0; pointer-events: none; }
+.is-open .lock-glow { opacity: 1; }
+.is-open .lock-yard { transform: scale(2.1); }
+@keyframes lock-wait { to { opacity: .45; } }
+@keyframes lock-no { 20%, 60% { margin-right: 14px; } 40%, 80% { margin-right: -14px; } }
+@media (prefers-reduced-motion: reduce) { .lock-yard { transition: none; } .is-open .lock-yard { transform: none; } .is-wrong .lock-sign { animation: none; } }

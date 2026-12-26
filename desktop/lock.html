@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OH</title>
+    <link rel="stylesheet" href="/lock.css" />
+  </head>
+  <body>
+    <main class="lock" aria-label="输入密码">
+      <div class="lock-yard" aria-hidden="true"><i class="lock-glow"></i></div>
+      <section class="lock-sign">
+        <h1>欢迎回家</h1>
+        <p id="lock-note" role="status">输入密码开门</p>
+        <div class="lock-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="lock-keys">
+          <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+          <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+          <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+          <span></span><button type="button">0</button><button type="button" data-back aria-label="删掉一位">⌫</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/lock.ts"></script>
+  </body>
+</html>

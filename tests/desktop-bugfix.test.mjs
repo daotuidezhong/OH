@@ -97,6 +97,7 @@ async function loadMain(singleInstance, directory) {
       if (name === "./netease.cjs") return require("../electron/netease.cjs");
       if (name === "./theater.cjs") return { openTheaterWindow() {}, openTheaterTestPair() {} };
       if (name === "./study.cjs") return { setupStudy() {} };
+      if (name === "./lock.cjs") return require("../electron/lock.cjs");
       if (name === "./media-range.cjs") return { isAudioFile: () => false, serveAudio() {} };
       return require(name);
     },

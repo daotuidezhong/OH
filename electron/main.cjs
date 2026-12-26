@@ -8,6 +8,7 @@ const { createNeteaseAccount, loadDesktopPlaylist } = require("./netease.cjs");
 const { createStorage } = require("./storage.cjs");
 const { openTheaterTestPair, openTheaterWindow } = require("./theater.cjs");
 const { setupStudy } = require("./study.cjs");
+const { createLock } = require("./lock.cjs");
 const { isAudioFile, serveAudio } = require("./media-range.cjs");
 
 app.setName("OH");
@@ -20,6 +21,8 @@ const WINDOWS_APP_ID = app.isPackaged
 app.setAppUserModelId(WINDOWS_APP_ID);
 
 const singleInstance = app.requestSingleInstanceLock();
+/** 密码页开门动画的时长（见 desktop/lock.css） */
+const LOCK_OPENING_MS = 950;
 let mainWindow = null;
 if (!singleInstance) app.quit();
 app.on("second-instance", () => {
@@ -43,6 +46,8 @@ if (singleInstance) app.whenReady().then(() => {
   // The wall photo board was replaced by the planner; its photos are no longer kept.
   fs.rmSync(path.join(userDataRoot, "photo-board-photos"), { recursive: true, force: true });
 
+  // 密码对了才给看小屋；没对之前，要首页也只给密码页
+  const lock = createLock();
   protocol.handle("berry", async (request) => {
     const url = new URL(request.url);
     const pathname = decodeURIComponent(url.pathname);
@@ -55,7 +60,8 @@ if (singleInstance) app.whenReady().then(() => {
     if (pathname === "/api/netease-playlist") {
       return Response.json(await loadDesktopPlaylist(root, net.fetch), { headers: { "Cache-Control": "no-store, max-age=0" } });
     }
-    const file = path.resolve(root, pathname === "/" ? "index.html" : `.${pathname}`);
+    const wanted = pathname === "/" ? "/index.html" : pathname;
+    const file = path.resolve(root, `.${!lock.open && /\.html$/i.test(wanted) ? "/lock.html" : wanted}`);
     if (!file.startsWith(root)) return new Response("Not found", { status: 404 });
     if (isAudioFile(file) && fs.existsSync(file)) return serveAudio(file, request.headers.get("range"));
     return net.fetch(pathToFileURL(file).toString());
@@ -305,8 +311,19 @@ if (singleInstance) app.whenReady().then(() => {
   ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.on("update:install", () => autoUpdater.quitAndInstall());
   window.webContents.setUserAgent(`${window.webContents.getUserAgent()} BerryWorkoutDesktop`);
-  window.webContents.once("did-finish-load", () => { if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); });
-  window.loadURL("berry://game/");
+  ipcMain.handle("lock:open", async (event, code) => {
+    if (event.sender !== window.webContents) return false;
+    const wasOpen = lock.open;
+    const right = await lock.tryCode(code);
+    // 等密码页开门的动画走完，再换成小屋；进了小屋才查更新，提示才有地方显示
+    if (right && !wasOpen) setTimeout(() => {
+      if (window.isDestroyed()) return;
+      window.webContents.once("did-finish-load", () => { if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); });
+      window.loadURL("berry://game/");
+    }, LOCK_OPENING_MS);
+    return right;
+  });
+  window.loadURL("berry://game/lock.html");
   window.on("closed", () => {
     mainWindow = null;
     cancelPomodoroTimer();

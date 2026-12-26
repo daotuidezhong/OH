@@ -44,7 +44,7 @@ let touchD=0;const leafAt=q=>{const[hx,hz]=hinge(),c=cos(doorA),s=sin(doorA),dx=
 const leafBump=q=>{const{hx,hz,c,s,u,w}=leafAt(q),hw=.024,cu=clamp(u,0,DL),cw=clamp(w,-.004,.052),a=u-cu,b=w-cw,l=hypot(a,b);if(l>=hw)return q;if(u>0&&u<DL+.01)touchD=w>.024?1:-1;
   let nu=u,nw=w;if(l>1e-6){nu=cu+a/l*hw;nw=cw+b/l*hw}else nw=w>.024?.052+hw:-.004-hw;q.x=hx+nu*c+nw*s;q.z=hz-nu*s+nw*c;return q};
 /* 走一小段：屋里按家具占地，院子按占地图，门洞两边通用 */
-const step1=(q,dx,dz,dt)=>{const n=max(1,ceil(hypot(dx,dz)/.007));for(let i=0;i<n;i++){const x0=q.x,z0=q.z;q.x+=dx/n;q.z+=dz/n;inRoom({x:x0,z:z0})?bump(q,dt/n):yardBump(q,x0,z0);leafBump(q)}return q};
+const step1=(q,dx,dz,dt)=>{const n=max(1,ceil(hypot(dx,dz)/.007));for(let i=0;i<n;i++){const x0=q.x,z0=q.z;q.x+=dx/n;q.z+=dz/n;palBump(q);inRoom({x:x0,z:z0})?bump(q,dt/n):yardBump(q,x0,z0);leafBump(q)}return q};
 const atDoor=q=>abs(q.x-.2)<.13&&q.z>.2&&q.z<.62;
 /* 开门：从哪一面碰到门，门就朝另一面慢慢荡开；人走远了再关上 */
 let doorOpen=false,doorV=0,doorDir=1;
@@ -52,9 +52,10 @@ const doorStep=dt=>{if(view!=='in'){doorOpen=false;touchD=0}else{const q=eye.clo
     // 自动走路时，快到门前就算碰到
     if(gl?.door&&!touchD&&!gl.thru){const{u,w}=leafAt(q);if(u>0&&u<DL&&(w>.024?w-.052:-.004-w)<.075){touchD=w>.024?1:-1;gl.thru=true}}
     if(touchD&&abs(doorA)<1){doorDir=touchD;doorOpen=true}else if(doorOpen)doorOpen=!!gl?.door&&d<.6||(dz>0?d<.46:d<.24)||hypot(q.x-HGX,q.z-HGZ)<.222;touchD=0}
+  {const k=palDoor(dt);if(k){if(abs(doorA)<.02)doorDir=k;doorOpen=true}}
   // 先松一条缝，再慢慢荡开，快到头时自己减速
   const to=doorOpen?doorDir*(doorDir>0?1.480:1.440):0,a=to-doorA,g=Math.sign(a),vm=min(doorOpen?mix(.22,1.02,sstep(.015,.22,abs(doorA))):.80,sqrt(2*.62*abs(a))+.02)*g,k=(doorOpen?1.5:1.1)*dt;
-  doorV+=clamp(vm-doorV,-k*(doorV>0?2:1),k*(doorV<0?2:1));const n=doorA+doorV*dt;if((to-n)*g<=0){doorA=to;doorV=0}else doorA=n};
+  doorV+=clamp(vm-doorV,-k*(doorV>0?2:1),k*(doorV<0?2:1));const n=doorA+doorV*dt;if(palHit(n))doorV=0;else if((to-n)*g<=0){doorA=to;doorV=0}else doorA=n};
 /* 寻路：在占地图上找一条绕开东西的路，再拉直 */
 const GN=200,gw=i=>(i+.5)/GN*4-2,gi=x=>clamp(floor((x+2)/4*GN),0,GN-1);
 const openAt=(x,z)=>hypot(x,z)<WR-.01&&occD(x,z)>BR*1.08;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { cleanDiaryText, createDiaryLink, diaryHave, diaryLines, DIARY_PREFIX, DIARY_STORAGE_KEY, eraseLine, mergeLog, missingLogs, normalizeBook, readFrame, readHand, readLines, readShelf, shelfCode, writeHand, writeLine } from "../app/study/diary.ts";
+import { cleanDiaryText, createDiaryLink, diaryHave, diaryLines, DIARY_PREFIX, DIARY_STORAGE_KEY, eraseLine, mergeLog, missingLogs, normalizeBook, readFrame, readHand, readLines, readShelf, readSpot, shelfCode, writeHand, writeLine } from "../app/study/diary.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const pens = (...names) => () => names.shift();
@@ -21,8 +21,8 @@ function pair(a, b, drop = () => false, shuffled = false) {
   const wire = [];
   const held = [];
   const side = (book, other) => {
-    const me = { book, pen: ["", false] };
-    me.link = createDiaryLink({ now: () => clock.now, book: () => me.book, onBook: (next) => { me.book = next; }, onPen: (...value) => { me.pen = value; }, onHand: (...value) => { me.hand = value; }, send: (text) => { wire.push(text); if (shuffled) held.unshift(() => other().link.handle(text)); else if (!drop(text, wire.length)) other().link.handle(text); } });
+    const me = { book, pen: ["", false], spots: [] };
+    me.link = createDiaryLink({ now: () => clock.now, book: () => me.book, onBook: (next) => { me.book = next; }, onPen: (...value) => { me.pen = value; }, onHand: (...value) => { me.hand = value; }, onSpot: (value) => { me.spot = value; me.spots.push(value); }, send: (text) => { wire.push(text); if (shuffled) held.unshift(() => other().link.handle(text)); else if (!drop(text, wire.length)) other().link.handle(text); } });
     return me;
   };
   const one = side(a, () => two);
@@ -203,4 +203,70 @@ test("a line is marked read only by the other side, survives a restart, and reac
   assert.deepEqual(two.pen, ["还在写的草稿", true]);
   assert.equal(diaryLines(normalizeBook(JSON.parse(JSON.stringify(one.book))), "a")[0].read, true);
   assert.equal(readLines(two.book, [mine.id], 4).count, 0);
+});
+
+const spot = (x, extra = {}) => ({ x, z: 300, y: 100, p: -4, s: 0, b: 0, ...extra });
+
+test("each person sees where the other one is, and nobody in between can", async () => {
+  const { one, two, wire, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"));
+  one.link.at(spot(120));
+  await run(4000);
+  assert.deepEqual(two.spot, spot(120));
+  assert.equal(one.spot, null);
+  two.link.at(spot(-400, { s: 3, b: 1 }));
+  await run(600);
+  assert.deepEqual(one.spot, spot(-400, { s: 3, b: 1 }));
+  one.link.at(null);
+  await run(600);
+  assert.equal(two.spot, null);
+  assert.ok(wire.every((text) => !text.includes('"at"') && !text.includes("-400")));
+});
+
+test("walking is sent a few times a second, and the last step always arrives", async () => {
+  const { one, two, wire, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"));
+  await run(4000);
+  const before = wire.length;
+  for (let i = 0; i < 100; i += 1) { one.link.at(spot(i)); if (i % 10 === 9) await run(200); }
+  await run(400);
+  assert.deepEqual(two.spot, spot(99));
+  assert.ok(wire.length - before <= 18, `${wire.length - before} messages in 2.4 s`);
+});
+
+test("late positions never pull the other person back", async () => {
+  const { one, two, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"), undefined, true);
+  await run(6000);
+  two.spots.length = 0;
+  for (let i = 1; i <= 40; i += 1) { one.link.at(spot(i * 10)); await run(200); }
+  await run(1000);
+  const seen = two.spots.filter(Boolean).map((item) => item.x);
+  assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
+  assert.equal(seen.at(-1), 400);
+});
+
+test("a lost position is sent again, and a person who leaves disappears", async () => {
+  let deaf = false;
+  const { one, two, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"), () => deaf);
+  await run(4000);
+  deaf = true;
+  one.link.at(spot(77));
+  await run(400);
+  deaf = false;
+  await run(3400);
+  assert.deepEqual(two.spot, spot(77));
+  deaf = true;
+  await run(12_000);
+  assert.equal(two.spot, null);
+  deaf = false;
+  await run(4000);
+  assert.deepEqual(two.spot, spot(77));
+  two.link.lost();
+  assert.equal(two.spot, null);
+});
+
+test("positions outside the house and garden are ignored", () => {
+  assert.deepEqual(readSpot(spot(5)), spot(5));
+  for (const bad of [null, 3, {}, spot(5000), spot(1.5), spot(5, { s: 9 }), spot(5, { y: -1 }), spot("5")]) assert.equal(readSpot(bad), null);
+  assert.deepEqual(readFrame(JSON.stringify({ t: "at", a: null })), { t: "at", a: null });
+  assert.equal(readFrame(JSON.stringify({ t: "at", a: { x: 1 } })), null);
+  assert.equal(readFrame(JSON.stringify({ t: "at" })), null);
 });

@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld("gameUpdater", {
   download: () => ipcRenderer.invoke("update:download"),
   install: () => ipcRenderer.send("update:install"),
   version: () => ipcRenderer.invoke("app:version"),
+  lock: { open: (code) => ipcRenderer.invoke("lock:open", code) },
   storage: {
     load: (key) => ipcRenderer.sendSync("storage:load", key),
     save: (key, value) => ipcRenderer.send("storage:save", key, value),
