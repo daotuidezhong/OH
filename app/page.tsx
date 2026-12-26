@@ -150,7 +150,7 @@ const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
 const MUSIC_VOLUME_KEY = "oh-music-volume";
 const SOUND_ENABLED_KEY = "oh-sound-enabled";
-const RELEASE_VERSION = "9.33";
+const RELEASE_VERSION = "9.333";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
 type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
 type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
@@ -158,6 +158,7 @@ const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "9.333", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "9.33", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "8.33", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "7.33", title: "更新了水晶球", items: ["更新了水晶球。"] },
