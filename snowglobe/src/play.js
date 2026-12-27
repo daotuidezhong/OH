@@ -63,38 +63,41 @@ const SPN_=44,SPR=.030,splats=Array.from({length:8},(_,i)=>{const n=SPN_+1,g=new
 seed=(snSeed+Math.imul(0x6D2B79F5,2240))|0;                               // 后面的摆设还照原来的随机数来
 const spZ=new Float32Array((SPN_+1)**2),spC=new Uint8Array((SPN_+1)**2);
 // 在 p 点、朝 n 的方向，量出表面离这张网多高；没有表面的地方记 -9
-const spScan=(p,n,A,B,R,gd)=>{const N=SPN_+1,c=VX.cs,o=[VX.x,VX.y,VX.z],q=[p.x,p.y,p.z],K=VX.cn,a=[0,0,0],b=[0,0,0],S_=new Set(),W=R*1.05;spZ.fill(-9);
+const spScan=(p,n,A,B,R,gd,dr=false,lo=-R)=>{const N=SPN_+1,c=VX.cs,o=[VX.x,VX.y,VX.z],q=[p.x,p.y,p.z],K=VX.cn,a=[0,0,0],b=[0,0,0],S_=new Set(),W=R*1.05;spZ.fill(-9);
   if(gd)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const u=(i/SPN_*2-1)*R,v=(j/SPN_*2-1)*R;spZ[j*N+i]=floorY(p.x+A.x*u+B.x*v,p.z+A.z*u+B.z*v)-p.y}
   for(let k=0;k<3;k++){a[k]=max(0,floor((q[k]-W-o[k])/c));b[k]=min(K[k]-1,floor((q[k]+W-o[k])/c))}
-  for(let z=a[2];z<=b[2];z++)for(let y=a[1];y<=b[1];y++)for(let x=a[0];x<=b[0];x++)for(let e=VX.hd[(z*K[1]+y)*K[0]+x];e>=0;e=VX.nx[e])S_.add(VX.nt[e]);
+  for(let z=a[2];z<=b[2];z++)for(let y=a[1];y<=b[1];y++)for(let x=a[0];x<=b[0];x++)for(let e=VX.hd[(z*K[1]+y)*K[0]+x];e>=0;e=VX.nx[e])if(VX.nt[e]>=VX.td===dr)S_.add(VX.nt[e]);
   const t=VX.tr,U=[0,0,0],Y=[0,0,0],Z=[0,0,0];for(const f of S_){let g=f*9;for(let k=0;k<3;k++,g+=3){const x=t[g]-p.x,y=t[g+1]-p.y,z=t[g+2]-p.z;U[k]=((x*A.x+y*A.y+z*A.z)/R+1)*SPN_/2;Y[k]=((x*B.x+y*B.y+z*B.z)/R+1)*SPN_/2;Z[k]=x*n.x+y*n.y+z*n.z}
-    if(min(...Z)>R*.8||max(...Z)<-R)continue;const i0=max(0,ceil(min(...U))),i1=min(SPN_,floor(max(...U))),j0=max(0,ceil(min(...Y))),j1=min(SPN_,floor(max(...Y)));if(i1<i0||j1<j0)continue;const D=(Y[1]-Y[2])*(U[0]-U[2])+(U[2]-U[1])*(Y[0]-Y[2]);if(abs(D)<1e-9)continue;
-    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const l=((Y[1]-Y[2])*(i-U[2])+(U[2]-U[1])*(j-Y[2]))/D,m=((Y[2]-Y[0])*(i-U[2])+(U[0]-U[2])*(j-Y[2]))/D,k=1-l-m;if(l<-1e-4||m<-1e-4||k<-1e-4)continue;const z=l*Z[0]+m*Z[1]+k*Z[2];if(z<R*.7&&z>-R&&z>spZ[j*N+i])spZ[j*N+i]=z}}};
-const splatOn=(o,p,n,gd)=>{if(!VX.hd)return false;const t0_=performance.now();const N=SPN_+1,R=SPR*rnd(.86,1.16),A=V(),B=V();n=n.clone().normalize();const ax=()=>{A.set(n.y,n.z,-n.x).cross(n).normalize();B.copy(n).cross(A)};ax();
+    if(min(...Z)>R*.8||max(...Z)<lo)continue;const i0=max(0,ceil(min(...U))),i1=min(SPN_,floor(max(...U))),j0=max(0,ceil(min(...Y))),j1=min(SPN_,floor(max(...Y)));if(i1<i0||j1<j0)continue;const D=(Y[1]-Y[2])*(U[0]-U[2])+(U[2]-U[1])*(Y[0]-Y[2]);if(abs(D)<1e-9)continue;
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const l=((Y[1]-Y[2])*(i-U[2])+(U[2]-U[1])*(j-Y[2]))/D,m=((Y[2]-Y[0])*(i-U[2])+(U[0]-U[2])*(j-Y[2]))/D,k=1-l-m;if(l<-1e-4||m<-1e-4||k<-1e-4)continue;const z=l*Z[0]+m*Z[1]+k*Z[2];if(z<R*.7&&z>lo&&z>spZ[j*N+i])spZ[j*N+i]=z}}};
+// dr：贴在门板上（按门关着时的位置贴，再跟着门转）；k 是另一半的大小、朝向，砸在门缝上时门和门框各贴各的那一半
+const splatOn=(o,p,n,gd,dr=false,k=null,need=.5)=>{if(!VX.hd)return false;const t0_=performance.now();const N=SPN_+1,R=k?k.R:SPR*rnd(.86,1.16),lo=k?-.014:-R,A=V(),B=V();n=k?k.n.clone():n.clone().normalize();const ax=()=>{A.set(n.y,n.z,-n.x).cross(n).normalize();B.copy(n).cross(A)};ax();
   // 先粗量一遍，把朝向校准到真正的表面，再量一遍
-  if(!gd){spScan(p,n,A,B,R,gd);let a=0,b=0,c=0,d=0,e=0,k=0,sz=0,su=0,sv=0;for(let j=8;j<N-8;j++)for(let i=8;i<N-8;i++){const z=spZ[j*N+i];if(z>-8){const u=(i/SPN_*2-1)*R,v=(j/SPN_*2-1)*R;k++;sz+=z;su+=u;sv+=v;a+=u*u;b+=v*v;c+=u*v;d+=u*z;e+=v*z}}if(k<60)return false;const mu=su/k,mv=sv/k,mz=sz/k;a-=k*mu*mu;b-=k*mv*mv;c-=k*mu*mv;d-=k*mu*mz;e-=k*mv*mz;const D=a*b-c*c;if(D>1e-14){const gu=clamp((d*b-e*c)/D,-1.6,1.6),gv=clamp((e*a-d*c)/D,-1.6,1.6);n.addScaledVector(A,-gu).addScaledVector(B,-gv).normalize();ax()}}
-  spScan(p,n,A,B,R,gd);
+  if(!gd&&!k){spScan(p,n,A,B,R,gd,dr);let a=0,b=0,c=0,d=0,e=0,k=0,sz=0,su=0,sv=0;for(let j=8;j<N-8;j++)for(let i=8;i<N-8;i++){const z=spZ[j*N+i];if(z>-8){const u=(i/SPN_*2-1)*R,v=(j/SPN_*2-1)*R;k++;sz+=z;su+=u;sv+=v;a+=u*u;b+=v*v;c+=u*v;d+=u*z;e+=v*z}}if(k<60)return false;const mu=su/k,mv=sv/k,mz=sz/k;a-=k*mu*mu;b-=k*mv*mv;c-=k*mu*mv;d-=k*mu*mz;e-=k*mv*mz;const D=a*b-c*c;if(D>1e-14){const gu=clamp((d*b-e*c)/D,-1.6,1.6),gv=clamp((e*a-d*c)/D,-1.6,1.6);n.addScaledVector(A,-gu).addScaledVector(B,-gv).normalize();ax()}}
+  spScan(p,n,A,B,R,gd,dr,lo);
   // 雪会把窄缝、棱角填圆，不会顺着缝壁拉成一条条
   for(let e=0;e<5;e++)for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const k=j*N+i;if(spZ[k]<-8)continue;let s=0,c=0;for(const q of[k-1,k+1,k-N,k+N])if(spZ[q]>-8&&spZ[q]-spZ[k]<R*.35){s+=spZ[q];c++}if(c)spZ[k]=max(spZ[k],s/c)}
-  const ro=rnd(PI*2),cr=cos(ro),sr=sin(ro),P=o.geometry.attributes.position.array,Q=o.geometry.attributes.sv.array,H=o.pat.H,M_=o.pat.N,jp=R*2/SPN_*1.7;let ok=0,al=0;
+  if(k)o.pat=k.pat;o.material.uni.pT.value=o.pat.t;const ro=k?k.ro:rnd(PI*2),cr=cos(ro),sr=sin(ro),P=o.geometry.attributes.position.array,Q=o.geometry.attributes.sv.array,H=o.pat.H,M_=o.pat.N,jp=R*2/SPN_*1.7;let ok=0,al=0;
   // 没有东西托着、或者一下子掉下去一截的地方不放雪；网格在那里接着旁边的高度延出去，边上的明暗才不会乱
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,z=spZ[k];let c=z>-8?1:0;if(c)for(const q of[i?k-1:k,i<SPN_?k+1:k,j?k-N:k,j<SPN_?k+N:k])if(spZ[q]>-8&&spZ[q]-z>jp){c=0;break}spC[k]=c}
   for(let k=0;k<N*N;k++)if(!spC[k])spZ[k]=-9;for(let e=0;e<4;e++)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;if(spZ[k]>-8)continue;let s=0,c=0;for(const q of[i?k-1:k,i<SPN_?k+1:k,j?k-N:k,j<SPN_?k+N:k])if(spZ[q]>-8){s+=spZ[q];c++}if(c)spZ[k]=s/c}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,u=i/SPN_*2-1,v=j/SPN_*2-1,r=hypot(u,v);const cv=spC[k],z=spZ[k]<-8?0:spZ[k];if(r<.45){al++;ok+=cv}
     const x=u*cr-v*sr,y=u*sr+v*cr,a=clamp((x+1)/2)*M_-.5,b=clamp((y+1)/2)*M_-.5,X=clamp(floor(a),0,M_-2),Y=clamp(floor(b),0,M_-2),fx=a-X,fy=b-Y,h=mix(mix(H[Y*M_+X],H[Y*M_+X+1],fx),mix(H[(Y+1)*M_+X],H[(Y+1)*M_+X+1],fx),fy),t=z+.0005+h*.0058*(gd?1.25:1);
     Q[k*3]=x;Q[k*3+1]=y;Q[k*3+2]=r<1?cv:0;P[k*3]=p.x+A.x*u*R+B.x*v*R+n.x*t;P[k*3+1]=p.y+A.y*u*R+B.y*v*R+n.y*t;P[k*3+2]=p.z+A.z*u*R+B.z*v*R+n.z*t}
-  if(ok<al*.5)return false;const g=o.geometry;g.attributes.position.needsUpdate=g.attributes.sv.needsUpdate=true;g.computeVertexNormals();g.boundingSphere.center.copy(p);o.material.uni.thr.value=.34;o.at=p.toArray();VX.sm=performance.now()-t0_;return true};
+  if(ok<al*need)return false;o.dr=dr;o.last={R,n,ro,pat:o.pat};if(dr)doorSnow(o);else{o.position.set(0,0,0);o.rotation.y=0}o.updateMatrixWorld();const g=o.geometry;g.attributes.position.needsUpdate=g.attributes.sv.needsUpdate=true;g.computeVertexNormals();g.boundingSphere.center.copy(p);o.material.uni.thr.value=.34;o.at=p.toArray();VX.sm=performance.now()-t0_;return true};
+// 门转到哪，门上的雪就转到哪；toDoor 把一个点换算成门关着时的位置
+const doorSnow=o=>{const[hx,hz]=hinge(),c=cos(doorA),s=sin(doorA);o.rotation.y=doorA;o.position.set(hx-HGX*c-HGZ*s,0,hz+HGX*s-HGZ*c)},simDoorSnow=()=>{for(const o of splats)if(o.visible&&o.dr)doorSnow(o)},toDoor=(x,z)=>{const{u,w}=leafAt({x,z});return[HGX+u,HGZ+w]};
 const splatEl=$('splat');
 // 院子和小屋外墙的立体占位表：开场时把真正的模型一格一格填进去（一格 1.6 厘米按屋子算），雪球碰没碰到东西查表就行，不会粘在半空
-const VX={h:.016,x:-1.5,y:-.03,z:-.62,w:188,t:48,d:146,g:null,ms:0},vxI=(x,y,z)=>{const i=floor((x-VX.x)/VX.h),j=floor((y-VX.y)/VX.h),k=floor((z-VX.z)/VX.h);return i<0||j<0||k<0||i>=VX.w||j>=VX.t||k>=VX.d?-1:(k*VX.t+j)*VX.w+i},vxAt=(x,y,z)=>{const i=vxI(x,y,z);return i<0?0:VX.g[i]};
-const vxBuild=()=>{const t0=performance.now(),G=VX.g=new Uint8Array(VX.w*VX.t*VX.d),no=new Set([...sBalls,...splats,...hearts,...drops,groundM,pondM,yardP,room,sled,...pengs]),L=[],A=V(),B=V(),C=V(),m=new T.Matrix4(),im=new T.Matrix4();globe.updateMatrixWorld(true);
+const VX={h:.016,x:-1.5,y:-.03,z:-.62,w:188,t:48,d:146,g:null,ms:0},vxI=(x,y,z)=>{const i=floor((x-VX.x)/VX.h),j=floor((y-VX.y)/VX.h),k=floor((z-VX.z)/VX.h);return i<0||j<0||k<0||i>=VX.w||j>=VX.t||k>=VX.d?-1:(k*VX.t+j)*VX.w+i},vxAt=(x,y,z,m=5)=>{const i=vxI(x,y,z);return i<0?0:VX.g[i]&m};   // 1 不动的，2 门（按关着时的位置记），4 会晃的小东西：碰得到，但雪粘不住
+const vxBuild=()=>{const t0=performance.now(),G=VX.g=new Uint8Array(VX.w*VX.t*VX.d),no=new Set([...sBalls,...splats,...hearts,...drops,groundM,pondM,yardP,room,sled,...pengs]),lo=new Set([mailLid,...floes]),L=[],kd=[],A=V(),B=V(),C=V(),m=new T.Matrix4(),im=new T.Matrix4();globe.updateMatrixWorld(true);roomRoot.matrix.copy(globe.matrixWorld);roomRoot.updateMatrixWorld(true);let bit=1;
   // 顺手把每个三角形记到所在的格子里：雪粘上去的时候照着真正的表面起伏贴
   const cs=VX.cs=.048,cn=VX.cn=[63,17,49],hd=VX.hd=new Int32Array(cn[0]*cn[1]*cn[2]).fill(-1);let nx_=new Int32Array(1<<19),nt=new Int32Array(1<<19),nn_=0,tr=new Float32Array(9<<18),tn=0;const grow=a=>{const b=new a.constructor(a.length*2);b.set(a);return b};
   const keep=()=>{const lo=[min(A.x,B.x,C.x),min(A.y,B.y,C.y),min(A.z,B.z,C.z)],hi=[max(A.x,B.x,C.x),max(A.y,B.y,C.y),max(A.z,B.z,C.z)],o=[VX.x,VX.y,VX.z],i0=[],i1=[];for(let k=0;k<3;k++){i0[k]=max(0,floor((lo[k]-o[k])/cs));i1[k]=min(cn[k]-1,floor((hi[k]-o[k])/cs));if(i1[k]<i0[k])return}if(tn*9+9>tr.length)tr=grow(tr);tr.set([A.x,A.y,A.z,B.x,B.y,B.z,C.x,C.y,C.z],tn*9);
     for(let z=i0[2];z<=i1[2];z++)for(let y=i0[1];y<=i1[1];y++)for(let x=i0[0];x<=i1[0];x++){if(nn_>=nt.length){nt=grow(nt);nx_=grow(nx_)}const c=(z*cn[1]+y)*cn[0]+x;nt[nn_]=tn;nx_[nn_]=hd[c];hd[c]=nn_++}tn++};
-  const walk_=o=>{if(no.has(o)||!o.visible)return;if(o.isMesh&&(!o.material.transparent||panes.includes(o))&&o.geometry.attributes.position&&!o.geometry.isInstancedBufferGeometry)L.push(o);for(const c of o.children)walk_(c)};walk_(globe);
-  const bs=new T.Sphere(),put=(x,y,z)=>{const i=vxI(x,y,z);if(i>=0)G[i]=1};
-  for(const o of L){const g=o.geometry,P=g.attributes.position,I=g.index,n=min(I?I.count:P.count,g.drawRange.count),N=o.isInstancedMesh?o.count:1,tk=!(o.isInstancedMesh&&N*n>2.4e5)&&!o.material.alphaTest;g.boundingSphere||g.computeBoundingSphere();
+  const walk_=(o,k=1)=>{if(no.has(o)||!o.visible)return;if(lo.has(o))k=4;if(o===door&&k!==2)return;if(o.isMesh&&(!o.material.transparent||panes.includes(o))&&o.geometry.attributes.position&&!o.geometry.isInstancedBufferGeometry){L.push(o);kd.push(k)}for(const c of o.children)walk_(c,k)};walk_(globe);walk_(door,2);walk_(doorIn,2);VX.td=1e9;
+  const bs=new T.Sphere(),put=(x,y,z)=>{const i=vxI(x,y,z);if(i>=0)G[i]|=bit};
+  for(const[qi,o]of L.entries()){bit=kd[qi];if(bit===2)VX.td=min(VX.td,tn);const g=o.geometry,P=g.attributes.position,I=g.index,n=min(I?I.count:P.count,g.drawRange.count),N=o.isInstancedMesh?o.count:1,tk=!(o.isInstancedMesh&&N*n>2.4e5)&&!o.material.alphaTest&&bit!==4;g.boundingSphere||g.computeBoundingSphere();
     // 用误差不到一毫米的那一档简化模型就够准，省一大半内存
     const Rg=[],L_=g.lod;if(L_)for(let c=0;c<L_.C.length/4;c++){let l=0;while(l+1<L_.ML&&L_.T[(c*L_.ML+l+1)*2]>=0&&L_.E[c*L_.ML+l+1]<=.0012)l++;Rg.push([L_.T[(c*L_.ML+l)*2],L_.T[(c*L_.ML+l)*2+1]])}else Rg.push([0,n]);
     for(let q=0;q<N;q++){m.multiplyMatrices(HI,o.matrixWorld);if(o.isInstancedMesh){o.getMatrixAt(q,im);m.multiply(im)}bs.copy(g.boundingSphere).applyMatrix4(m);const r=bs.radius,c=bs.center;if(!(r>0)||c.x+r<VX.x||c.x-r>-VX.x||c.z+r<VX.z||c.z-r>1.72||c.y-r>.74)continue;if(r<VX.h*.7){put(c.x,c.y,c.z);continue}
@@ -105,16 +108,19 @@ const vxBuild=()=>{const t0=performance.now(),G=VX.g=new Uint8Array(VX.w*VX.t*VX
 const vxN=(x,y,z)=>{const n=V();let c=0;for(let i=-2;i<3;i++)for(let j=-2;j<3;j++)for(let k=-2;k<3;k++)if(vxAt(x+i*VX.h,y+j*VX.h,z+k*VX.h)){n.x-=i;n.y-=j;n.z-=k;c++}n.lengthSq()>.01?n.normalize():n.set(0,1,0);const a=V(n.y,n.z,-n.x).cross(n).normalize(),b=n.clone().cross(a);let ok=true;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){let h=0;for(let k=-2;k<1;k++)h|=vxAt(x+(a.x*u+b.x*v)*.026+n.x*k*.012,y+(a.y*u+b.y*v)*.026+n.y*k*.012,z+(a.z*u+b.z*v)*.026+n.z*k*.012);if(!h)ok=false}return{n,ok:ok&&c>18}};
 const TV=1.45,TU=.17;                                                      // 雪球出手的速度，和往上抛的一点
 const throwBall=(from,dir,mine)=>{const b=sBalls.find(b=>!b.visible)||sBalls[0];b.position.copy(from);b.v.copy(dir).multiplyScalar(TV);b.v.y+=TU;b.mine=mine;b.age=0;b.visible=true;if(view==='in')sfx((A,t)=>sNoise(A,t,.20,'bandpass',500,1500,.11,.05))};
-const ballEnd=(b,n,k)=>{b.visible=false;puffAt(b.position,n);if(view==='in'){const d=b.position.distanceTo(rkQ.copy(eye).applyMatrix4(HI));sfx((A,t)=>sNoise(A,t,.16,'lowpass',2400,420,.34/(1+d*2.2)))}if(k){const o=splats.reduce((a,b)=>b.u>a.u?b:a);if(splatOn(o,b.position,n,k===2)){o.u=0;o.visible=true}}};
+const ballEnd=(b,n,k)=>{b.visible=false;puffAt(b.position,n);if(view==='in'){const d=b.position.distanceTo(rkQ.copy(eye).applyMatrix4(HI));sfx((A,t)=>sNoise(A,t,.16,'lowpass',2400,420,.34/(1+d*2.2)))}if(k)splatAt(b.position,n,k===2)};
+const splatFree=()=>splats.reduce((a,b)=>b.u>a.u?b:a),splatAt=(p,n,gd,dr=false)=>{const by=!gd&&abs(doorA)<.03&&abs(p.x-.2)<.17&&abs(p.z-.4)<.08&&p.y<.42,o=splatFree();if(!splatOn(o,p,n,gd,dr,null,by||dr?.12:.5))return;o.u=0;o.visible=true;if(by){const h=splatFree();if(h!==o&&splatOn(h,p,n,false,!dr,o.last,.03)){h.u=0;h.visible=true}}};
+// 打中门板：换到门关着时的位置去贴，朝向再换回来
+const ballDoor=b=>{const{x,y,z}=b.position;if(abs(x-.2)>.34||abs(z-.4)>.30)return false;const[X,Z]=toDoor(x,z);if(!vxAt(X,y,Z,2))return false;const c=cos(doorA),s=sin(doorA),f=b.v.x*s+b.v.z*c>0?-1:1,p=V(X,y,Z);ballEnd(b,V(s*f,0,c*f));splatAt(p,V(0,0,f),false,true);return true};
 const simBalls=dt=>{const p=mate.p;for(const b of sBalls)if(b.visible){b.age+=dt;const n=max(1,ceil(dt*b.v.length()/.008)),h=dt/n;for(let i=0;i<n&&b.visible;i++){b.v.y-=1.45*h;b.position.addScaledVector(b.v,h);const{x,y,z}=b.position,f=floorY(x,z),X=wx_(x),Z=wz_(z);
       if(b.mine&&p?.g.visible&&hypot(x-p.x,(y-p.y-.05)*.8,z-p.z)<.040){p.hit=1;p.hd=[b.v.x,b.v.z];ballEnd(b,V(-b.v.x,.3,-b.v.z).normalize());break}
       if(!b.mine&&view==='in'&&!pl.w&&hypot(x-meQ.x,z-meQ.z)<.046&&y<meQ.y+.035){splatMe();ballEnd(b,V(-b.v.x,.3,-b.v.z).normalize());break}
       if(y<f+.004){b.position.y=f+.003;ballEnd(b,V(0,1,0),hypot(X-POND[0],Z-POND[1])>POND[2]*1.2?2:0);break}
-      if(b.age>.05&&vxAt(x,y,z)){const q=vxN(x,y,z);if(q.n.dot(b.v)>0)q.n.negate();ballEnd(b,q.n,q.n.y>.6&&y-f<.034?2:1);break}
+      if(b.age>.05){if(ballDoor(b))break;const h=vxAt(x,y,z);if(h){const q=vxN(x,y,z);if(q.n.dot(b.v)>0)q.n.negate();ballEnd(b,q.n,h&1?q.n.y>.6&&y-f<.034?2:1:0);break}}
       if(abs(x)<.60&&z<.36&&z>-.5&&y<.62){ballEnd(b,V(0,.2,1),false);break}
       if(hypot(X,Z)>1.84||b.age>4){ballEnd(b,V(-x,.2,-z).normalize());break}}b.rotation.x+=dt*9;b.rotation.z+=dt*6}
-  // 粘住的雪从边上一粒一粒化掉
-  for(const o of splats)if(o.visible){o.u+=dt;o.material.uni.thr.value=mix(.34,1.02,sstep(16,30,o.u));if(o.u>30)o.visible=false}
+  // 粘住的雪停 5 秒，再用 3 秒从边上一粒一粒化掉；化完就不画了
+  for(const o of splats)if(o.visible){o.u+=dt;o.material.uni.thr.value=mix(.34,1.02,sstep(5,8,o.u));if(o.u>8)o.visible=false}
   for(const o of snPuff)if(o.visible){const u=o.material.uniforms;u.s.value=smkU.px.value*HOUSE.s;if((u.u.value+=dt)>=PUFFT)o.visible=false}};
 // TA 是从自己眼睛的高度瞄准、扔出来的，这边却是玩偶的小手扔：先照 TA 那边算出会落在哪、会不会打中我，再从手里扔到同一个地方
 const tossBack=(p,A)=>{const a=p.yaw,c=cos(A.pitch),h=V(p.x+sin(a)*.035+cos(a)*.012,p.y+.092,p.z+cos(a)*.035-sin(a)*.012),v=V(sin(A.yaw)*c*TV,sin(A.pitch)*TV+TU,cos(A.yaw)*c*TV),q=V(A.x,floorY(A.x,A.z)+EYE,A.z);let t=0,me=false;

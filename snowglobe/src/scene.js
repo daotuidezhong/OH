@@ -741,7 +741,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz&&!(dia.st>1&&dia.u>
   const d=camera.position.distanceTo(ctl.target),fv0=mix(25,FAR(),sstep(2.300,W<Hh?11:5.500,d));if(abs(fv0-camera.fov)>.02)setFov(fv0);if(mate.p?.g.visible)doorStep(dt);else{doorA=doorV=0;doorOpen=false}
   }else if(view==='fly'){flyStep(dt);doorStep(dt)}
   else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);if(!cine.w&&!vk.e&&!pl.w)camB.copy(camera.position);camera.position.copy(camB.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14)*(1-(rk.k||0)**.25)));camera.rotation.set(pitch+rk.cp,yaw,(sit.r=sit.st===1?sit.r||0:0)+rk.cr,'YXZ');cineStep(dt);volCam(dt);plCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
-  simMail(dt);door.rotation.y=doorA;{const[x,z]=hinge();door.position.x=doorIn.position.x=x;door.position.z=doorIn.position.z=z}
+  simMail(dt);door.rotation.y=doorA;{const[x,z]=hinge();door.position.x=doorIn.position.x=x;door.position.z=doorIn.position.z=z}simDoorSnow();
   const az=atan2(camera.position.x,camera.position.z);if(view==='out'&&lastA!==null&&dt>0){let da=az-lastA;if(da>PI)da-=2*PI;if(da<-PI)da+=2*PI;const w=da/dt;azV+=(w-azV)*(1-exp(-dt*12));if(abs(w)>1.200)swirl=clamp(swirl+w*dt*.8,-1.200,1.200)}lastA=az;
   key1.position.set(sin(az-.65)*6,4,cos(az-.65)*6);
   const fzW=!frz.off&&view==='in'&&dia.st>1&&dia.u>.27,fzK=rtA.width+'/'+rtA.height+'/'+camera.fov+'/'+camera.aspect,fz=fzW&&frz.key===fzK;if(!fzW)frz.key='';
@@ -750,7 +750,7 @@ const frame=(now,force)=>{const J0=performance.now();if(resz&&!(dia.st>1&&dia.u>
   star.rotation.y=t*.7;starGlow.material.opacity=.42+.12*sin(t*2.300);if(playing)key.rotation.z-=dt*1.300;
   const fl=1+.07*sin(t*9)+.05*sin(t*15.300);porch.intensity=.42*fl;let fk=.82+.16*sin(t*8.3)*sin(t*3.1)+.12*sin(t*17.7+1)+.06*sin(t*29);frz.m=fz?dia.st===4?1-sstep(.29,.80,dia.u):0:max(0,frz.m-dt/.8);if(!fz&&fzW)frz.fk=fk;fk=mix(fk,frz.fk,frz.m);   // 接回去的时候火光从底图那一刻的亮度慢慢接上，不会闪一下
  fireL.intensity=.13*fk;boxL.intensity=.012*fk;if(view!=='out')fireL.position.set(.42+.004*sin(t*11),FY+.075+.004*sin(t*7.300),-.137);
-  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simPals(dt,t);if(!fz)simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simPlay(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
+  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simPals(dt,t);if(!fz)simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simPlay(dt,t);simSit(dt);simPick(dt,t)}else{simBalls(dt);if(disc.bus)simDisc(dt,t)}simFire();
   for(const q of yfurs){let d=9;for(const c of q.near??=[...nearOf(q)])d=min(d,camera.position.distanceTo(c));q.visible=view!=='out'&&d<1.05}
   if(!fz){simPeng(t);bakeAur();simWorld(t);if(view==='in'&&lz_(eye.z)<1)simCat(dt,t)}for(const q of furs)q.visible=view==='in'&&lz_(eye.z)<1&&lz_(eye.z)>-.4;
   for(let i=0;i<train.length;i++){const a=t*.42-i*.176,g=train[i];g.position.set(train.X[0]+cos(a)*train.r,FY+.002,train.X[1]+sin(a)*train.r);g.rotation.y=-a}
