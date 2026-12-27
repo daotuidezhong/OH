@@ -1,7 +1,7 @@
 /* ───────── 壁炉的火声：一段真实录音（CC0）做成的无缝循环。走近才响，走远很轻；在屋外要门开着才隐约听得见 ───────── */
 const fire={on:false,buf:null,src:null,g:0,f:0,p:0,quiet:false},FPOS=V(.42,FY+.05,-.16),FLOOP=[.15,36.15],fQ=V(),fR=V();
 // 声音设备和录音在加载时就备好：现场打开声音设备要三五十毫秒，会让起飞那一下顿住
-const fireLoad=async()=>{actx();if(!fire.buf){const s=atob(FIRESND),u=new Uint8Array(s.length);for(let i=0;i<u.length;i++)u[i]=s.charCodeAt(i);fire.buf=await AC.decodeAudioData(u.buffer)}};
+const fireLoad=async()=>{actx();meowLoad().catch(()=>{});if(!fire.buf){const s=atob(FIRESND),u=new Uint8Array(s.length);for(let i=0;i<u.length;i++)u[i]=s.charCodeAt(i);fire.buf=await AC.decodeAudioData(u.buffer)}};
 const fireOn=async()=>{if(fire.on)return;fire.on=true;try{actx();await AC.resume();await fireLoad();if(!fire.on)return hush();if(fire.src)return;
   if(!fire.gn){const lp=fire.lp=AC.createBiquadFilter(),g=fire.gn=AC.createGain(),c=AC.createDynamicsCompressor(),p=fire.pn=AC.createStereoPanner?.();lp.type='lowpass';g.gain.value=0;c.threshold.value=-10;c.knee.value=6;c.ratio.value=14;c.attack.value=.001;c.release.value=.12;lp.connect(g).connect(c);p?c.connect(p).connect(AC.destination):c.connect(AC.destination)}
   const s=fire.src=AC.createBufferSource();s.buffer=fire.buf;s.loop=true;[s.loopStart,s.loopEnd]=FLOOP;s.connect(fire.lp);s.start(0,FLOOP[0]+Math.random()*36);fire.g=fire.f=fire.p=-1}catch(e){fire.on=false}};

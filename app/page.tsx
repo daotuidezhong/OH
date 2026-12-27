@@ -3838,6 +3838,10 @@ export default function Home() {
           onGain={changeGlobeGain}
           volume={volume}
           onVolume={turnGlobeVolume}
+          registerMusicLink={registerStudyMusicLink}
+          getMusicNow={getStudyMusicNow}
+          onMusicSignal={applyStudyMusic}
+          onMusicClock={syncStudyMusicClock}
           study={typeof window !== "undefined" ? window.gameUpdater?.study : undefined}
           storage={PERSISTED}
           soundOn={soundOn}

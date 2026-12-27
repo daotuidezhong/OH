@@ -80,6 +80,8 @@ const makePal=(bear)=>{
   const sh=P.sh=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-PI/2),new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{k:{value:.5}},vertexShader:'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;uniform float k;void main(){float d=length(u);gl_FragColor=vec4(.05,.02,.01,k*pow(max(0.,1.-d),1.6));}'}));sh.scale.set(1.18*PLK,1,1.05*PLK);sh.position.y=.0007;sh.renderOrder=2;P.g.add(sh);
   P.sd={head:h,body:bodyB(),arm:armB(),leg:legB()};for(const q of P.furs)q.n0=q.geometry.instanceCount;pfurs.push(...P.furs);room.add(P.g);return P};
 /* 每帧：给它位置、朝向、是不是坐着，走路的动作自己算出来 */
+// 木马正往前低多少（弧度）；th 正的是马头朝下
+const rk={th:0,v:0,cp:0,cr:0,push:0,tp:0};
 const palFeet=[-.12,-.05,.05,.15,.20,.28],palStep=(P,dt)=>{const g=P.g,ox=g.position.x,oz=g.position.z;dt=max(dt,1e-3);P.t+=dt;
   const vx=(P.x-ox)/dt,vz=(P.z-oz)/dt,sp=min(1.2,hypot(vx,vz)),kv=1-exp(-dt*9);P.v1=(P.v1||0)+(sp-(P.v1||0))*(1-exp(-dt*16));P.v+=(P.v1-P.v)*kv;if(sp>.01){const c=cos(-P.yaw),s=sin(-P.yaw);P.mx+=((vx*c+vz*s)/sp-P.mx)*kv;P.mz+=((-vx*s+vz*c)/sp-P.mz)*kv}
   if(P.S!==undefined){P.v*=exp(-dt*14);P.v1=P.v}
@@ -87,21 +89,21 @@ const palFeet=[-.12,-.05,.05,.15,.20,.28],palStep=(P,dt)=>{const g=P.g,ox=g.posi
   const v=P.v,S_=P.sit,sq=1-S_,mv=sstep(.012,.075,v)*sq,run=sstep(.22,.58,v),am=mix(.36,.60,sstep(.02,.30,v));P.ph=(P.ph+min(v/(am*PHIP*PLK*PI*2),mix(1.75,2.25,run))*dt)%1;
   // 两只脚差半拍，像钟摆一样前后荡；往前荡的那只抬起来一点
   const W=P.ph*PI*2,th=[0,PI].map(o=>am*cos(W+o)),lf=[0,PI].map(o=>max(0,-sin(W+o))**1.5);
-  let low=9;P.legs.forEach((L,i)=>{const s=i?1:-1,a=th[i]*mv,f=a*P.mz,r=a*P.mx;L.rotation.set(-f-1.50*S_+lf[i]*.10*mv,s*.16*(1-mv)*sq,(-r+s*-.05*sq),'XZY');L.rotation.y+=s*.26*S_;const up=lf[i]*.055*mv;L.position.y=(PHIP+up+.045*S_)*PLK;
+  let low=9;const D=P.dp,dw=D?P.dw||0:0,rd=P.S===4?S_:0;P.legs.forEach((L,i)=>{const s=i?1:-1,a=th[i]*mv,f=a*P.mz,r=a*P.mx;L.rotation.set(-f-1.50*S_+lf[i]*.10*mv,s*.16*(1-mv)*sq,(-r+s*-.05*sq),'XZY');L.rotation.y+=s*.26*S_*(1-rd);if(rd){L.rotation.x=mix(L.rotation.x,-.30,rd);L.rotation.z=mix(L.rotation.z,s*1.02,rd)}if(dw){L.rotation.x-=D.l[i]*.75*dw;L.rotation.y+=s*(D.f?.[i]||0)*dw;L.rotation.z+=s*(D.k?.[i]||0)*dw}const up=lf[i]*.055*mv+(dw?D.l[i]*.055*dw:0);L.position.y=(PHIP+up+.045*S_)*PLK;
     // 最低的那只脚正好踩在地上
     const c=cos(L.rotation.x),n=sin(L.rotation.x);let m=9;for(const z of palFeet)m=min(m,-(PHIP-.007-(z>.2||z<-.1?.05:0))*c-z*n);low=min(low,m+up)});
-  const hop=mix(.02,.17,sstep(.08,.40,v))*mv*cos(W)**2,br=sin(P.t*1.9),lift=(-PHIP-low)*sq,by=lift+hop-.330*S_;
+  const hop=mix(.02,.17,sstep(.08,.40,v))*mv*cos(W)**2+(dw?D.hop*dw:0),br=sin(P.t*1.9),lift=(-PHIP-low)*sq,by=lift+hop-.330*S_;
   P.body.position.y=by*PLK;const w=sin(W),w2=cos(W);
-  P.body.rotation.set((.03+.05*run)*mv*P.mz,-.08*w2*mv,.050*w*mv+.012*sin(P.t*.8)*(1-mv),'YXZ');
-  const land=mv*(.020+.028*run)*cos(W*2);P.tor.scale.set(1-.006*br-land*.5,1+.010*br+land,1-.006*br-land*.5);P.tor.position.y=PHIP*PLK;P.tor.rotation.x=-.08*S_;
-  P.arms.forEach((A,i)=>{const s=i?1:-1,k=-th[i]*mv;A.rotation.set(-k*.95*P.mz-.16-.18*run*mv-.50*S_+.03*sin(P.t*1.9+i),0,s*(.60+.04*mv+.08*run*mv+.015*br-.06*S_),'XYZ')});
+  P.body.rotation.set((.03+.05*run)*mv*P.mz,-.08*w2*mv,.050*w*mv+.012*sin(P.t*.8)*(1-mv),'YXZ');if(dw){P.body.rotation.x+=D.pitch*dw;P.body.rotation.z+=D.roll*dw}
+  const land=mv*(.020+.028*run)*cos(W*2);P.tor.scale.set(1-.006*br-land*.5,1+.010*br+land,1-.006*br-land*.5);P.tor.position.y=PHIP*PLK;P.tor.rotation.set(-.08*S_,dw?(D.ty||0)*dw:0,dw?(D.tz||0)*dw:0);if(dw&&D.sq){const q=D.sq*dw;P.tor.scale.y*=1-q;P.tor.scale.x*=1+q*.45;P.tor.scale.z*=1+q*.45}
+  P.arms.forEach((A,i)=>{const s=i?1:-1,k=-th[i]*mv;A.rotation.set(-k*.95*P.mz-.16-.18*run*mv-.50*S_+.03*sin(P.t*1.9+i),0,s*(.60+.04*mv+.08*run*mv+.015*br-.06*S_),'XYZ');if(rd){A.rotation.x=mix(A.rotation.x,-1.30,rd);A.rotation.z=mix(A.rotation.z,s*-.10,rd)}if(dw){A.rotation.x=mix(A.rotation.x,D.a[i*2],dw);A.rotation.z=mix(A.rotation.z,D.a[i*2+1],dw)}});
   // 头：看向对方看的方向，走路时轻轻点；停着时偶尔歪一歪
-  const look=sin(P.t*.43)*sin(P.t*.17+1),idle=(1-mv)*(P.still?0:1);P.head.rotation.set(-clamp(P.pitch,-.5,.62)*.7+.018*cos(W*2)*mv+.05*S_,(P.hy||0)+.20*look*idle,-.030*w*mv+.05*sin(P.t*.31+2)*idle,'YXZ');
+  const look=sin(P.t*.43)*sin(P.t*.17+1),idle=(1-mv)*(P.still?0:1);P.head.rotation.set(-clamp(P.pitch,-.5,.62)*.7+.018*cos(W*2)*mv+.05*S_,(P.hy||0)+.20*look*idle,-.030*w*mv+.05*sin(P.t*.31+2)*idle,'YXZ');if(dw&&D.n){P.head.rotation.x+=D.n[0]*dw;P.head.rotation.y+=D.n[1]*dw;P.head.rotation.z+=D.n[2]*dw}
   P.bl-=dt;if(P.bl<-.16)P.bl=2.2+rnd()*4.5;P.eyes.scale.y=P.bl<0?max(.10,abs(P.bl+.08)/.08):1;
   // 垂耳：像两条软布，跟着身体的起伏和转向晚半拍甩
   const ay=(by-(P.by??by))/dt;P.by=by;const dy=near2(P.yaw-g.rotation.y)/dt;for(const e of P.ears){const f=min(dt,.033);e.va+=((-ay*.045-e.a*1)*150-e.va*11)*f;e.a=clamp(e.a+e.va*f,-.10,.15);e.vb+=((-v*.30*P.mz+dy*.030*e.s*0-e.b)*90-e.vb*9)*f;e.b=clamp(e.b+e.vb*f,-.22,.16);e.rotation.set(-e.b*.9-P.head.rotation.x*.4,0,e.s*(max(-.02,e.a)+.02*abs(e.b)))}
   P.sh.material.uniforms.k.value=.62*(1-.35*min(1,hop*4))*(1-S_);P.sh.scale.z=mix(1.05,1.5,S_)*PLK;
-  g.position.set(P.x,P.y,P.z);g.rotation.y+=near2(P.yaw-g.rotation.y)};
+  g.position.set(P.x,P.y,P.z);g.rotation.order='YXZ';g.rotation.x=rd*rk.th;g.rotation.y+=near2(P.yaw-g.rotation.y)};
 // 转身：有加速、有减速，不会一下子甩过去
 const palTurn=(p,face,dt)=>{const e=near2(face-p.yaw),t=clamp(e*6.5,-5.2,5.2);p.yv=(p.yv||0)+(t-(p.yv||0))*(1-exp(-dt*13));p.yaw+=p.yv*dt;return abs(e)};
 /* 走动：玩偶比人宽，所以不直接站到人的位置上，而是走到离那里最近、全身都不碰东西的地方。每一小步都先查地图，会碰到就不走 */
@@ -160,7 +162,8 @@ const palWalk=(p,tx,tz,dt,face,vm=.46)=>{const w=p.w_??={cx:9,cz:9,P:[],s:0,at:0
 const PYL=Uint8Array.from(PLIFT,c=>PC64.indexOf(c)),palFoot=(x,z,r=.022)=>{let m=floorY(x,z);for(let i=0;i<8;i++){const a=i*PI/4;m=max(m,floorY(x+cos(a)*r,z+sin(a)*r))}return m};
 const palFloor=(x,z)=>{if(z<.40&&abs(x)<.62&&z>-.38)return FY+.0042*sstep(.180,.168,abs(x-.36))*sstep(.120,.108,abs(z-.055));const u=clamp((x+1.5)/.012-.5,0,248.9),v=clamp((z+1.3)/.012-.5,0,246.9),i=u|0,j=v|0,o=j*250+i;return palFoot(x,z)+max(PYL[o],PYL[o+1],PYL[o+250],PYL[o+251])/3000};
 // 四个座位：f 站哪里起跳，s 坐在哪里 [x,y,z]，a 朝向，A 跳多高，e 什么时候开始往后移。都是拿全身去试，挑出来不碰东西的
-const PSEAT=[{f:[.327,.107],s:[.3545,.1364,.204],a:PI,A:.020,e:.12},{f:[.225,-.001],s:[.133,.1364,-.003],a:PI/2,A:.020,e:.12},{f:[-.375,.347],s:[-.415,.1282,.416],a:PI/2,A:.020,e:.12},{f:[-.165,.341],s:[-.125,.1282,.416],a:-PI/2,A:.020,e:.12}];
+const PSEAT=[{f:[.327,.107],s:[.3545,.1364,.204],a:PI,A:.020,e:.12},{f:[.225,-.001],s:[.133,.1364,-.003],a:PI/2,A:.020,e:.12},{f:[-.375,.347],s:[-.415,.1282,.416],a:PI/2,A:.020,e:.12},{f:[-.165,.341],s:[-.125,.1282,.416],a:-PI/2,A:.020,e:.12},
+  {f:[-.410,.144],s:[-.462,.14,.075],a:PI/2+.62,A:.030,e:.06}];                                  // 木马：s 跟着马鞍动（play.js）
 // 坐垫的起伏（9×11 格，一格 9 毫米；A 是坐垫外面）：接触的阴影贴着它铺，看着才是坐实了的
 const PCUSH=['AAAAA72A3hhhgfdZA3kl44727A3mnyy0w0A3noyyzx0A3nnxyzx0A3AmvxwvyA3ijtvuuvA3efospqsA3KMYeXbeAAAAAAAAAAA','AA2AAzAA0bAbeghhgfAA56849jAdJyzzx0m1eMxyyxzmkdMxzyxzmkdAvywwyliAAtwtuvigA8ptqrsedAAcgafgSJAAAAAAAAA','AAAAAAAAAAAAAFAAAAALZcdcZLAALdghgdLAAMeijieMAAMehiheMAALcefecLAAJLMMMLJAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],pCon=(()=>{const m=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,uniforms:{k:{value:0}},vertexShader:'attribute float a;varying float v;varying vec2 u;void main(){v=a;u=vec2(position.x/.031,(position.z-.004)/.036);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float k;varying float v;varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.035,.012,.008,k*v*v*(1.-smoothstep(.42,1.12,d)));}'});
   const o=new T.Mesh(new T.BufferGeometry(),m);o.renderOrder=3;o.visible=false;o.g=PCUSH.map(q=>{const g=new T.PlaneGeometry(.072,.090,8,10).rotateX(-PI/2),P=g.attributes.position,a=new Float32Array(99);for(let i=0;i<99;i++){const h=PC64.indexOf(q[i]);a[i]=h?1:0;P.setXYZ(i,(i%9-4)*.009,(h?.110+h*.0005:.133)+.0006,-.040+(i/9|0)*.009)}g.setAttribute('a',new T.Float32BufferAttribute(a,1));g.computeBoundingSphere();return g});o.geometry=o.g[0];room.add(o);
@@ -168,7 +171,7 @@ const PCUSH=['AAAAA72A3hhhgfdZA3kl44727A3mnyy0w0A3noyyzx0A3nnxyzx0A3AmvxwvyA3ijt
 const palHop=(S,u)=>{const e=swIO(S.e,.92,u),y0=palFloor(...S.f);return{x:mix(S.f[0],S.s[0],e),z:mix(S.f[1],S.s[2],e),y:mix(y0,S.s[1],swIO(.04,S.e+.34,u))+S.A*sin(PI*clamp((u-.04)/.92))**1.2,sit:sstep(S.e+.25,.98,u)}};
 // i 是座位号就坐，-1 就起来；坐着或正在跳的时候返回 true
 const palSeat=(p,i,dt)=>{dt=min(dt,.05);if(p.S===undefined){if(i<0)return false;const S=PSEAT[i],d=hypot(p.x-S.f[0],p.z-S.f[1]);if(d>.006){palWalk(p,...S.f,dt,S.a);return true}const o=pals.find(o=>o!==p&&o.S===i&&o.g.visible);palWalk(p,...S.f,dt,S.a);if(o||abs(near2(S.a-p.yaw))>.08)return true;p.S=i;p.u=0}
-  const S=PSEAT[p.S];p.u=clamp(p.u+(i===p.S?dt:-dt)/1.15);const q=palHop(S,p.u);p.x=q.x;p.z=q.z;p.y=q.y;p.vy=0;p.sit=q.sit;pCon.set(p.S,.62*sstep(.72,1,p.sit));palTurn(p,S.a,dt);if(!p.u&&i!==p.S){p.S=undefined;p.sit=0;if(p.w_)p.w_.cx=9}return true};
+  const S=PSEAT[p.S];p.u=clamp(p.u+(i===p.S?dt:-dt)/1.15);const q=palHop(S,p.u);p.x=q.x;p.z=q.z;p.y=q.y;p.vy=0;p.sit=q.sit;if(p.S<4)pCon.set(p.S,.62*sstep(.72,1,p.sit));palTurn(p,S.a,dt);if(!p.u&&i!==p.S){p.S=undefined;p.sit=0;if(p.w_)p.w_.cx=9}return true};
 const pals=[makePal(false),makePal(true)];for(const p of pals)p.g.visible=false;
 // 在屋里归屋里那一层画，出了门归院子那一层，灯光和遮挡才对
 const yardP=new T.Group();yardP.applyMatrix4(mat4(HOUSE.x,G0,HOUSE.z,0,0,0,HOUSE.s));globe.add(yardP);

@@ -85,7 +85,7 @@ const atNow=()=>{const l=curList(),i=l.tracks?l.tracks.findIndex(t=>isNow(l,t)):
 const goList=d=>{const n=lib.lists.length,i=clamp(pk.li+d,0,n-1);if(i===pk.li){pk.nope=d*.6;return}pk.li=i;pk.kick=d;pk.cas=0;atNow();for(const R of pk.rows)R.key='';wantTracks()};
 const goRow=d=>{const n=curRows().length,i=clamp(pk.r+d,0,n-1);if(i===pk.r)pk.rp+=Math.sign(d)*.18;pk.r=i};
 const pkPlay=()=>{const l=curList(),t=curRows()[pk.r];if(!t)return;if(l.login){say2({t:'login'});return}if(t.find){findOpen();return}if(t.more){findAsk(l,l.q,l.page+1);return}if(t.msg){if(t.go)wantTracks();return}if(t.ok===false){pk.nope=1;return}
-  pk.press=1;if(isNow(l,t)){if(l.id===LOCAL)discStop();else say2({t:'toggle'});return}
+  pk.press=1;if(isNow(l,t)){if(l.id===LOCAL){discStop();say2({t:'tune',a:'stop',i:t.id,p:0})}else say2({t:'toggle'});return}
   pkClose();discPick(l.id===LOCAL?{local:t.id,key:String(t.id),name:t.name,by:t.artist,cover:''}:{list:l.id,id:t.id,key:'x'+t.id,name:t.name,by:t.artist,cover:t.cover,dur:t.duration/1000})};
 const pkOpen=()=>{if(view!=='in'||mail.st||dia.st||pk.on||sit.st===1||sit.st===3)return;volClose();touch();unlock();held.clear();vel.set(0,0,0);pk.on=true;pk.cas=0;pk.kick=0;pk.li=clamp(pk.li,0,lib.lists.length-1);
   const cur=disc.on?LOCAL:lib.track?lib.listId:null,i=cur===null?-1:lib.lists.findIndex(l=>l.id===cur);if(i>=0)pk.li=i;pk.lp=pk.li;atNow();for(const R of pk.rows)R.key='';drawTip();wantTracks();say2({t:'refresh'});setTimeout(()=>wake().catch(()=>{}),700);
@@ -135,10 +135,13 @@ const onHost=m=>{if(m.t==='state'){if(!lib.on){lib.on=true;document.body.classLi
     const k=JSON.stringify([m.lists,lib.account,lib.signed,lib.problem,m.rev]);if(k!==lib.k){lib.k=k;const fresh=m.rev!==lib.rev;lib.rev=m.rev;setLists(m.lists.map(l=>({...l,id:String(l.id)})),fresh)}
     if(lib.playing&&(disc.on||playing)&&!lib.was){if(disc.on)discStop();boxOff()}lib.was=lib.playing;const X=lib.track,P=disc.pend;
     if(P){if(P.sent&&X?.id===P.id&&lib.playing){disc.pend=null}else return}
-    disc.ext=X?{...X,playing:lib.playing,loading:lib.loading,pos:disc.ext?.id===X.id?disc.ext.pos:0,dur:disc.ext?.id===X.id&&disc.ext.dur||X.duration/1000}:null;if(X&&!disc.on&&!SW.on)dress(discs[SW.cur],'x'+X.id,X.name,X.artist,X.cover)}
+    extNow();if(X&&!disc.on&&!SW.on)dress(discs[SW.cur],'x'+X.id,X.name,X.artist,X.cover)}
   else if(m.t==='diary'||m.t==='pen'||m.t==='hand'||m.t==='link')onDiary(m)
   else if(m.t==='mate')onMate(m)
-  else if(m.t==='fail'){if(disc.pend?.id===m.id)disc.pend=disc.ext=null}
+  else if(m.t==='tune')onTune(m)
+  else if(m.t==='note')sayNote(String(m.text||''))
+  else if(m.t==='swap'){const k=m.track;if(view!=='out'&&k){pkClose();discPick({id:k.id,key:'x'+k.id,name:k.name,by:k.artist,cover:k.cover,dur:k.duration/1000,remote:1})}}
+  else if(m.t==='fail'){if(disc.pend?.id===m.id){disc.pend=disc.ext=null;if(lib.on)extNow()}}
   else if(m.t==='clock'&&disc.ext&&!disc.pend){disc.ext.pos=m.pos;if(m.dur>0)disc.ext.dur=m.dur}
   else if(m.t==='tracks'){const l=lib.lists.find(l=>l.id===String(m.id));if(l){if(m.tracks){l.tracks=m.tracks;l.count=m.tracks.length;l.error=''}else l.error=(m.error||'这张歌单没有取到')+' · '+(coarse?'点一下':'按回车')+'再试';if(l===curList()){atNow();pk.cas=0;for(const R of pk.rows)R.key=''}}}
   else if(m.t==='found'){const l=findList();if(!l||l.want&&l.want!==m.q+'|'+m.page&&!(m.page===0&&!l.got?.length&&m.q!==l.q))return;l.want='';if(m.error){if(m.page)l.more=true;else l.got=[];findRows(l,m.error);if(!m.page)pk.r=0;return}

@@ -21,6 +21,6 @@
 #mtag[data-who=bear]>span::before{background:#6fa3ec;box-shadow:0 0 8px rgba(130,175,255,.75)}
 .read #mtag{display:none}
 #dia [hidden]{display:none}
-.dcomp{position:absolute;left:0;top:0;font-family:KaiTi,STKaiti,"Kaiti SC",serif;line-height:1.15;white-space:pre;opacity:.5;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;pointer-events:none}
+.dcomp{position:absolute;left:0;top:0;font-family:DiaryXing,KaiTi,STKaiti,"Kaiti SC",serif;line-height:1.15;white-space:pre;opacity:.5;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;pointer-events:none}
 .dtype{display:none!important}
 @media(pointer:coarse){.dbar kbd{display:none}.dtype{display:flex!important}.dbar button{padding:0 12px}.dbar span{min-width:46px}}

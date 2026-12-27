@@ -490,12 +490,14 @@ const fin=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{tS:{v
 const fsq=new T.FullScreenQuad(glass);
 let W=0,Hh=0,dpr=1,rs=1;                              // dpr 画布清晰度，rs 内部渲染比例
 const maxDpr=()=>min(devicePixelRatio||1,small?1.750:2);
-const size=()=>{W=innerWidth||1;Hh=innerHeight||1;dpr=forceD||min(maxDpr(),sqrt(TIERS[qual.i].cap/(W*Hh)));rs=forceD?1:TIERS[qual.i].s;const cw=floor(W*dpr),ch=floor(Hh*dpr);if(canvas.width!==cw||canvas.height!==ch){renderer.setPixelRatio(dpr);renderer.setSize(W,Hh,false)}
-  const w=max(2,round(W*dpr*rs)),h=max(2,round(Hh*dpr*rs));if(rtA.samples!==TIERS[qual.i].ms){rtA.samples=TIERS[qual.i].ms;rtA.dispose()}if(rtA.width!==w||rtA.height!==h){rtA.setSize(w,h);rtB.setSize(w,h);bloom.setSize(w,h)}fin.uniforms.rz.value.set(w,h,rs<.99?.16+.5*(1-rs):0);
+const size=()=>{W=innerWidth||1;Hh=innerHeight||1;const q=tierQ();dpr=forceD||min(maxDpr()*(q.up||1),sqrt(q.cap/(W*Hh)));rs=forceD?1:q.s;const cw=floor(W*dpr),ch=floor(Hh*dpr);if(canvas.width!==cw||canvas.height!==ch){renderer.setPixelRatio(dpr);renderer.setSize(W,Hh,false)}
+  const w=max(2,round(W*dpr*rs)),h=max(2,round(Hh*dpr*rs));if(rtA.samples!==q.ms){rtA.samples=q.ms;rtA.dispose()}if(rtA.width!==w||rtA.height!==h){rtA.setSize(w,h);rtB.setSize(w,h);bloom.setSize(w,h)}fin.uniforms.rz.value.set(w,h,rs<.99?.16+.5*(1-rs):0);
   camera.aspect=W/Hh;camera.setViewOffset(W,Hh,0,Hh*.045,W,Hh);fin.uniforms.asp.value=camera.aspect;camera.updateProjectionMatrix();for(const s of[flakes,dust,smoke])s.mat.uniforms.px.value=h/(2*Math.tan(camera.fov*PI/360));roomU.px.value=worldU.px.value=flakes.mat.uniforms.px.value};
 /* 画质档位：s 内部渲染比例，cap 画布像素上限，ms 抗锯齿，eps 简化模型允许的误差（像素），fi 炉火阴影隔几帧更新 */
 const TIERS=[{s:1,cap:9e6,ms:4,eps:.5,fi:3},{s:.87,cap:9e6,ms:4,eps:.55,fi:3},{s:.76,cap:7e6,ms:4,eps:.65,fi:4},{s:.67,cap:5e6,ms:4,eps:.8,fi:6},{s:.6,cap:3.7e6,ms:2,eps:1,fi:8},{s:.55,cap:2.4e6,ms:2,eps:1.2,fi:12},{s:.5,cap:1.6e6,ms:2,eps:1.5,fi:16}];
-const qual={i:0,zone:'out',by:{out:0,yard:0,room:0}};let forceD=0;
+const qual={i:0,zone:'out',by:{out:0,yard:0,room:0},pick:'auto'};let forceD=0;
+/* 自己选的清晰度：up 比屏幕本身多画多少（缩回来更细），i 相当于哪一档；没选就是 auto，按帧数自己调 */
+const PICKS={auto:null,ultra:{i:0,t:{s:1,cap:16e6,ms:4,eps:.4,fi:2,up:1.5}},high:{i:0},mid:{i:2},low:{i:4}},tierQ=()=>PICKS[qual.pick]?.t||TIERS[qual.i];
 
 /* ───────── 相机与交互 ───────── */
 const ctl=new T.OrbitControls(camera,canvas);
@@ -513,7 +515,7 @@ const shake=(k=1)=>{shakeAmp=calm?0:max(shakeAmp,k);turb=max(turb,k*1.150);const
 canvas.addEventListener('pointerdown',()=>{zoomTo=null;touch()});canvas.addEventListener('wheel',()=>{zoomTo=null;touch()},{passive:true});canvas.addEventListener('dblclick',()=>{if(view==='out')shake()});
 let lt=0;canvas.addEventListener('touchend',e=>{const n=performance.now();if(view==='out'&&e.touches.length===0&&n-lt<280)shake();lt=n},{passive:true});
 /* ───────── 进屋：镜头飞过玻璃、推门而入；屋内可环顾和走动 ───────── */
-const coarse=matchMedia('(pointer: coarse)').matches,TIP=coarse?{out:'拖动旋转，双指放大，双击摇一摇',in:'点哪里走到哪里，点沙发空位或餐椅坐下，点唱片机选歌，点旋钮调音量'}:{out:'拖动旋转，滚轮放大，双击摇一摇',in:'WASD 走动，碰到房门就会打开，走近信箱、沙发、餐椅、唱片机按 E。点一下画面，用鼠标转视角',lock:'WASD 走动，Shift 快走，移动鼠标转视角，再点一下松开鼠标'};
+const coarse=matchMedia('(pointer: coarse)').matches,TIP=coarse?{out:'拖动旋转，双指放大，双击摇一摇',in:'点哪里走到哪里，点沙发空位或餐椅坐下，点唱片机选歌，点木马骑上去'}:{out:'拖动旋转，滚轮放大，双击摇一摇',in:'WASD 走动，R 跳舞，碰到房门就会打开，走近信箱、沙发、餐椅、唱片机按 E。点一下画面，用鼠标转视角',lock:'WASD 走动，Shift 快走，移动鼠标转视角，再点一下松开鼠标'};
 let view='out',fly=null,yaw=0,pitch=0,yawT=0,pitchT=0,doorA=0;const eye=V(),des=V(),look=V(),lookS=V();
 const tmpM=new T.Matrix4();
 const HW=(x,y,z)=>V(x,y,z).applyMatrix4(HM);
@@ -583,8 +585,8 @@ const ray=new T.Raycaster(),aim=e=>{ray.setFromCamera(new T.Vector2(e.clientX/W*
 const ping=e=>{if(calm)return;const d=document.createElement('i');d.className='ping';d.style.left=e.clientX+'px';d.style.top=e.clientY+'px';document.body.append(d);d.animate([{transform:'scale(.3)',opacity:.9},{transform:'scale(1)',opacity:0}],{duration:520,easing:'ease-out'}).onfinish=()=>d.remove()};
 // 院子里：沿视线找第一个碰到的地面或东西
 const tapYard=(o,e)=>{const a=o.origin,d=o.direction,p=V();{const w=V(MB.x,MB.y+.2,MB.z),t=w.clone().sub(a).dot(d);if(t>0&&p.copy(a).addScaledVector(d,t).distanceTo(w)<.075){ping(e);return mail.near?mStart():roam([lx_(MSTAND[0]),lz_(MSTAND[1])],[lx_(MB.x),(MB.y+.195-G0)/HS,lz_(MB.z)])}}for(let t=.03;t<4;t+=.006){p.copy(a).addScaledVector(d,t);if(hypot(p.x,p.z)>1.86)break;const X=lx_(p.x),Z=lz_(p.z),fy=G0+HS*floorY(X,Z);if(Z<.445&&Z>-.4&&X>.10&&X<.30&&(p.y-G0)/HS<.39){ping(e);return roam(INSIDE,SEE,1,()=>visit(1))}if(p.y<=fy||occD(p.x,p.z)<.004&&p.y<fy+.32){ping(e);return roam([lx_(p.x-d.x*.03),lz_(p.z-d.z*.03)],null)}}};
-const tapIn=e=>{const o=aim(e);touch();if(!inRoom(eye.clone().applyMatrix4(HI)))return tapYard(o,e);ray.near=.01;ray.far=3;const h=ray.intersectObject(inner,true).find(h=>h.object.visible&&h.object.isMesh);if(!h)return;ping(e);
-  const q=h.point.clone().applyMatrix4(HI),i=IN.findIndex(s=>s[3]?.(q));if(q.distanceTo(BREST)<.036)return dia.near?dStart():(cine.w||sit.st)?undefined:glide(V(BSTAND[0],STANDY,BSTAND[1]),BREST.clone());const st_=seatAt(q);if(st_>=0&&!(sit.st===2&&sit.i===st_))return sitGo(st_);if(h.object.userData.cloth&&h.distance<.42&&pjPoke(q,o.direction))return;if(cine.w)return cineOff();if(i>0){if(IN[i][0]==='唱片'&&disc.near)return discGo();return visit(i)}if(q.z>.33&&q.x>.09&&q.x<.31)return roam([.2,.95],null);
+const tapIn=e=>{const o=aim(e);touch();if(pl.w)return plEnd();if(!inRoom(eye.clone().applyMatrix4(HI)))return tapYard(o,e);ray.near=.01;ray.far=3;const h=ray.intersectObject(inner,true).find(h=>h.object.visible&&h.object.isMesh);if(!h)return;ping(e);
+  const q=h.point.clone().applyMatrix4(HI),i=IN.findIndex(s=>s[3]?.(q));if(q.distanceTo(BREST)<.036)return dia.near?dStart():(cine.w||sit.st)?undefined:glide(V(BSTAND[0],STANDY,BSTAND[1]),BREST.clone());const st_=seatAt(q);if(st_>=0&&!(sit.st===2&&sit.i===st_))return sitGo(st_);if(pl.near&&plHit(q))return plGo(pl.near);if(h.object.userData.cloth&&h.distance<.42&&pjPoke(q,o.direction))return;if(cine.w)return cineOff();if(i>0){if(IN[i][0]==='唱片'&&disc.near)return discGo();return visit(i)}if(q.z>.33&&q.x>.09&&q.x<.31)return roam([.2,.95],null);
   if(q.y<.075)return glide(V(q.x,.27,q.z));
   const c=eye.clone().applyMatrix4(HI),d=V(c.x-q.x,0,c.z-q.z),L=d.length()||1;glide(V(q.x,clamp(q.y+.03,.2,.37),q.z).addScaledVector(d,min(.2,L)/L),q)};
 // 鼠标点到近处的睡衣：戳一下
@@ -628,6 +630,8 @@ let stride=0;                       // 走过的路程，用来做脚步起伏
 const skirt=(q,dt)=>{const L=hypot(vel.x,vel.z);if(L<.01)return;const x=vel.x/L,z=vel.z/L;for(const w of[.02,-.02,.04,-.04,.06,-.06]){const p=V(q.x-z*w,q.y,q.z+x*w),a=p.clone();step1(p,0,0,1);if(p.distanceTo(a)>.004)continue;step1(p,x*.02,z*.02,1);if((p.x-a.x)*x+(p.z-a.z)*z>.014){const k=Math.sign(w)*.16*dt;step1(q,-z*k,x*k,dt);return}}};
 const keyStep=dt=>{const h=k=>held.has(k)?1:0;if(view==='out'){if(held.size)rotBy((h('tr')-h('tl'))*dt*1.300,(h('d')-h('u'))*dt*.8);return}if(view!=='in'){vel.set(0,0,0);return}
   const t=h('tr')-h('tl')+edge*.8;if(t){if(gl)gl.free=true;sit.free=true;yawT-=t*dt*1.600}
+  if(pl.on){vel.set(0,0,0);return}
+  if(sit.st===2&&!gl&&sit.i===4){rk.push=h('u')||h('d')||rk.tp?1:0;vel.set(0,0,0);return}
   if(sit.st&&!gl){if((h('u')||h('d')||h('l')||h('r'))&&sit.st===2)sitUp();vel.set(0,0,0);return}
   let x=h('r')-h('l'),y=h('u')-h('d');const l=hypot(x,y);if(l){if(gl)gl=null;x/=l;y/=l}
   const f=1-exp(-dt*9),lq=eye.clone().applyMatrix4(HI),yd=!inRoom(lq),S=(yd?.40:.27)*(held.has('run')?1.700:1);vel.x+=((-sin(yaw)*y+cos(yaw)*x)*S-vel.x)*f;vel.z+=((-cos(yaw)*y-sin(yaw)*x)*S-vel.z)*f;if(gl){vel.set(0,0,0);return}if(!l&&vel.length()<.002){vel.set(0,0,0);if(yd||lq.z>.262){settle(lq,dt,9);eye.copy(lq.applyMatrix4(HM))}return}
@@ -639,6 +643,7 @@ const keyStep=dt=>{const h=k=>held.has(k)?1:0;if(view==='out'){if(held.size)rotB
 /*SWAP*/
 /*SIT*/
 /*VOL*/
+/*PLAY*/
 /*FIRE*/
 /*DIARY*/
 /*MATE*/
@@ -700,27 +705,34 @@ const viaHide=(L,on)=>{for(const o of L){let h=false;if(on){const g=o.geometry,q
 /* 自动画质：约半秒看一次帧数。慢了就按差距一次降到位；降了没用（说明瓶颈不在显卡，或屏幕本来就只刷 30 帧）就退回原档；一直很顺再试着升一档，升了又卡，下次就等更久 */
 // qual.lite：处理器跟不上时打开，少做看不出来的活，清晰度不动
 const gvn={js:0,t0:0,n:0,s:0,ok:0,wait:3,last:0,hold:0,from:-1,f0:0,cap:0};
-const setTier=i=>{qual.by[qual.zone]=qual.i=clamp(i,0,TIERS.length-1);LOD.eps=TIERS[qual.i].eps;resz=true;gvn.n=gvn.s=gvn.js=0;gvn.hold=performance.now()+350};
+const setTier=i=>{qual.by[qual.zone]=qual.i=clamp(i,0,TIERS.length-1);LOD.eps=tierQ().eps;resz=true;gvn.n=gvn.s=gvn.js=0;gvn.hold=performance.now()+350};
 const zoneNow=()=>view==='fly'?qual.zone:view==='out'?'out':   // 飞行途中不换档（要重建整套画布，会顿一下），停稳了再换到那一区自己的档位
   inRoom(lqS.copy(camera.position).applyMatrix4(HI))?'room':'yard';
 const govern=(now,raw)=>{const z=zoneNow();if(z!==qual.zone){qual.zone=z;gvn.from=-1;gvn.ok=0;if(qual.by[z]!==qual.i)setTier(qual.by[z]);else gvn.n=gvn.s=gvn.js=0;return}
-  if(now<gvn.hold||raw>2.5){return}gvn.n++;gvn.s+=min(raw,1);gvn.js+=gvn.j||0;if(gvn.s<.45||gvn.n<(gvn.s>1?2:8))return;const f=gvn.s/gvn.n,cpu=gvn.js/gvn.n>f*.6;gvn.n=gvn.s=gvn.js=0;if((SW.on||cine.w||sit.st&1)&&f<.031||view==='fly'&&f<.05)return;                    // 换唱片、坐下的过程中不切清晰度，免得动作中间顿一下
+  if(now<gvn.hold||raw>2.5){return}gvn.n++;gvn.s+=min(raw,1);gvn.js+=gvn.j||0;if(gvn.s<.45||gvn.n<(gvn.s>1?2:8))return;const f=gvn.s/gvn.n,cpu=gvn.js/gvn.n>f*.6;gvn.n=gvn.s=gvn.js=0;if((SW.on||cine.w||pl.w||sit.st&1)&&f<.031||view==='fly'&&f<.05)return;                    // 换唱片、坐下的过程中不切清晰度，免得动作中间顿一下
 
+  if(PICKS[qual.pick]){gvn.from=-1;if(f>.0215&&cpu)qual.lite=1;return}
   if(gvn.from>=0){const a=gvn.from,w=gvn.f0;gvn.from=-1;if(qual.i>a&&f>w*.93&&(f<.045||cpu)){gvn.cap=now+25e3;gvn.wait=max(gvn.wait,8);setTier(a);return}}        // 降了没用
   if(f>.0215&&cpu){gvn.ok=0;qual.lite=1}
   else if(f>.0215&&now>gvn.cap){gvn.ok=0;if(gvn.up&&now-gvn.up<6e3)gvn.wait=min(60,gvn.wait*2.5);gvn.up=0;if(qual.i<TIERS.length-1){gvn.from=qual.i;gvn.f0=f;setTier(qual.i+(f>.055?3:f>.032?2:1))}}
   else if(f<.0178&&qual.i>0){if((gvn.ok+=f<.0115?1.8:.45)>=gvn.wait){gvn.ok=0;gvn.up=now;setTier(qual.i-1)}}else gvn.ok=0};
 // 站在球里时，桌面只有在离玻璃很近、又朝外看时才露得出来；露不出来就不画它，也不画它的倒影
 const rimSeen=()=>{const p=camera.position,h2=atan2(Math.tan(camera.fov*PI/360)*camera.aspect,1),pt=abs(camera.rotation.x),w=min(PI,h2/max(.18,cos(min(1.45,pt+camera.fov*PI/360)))+.08),y=camera.rotation.y;for(let i=-6;i<=6;i++){const a=y+i/6*w,dx=-sin(a),dz=-cos(a),b=p.x*dx+p.z*dz,c=p.x*p.x+p.z*p.z-1.87*1.87;if(-b+sqrt(max(0,b*b-c))<.72)return true}return false};
+/*CLEAR*/
+/* 日记本翻开以后，镜头不动、屋子又压暗在书后面：把屋子画一次存成底图，之后每帧只画书。书合到快要插回书架时再接着画屋子 */
+const frz={rt:null,key:'',m:0,fk:1,off:false},cpy=new T.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,uniforms:{tS:{value:null}},vertexShader:VS,fragmentShader:'varying vec2 vUv;uniform sampler2D tS;void main(){gl_FragColor=vec4(texture2D(tS,vUv).rgb,1.);}'});
+const frzWarm=()=>{frz.rt??=(bookG.traverse(o=>o.layers.enable(3)),inner.traverse(o=>{if(o.isLight)o.layers.enable(3)}),new T.WebGLRenderTarget(4,4,{...HF16,depthBuffer:false}));if(frz.rt.width!==rtA.width||frz.rt.height!==rtA.height)frz.rt.setSize(rtA.width,rtA.height);renderer.initRenderTarget(frz.rt)};
+const frzCopy=(from,to)=>{cpy.uniforms.tS.value=from.texture;fsq.material=cpy;renderer.setRenderTarget(to);fsq.render(renderer)};
+const frzBook=()=>{renderer.setRenderTarget(rtA);renderer.clear();frzCopy(frz.rt,rtA);bookG.updateMatrixWorld(true);const a=inner.matrixWorldAutoUpdate;inner.matrixWorldAutoUpdate=false;camera.layers.set(3);renderer.shadowMap.needsUpdate=false;renderer.render(inner,camera);camera.layers.set(0);inner.matrixWorldAutoUpdate=a;frzCopy(rtA,rtB)};
 const camB=V();                                      // 人站着时镜头该在的位置。凑近看唱片、旋钮的镜头都从这里算起，不能从上一帧已经凑过去的位置接着凑，否则会先猛冲、收回时又粘住再弹开
 let azV=0,rotK=1,prev=performance.now(),fade=0,tick=0,resz=false;const cW=V();
-const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}                    // 换分辨率放在画之前，避免闪一帧黑
+const frame=(now,force)=>{const J0=performance.now();if(resz&&!(dia.st>1&&dia.u>.27)){resz=false;size()}                    // 换分辨率放在画之前，避免闪一帧黑
   const raw=max(0,(now-prev)/1000);prev=now;const dt=clamp(raw,0,.05);uTime.value+=dt;const t=uTime.value;
   fade=min(1,fade+clamp(raw,0,.3)*.8);fin.uniforms.fade.value=fade*fade;
   // 摇晃
   shakeAmp*=exp(-dt*2.100);if(shakeAmp<.004)shakeAmp=0;pivot.rotation.set(sin(t*23)*.03*shakeAmp,sin(t*17)*.05*shakeAmp,sin(t*29)*.055*shakeAmp);pivot.position.set(sin(t*27+1)*.07*shakeAmp,TABLE+abs(sin(t*19))*.09*shakeAmp,sin(t*21)*.04*shakeAmp);
   // 相机：靠近时视线中心移向小屋
-  keyStep(dt);
+  keyStep(dt);simHorse(dt);
   if(view==='out'){
   if(zoomTo){const o=camera.position.clone().sub(ctl.target),d=o.length(),n=mix(d,zoomTo,1-exp(-dt*2.600));camera.position.copy(ctl.target).addScaledVector(o,n/d);if(abs(n-zoomTo)<.01)zoomTo=null}
   rotK=min(1,rotK+dt/2.2);ctl.autoRotateSpeed=.55*rotK*rotK*(3-2*rotK);ctl.update(dt);
@@ -728,55 +740,62 @@ const frame=(now,force)=>{const J0=performance.now();if(resz){resz=false;size()}
   const d0=camera.position.distanceTo(cW.set(0,0,0));if(d0<R*1.060)camera.position.setLength(R*1.060);          // 镜头不穿过玻璃
   const d=camera.position.distanceTo(ctl.target),fv0=mix(25,FAR(),sstep(2.300,W<Hh?11:5.500,d));if(abs(fv0-camera.fov)>.02)setFov(fv0);if(mate.p?.g.visible)doorStep(dt);else{doorA=doorV=0;doorOpen=false}
   }else if(view==='fly'){flyStep(dt);doorStep(dt)}
-  else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);if(!cine.w&&!vk.e)camB.copy(camera.position);camera.position.copy(camB.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14)));camera.rotation.set(pitch,yaw,sit.r=sit.st===1?sit.r||0:0,'YXZ');cineStep(dt);volCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
+  else{if(gl)glideStep(dt);sitStep(dt);const m=1-exp(-dt*(locked()?26:12));yaw+=(yawT-yaw)*m;pitch+=(pitchT-pitch)*m;doorStep(dt);if(!cine.w&&!vk.e&&!pl.w)camB.copy(camera.position);camera.position.copy(camB.lerp(tmp.copy(eye).setY(eye.y+(calm?0:.0032*sin(stride*46)*min(1,vel.length()*3))),1-exp(-dt*14)*(1-(rk.k||0)**.25)));camera.rotation.set(pitch+rk.cp,yaw,(sit.r=sit.st===1?sit.r||0:0)+rk.cr,'YXZ');cineStep(dt);volCam(dt);plCam(dt);const nr=lz_(eye.z)>.62||!inRoom({x:lx_(eye.x),z:lz_(eye.z)})&&lz_(eye.z)<.3?.011:.004;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix()}if(abs(IFOV()-camera.fov)>.02)setFov(IFOV())}
   simMail(dt);door.rotation.y=doorA;{const[x,z]=hinge();door.position.x=doorIn.position.x=x;door.position.z=doorIn.position.z=z}
   const az=atan2(camera.position.x,camera.position.z);if(view==='out'&&lastA!==null&&dt>0){let da=az-lastA;if(da>PI)da-=2*PI;if(da<-PI)da+=2*PI;const w=da/dt;azV+=(w-azV)*(1-exp(-dt*12));if(abs(w)>1.200)swirl=clamp(swirl+w*dt*.8,-1.200,1.200)}lastA=az;
   key1.position.set(sin(az-.65)*6,4,cos(az-.65)*6);
-  /*PIN*/scene.updateMatrixWorld();camera.updateMatrixWorld();
-  simSnow(dt,t);simSled(dt,t);simSmoke(t);
+  const fzW=!frz.off&&view==='in'&&dia.st>1&&dia.u>.27,fzK=rtA.width+'/'+rtA.height+'/'+camera.fov+'/'+camera.aspect,fz=fzW&&frz.key===fzK;if(!fzW)frz.key='';
+  /*PIN*/if(!fz)scene.updateMatrixWorld();camera.updateMatrixWorld();
+  if(!fz){simSnow(dt,t);simSled(dt,t);simSmoke(t)}
   star.rotation.y=t*.7;starGlow.material.opacity=.42+.12*sin(t*2.300);if(playing)key.rotation.z-=dt*1.300;
-  const fl=1+.07*sin(t*9)+.05*sin(t*15.300);porch.intensity=.42*fl;const fk=.82+.16*sin(t*8.3)*sin(t*3.1)+.12*sin(t*17.7+1)+.06*sin(t*29);fireL.intensity=.13*fk;boxL.intensity=.012*fk;if(view!=='out')fireL.position.set(.42+.004*sin(t*11),FY+.075+.004*sin(t*7.300),-.137);
-  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simPals(dt,t);simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
+  const fl=1+.07*sin(t*9)+.05*sin(t*15.300);porch.intensity=.42*fl;let fk=.82+.16*sin(t*8.3)*sin(t*3.1)+.12*sin(t*17.7+1)+.06*sin(t*29);frz.m=fz?dia.st===4?1-sstep(.29,.80,dia.u):0:max(0,frz.m-dt/.8);if(!fz&&fzW)frz.fk=fk;fk=mix(fk,frz.fk,frz.m);   // 接回去的时候火光从底图那一刻的亮度慢慢接上，不会闪一下
+ fireL.intensity=.13*fk;boxL.intensity=.012*fk;if(view!=='out')fireL.position.set(.42+.004*sin(t*11),FY+.075+.004*sin(t*7.300),-.137);
+  doorIn.rotation.copy(door.rotation);pend.rotation.z=.088*sin(t*4.43);simClock();simPals(dt,t);if(!fz)simCloth(dt,view==='in');if(view!=='out'){simSwap(dt,t);simDisc(dt,t);simVol(dt,t);simDiary(dt,t);simPlay(dt,t);simSit(dt);simPick(dt,t)}else if(disc.bus)simDisc(dt,t);simFire();
   for(const q of yfurs){let d=9;for(const c of q.near??=[...nearOf(q)])d=min(d,camera.position.distanceTo(c));q.visible=view!=='out'&&d<1.05}
-  simPeng(t);bakeAur();simWorld(t);if(view==='in'&&lz_(eye.z)<1)simCat(dt,t);for(const q of furs)q.visible=view==='in'&&lz_(eye.z)<1&&lz_(eye.z)>-.4;
+  if(!fz){simPeng(t);bakeAur();simWorld(t);if(view==='in'&&lz_(eye.z)<1)simCat(dt,t)}for(const q of furs)q.visible=view==='in'&&lz_(eye.z)<1&&lz_(eye.z)>-.4;
   for(let i=0;i<train.length;i++){const a=t*.42-i*.176,g=train[i];g.position.set(train.X[0]+cos(a)*train.r,FY+.002,train.X[1]+sin(a)*train.r);g.rotation.y=-a}
   win.intensity=.36*(2-fl);const md=bulbU.mode.value;treeL.color.setHSL(md===1?.09:md===2?(t*.08)%1:.08+.05*sin(t*.9),md===1?.9:.75,.65);
   {const v=view!=='in'||rimSeen();table.visible=deck.visible=v;for(const o of ped)o.visible=v}
   // 渲染
-  tick++;moonStep();
+  tick++;if(!fz){moonStep();
   renderer.info.reset();roofPlane.set(V(0,1,1.1053).normalize(),0);roofPlane.constant=-(.868/hypot(1,1.1053));roofPlane.applyMatrix4(tmpM.multiplyMatrices(globe.matrixWorld,HM));
   renderer.setRenderTarget(rtA);renderer.autoClear=false;renderer.clear();
   roomRoot.matrix.copy(globe.matrixWorld);roomRoot.matrixWorldNeedsUpdate=true;
   // 看不见的那一半不画：人在屋里又没看向门窗，就不画外面；在外面又没对着门窗，就不画屋里
   const see=/*FULL*/openSeen(),inH=inRoom(lqS.copy(camera.position).applyMatrix4(HI)),dI=inH||see||tick<6,dO=!inH||see||tick<6,near=view==='fly'||lqS.z<.9&&lqS.z>-.6&&abs(lqS.x)<1;
   if(shIn!==inH){shIn=inH;for(const o of veil)o.visible=!inH;for(const o of shell)o.renderOrder=inH?30:-30}
-  const mU=renderer.shadowMap.needsUpdate,fU=dI&&(tick<4||view!=='out'&&tick%(near?TIERS[qual.i].fi:max(12,TIERS[qual.i].fi))===1);
+  const mU=renderer.shadowMap.needsUpdate,fU=dI&&(tick<4||view!=='out'&&tick%(near?tierQ().fi:max(12,tierQ().fi))===1);
   if(tick>6){viaIn??=viaOf(inner);viaEx??=viaOf(scene);const on=viaOn;if(on)viaSet();if(dI)viaHide(viaIn,on&&!inH);if(dO)viaHide(viaEx,on&&inH)}
+  if(fzW){frzWarm();bookG.visible=false}
   if(dO){mirror();renderer.setRenderTarget(rtA)}
   if(dI){if(fU)fireL.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=fU;const one=dO&&!fU;const ms=rtA.samples;if(one)rtA.samples=0;renderer.render(inner,camera);if(one)rtA.samples=ms}     // 后面还要接着画时，先不做抗锯齿合并，省一次整屏拷贝
   if(dO){renderer.shadowMap.needsUpdate=mU;renderer.render(scene,camera)}
   if(PG.visible){renderer.setRenderTarget(rtA);renderer.shadowMap.needsUpdate=false;fgRoot.matrix.copy(room.matrixWorld);fgRoot.matrixWorldNeedsUpdate=true;renderer.render(fgScene,camera)}                    // 透明面板最后画，不会被窗外的景盖住
   const g=glass.uniforms;g.VP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);g.iVP.value.copy(g.VP.value).invert();g.view.value.setFromMatrix4(camera.matrixWorldInverse);g.cam.value.copy(camera.position);globe.getWorldPosition(g.C.value);g.glow.value.set(.1,G0+.3,.5);g.px.value=2*Math.tan(camera.fov*PI/360)/rtA.height;
   fsq.material=glass;renderer.setRenderTarget(rtB);fsq.render(renderer);
+  if(fzW){bookG.visible=true;frzCopy(rtB,frz.rt);frz.key=fzK}}
+  if(fzW)frzBook();
   bloom.render(renderer,null,rtB,dt,false);
   fsq.material=fin;renderer.setRenderTarget(null);fsq.render(renderer);
-  gvn.j=(performance.now()-J0)/1000;if(!document.hidden&&t>1&&!force&&!forceD)govern(now,raw);
+  gvn.j=(performance.now()-J0)/1000;if(fzW){gvn.n=gvn.s=gvn.js=0;gvn.hold=now+600}else if(!document.hidden&&t>1&&!force&&!forceD)govern(now,raw);
 };
 /* 开场准备：后台生成简化模型，同时让显卡驱动并行编译所有着色器；都好了再把院子和屋里各画一遍，之后走到哪里都不会顿一下 */
 {const msg='正在打磨细节…';await step(90,msg);renderer.debug.checkShaderErrors=false;const bar=$('bar');let pa=0,pb=0;const show=()=>{bar.style.transform=`scaleX(${(.9+.07*(pa*.5+pb*.5)).toFixed(3)})`};
  const seeAll=[...furs,...yfurs,...pfurs],prep=async()=>{const all=[];// 对方的玩偶屋里屋外都会出现，两边的着色器都先编好
- for(const h of[yardP,room]){for(const p of pals)h.add(p.g);if(h===yardP){all.push(renderer.compileAsync(scene,camera))}}renderer.setRenderTarget(rtA);renderer.shadowMap.needsUpdate=true;all.push(renderer.compileAsync(inner,camera),renderer.compileAsync(scene,camera),renderer.compileAsync(fgScene,camera));renderer.setRenderTarget(rtB);const q=m=>{const o=new T.Mesh(new T.PlaneGeometry(2,2),m),s=new T.Scene();s.add(o);return renderer.compileAsync(s,camera)};all.push(q(glass));renderer.setRenderTarget(null);all.push(q(fin));let k=0;await Promise.all(all.map(p=>p.then(()=>{pb=++k/all.length;show()})))};
+ for(const h of[yardP,room]){for(const p of pals)h.add(p.g);if(h===yardP){all.push(renderer.compileAsync(scene,camera))}}renderer.setRenderTarget(rtA);renderer.shadowMap.needsUpdate=true;all.push(renderer.compileAsync(inner,camera),renderer.compileAsync(scene,camera),renderer.compileAsync(fgScene,camera));renderer.setRenderTarget(rtB);const q=m=>{const o=new T.Mesh(new T.PlaneGeometry(2,2),m),s=new T.Scene();s.add(o);return renderer.compileAsync(s,camera)};all.push(q(glass),q(cpy));renderer.setRenderTarget(null);all.push(q(fin));let k=0;await Promise.all(all.map(p=>p.then(()=>{pb=++k/all.length;show()})))};
  try{wire();fireLoad().catch(()=>{});if(AC.state==='running')AC.suspend()}catch(e){}
- await Promise.all([lodRun(x=>{pa=x;show()}),prep()]);
+ await Promise.all([Promise.race([document.fonts?.load('20px DiaryXing','/*DXP*/').catch(()=>{}),new Promise(r=>setTimeout(r,4e3))]),lodRun(x=>{pa=x;show()}),prep()]);
  await step(97,'马上就好…');const keep=[camera.position.clone(),camera.quaternion.clone(),camera.fov,camera.near,skyIn.value,ctl.autoRotate],pose=(p,l)=>{eye.copy(HW(...p));camera.position.copy(eye);const d=HW(...l).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(IFOV())};
  // 画一遍并等显卡真正画完；顺便按这台电脑的速度挑好起步档位
  const px=new Uint16Array(4),sync=()=>renderer.readRenderTargetPixels(rtB,0,0,1,1,px),shot=()=>{frame(prev,true);sync()};
  const gauge=async z=>{qual.zone=z;qual.i=0;LOD.eps=TIERS[0].eps;size();shot();shot();let f=0,j=0;for(let i=0;i<4;i++){const a=performance.now();frame(prev,true);j+=(performance.now()-a)/4;sync();f+=(performance.now()-a)/4}if(j>14)qual.lite=1;qual.js={...qual.js,[z]:+j.toFixed(1)};if(j>f*.6)f=(f-j)*1.5;qual.ms={...qual.ms,[z]:+f.toFixed(1)};qual.by[z]=qual.i=f<19?0:f<24?1:f<30?2:f<38?3:f<55?4:f<90?5:6;LOD.eps=TIERS[qual.i].eps};
- for(const q of seeAll)q.frustumCulled=false;view='in';skyIn.value=1;ctl.enabled=false;pose([SEE[0]*0-.015,.335,.195],SEE);mateWarm([.10,.02]);shot();shot();mateWarm(null);await step(97.5);for(const q of seeAll)q.frustumCulled=true;await gauge('room');pose([lx_(.2),(floorY(lx_(.2),lz_(1.45))+EYE),lz_(1.45)],[.15,.3,.42]);mateWarm([.14,.95]);for(let i=0;i<4;i++)shot();mateWarm(null);await gauge('yard');
+ // 背对着镜头的也要画到（日记本的封面就漏过，第一次转过去会顿一下），所以这几遍不按视野裁剪
+ const all_=[];for(const r of[globe,inner])r.traverse(o=>{if(o.frustumCulled&&!seeAll.includes(o)&&!all_.includes(o))all_.push(o)});const wide=on=>{for(const q of[...seeAll,...all_])q.frustumCulled=!on;viaIn=viaEx=null};
+ wide(true);view='in';skyIn.value=1;ctl.enabled=false;pose([SEE[0]*0-.015,.335,.195],SEE);mateWarm([.10,.02]);shot();shot();mateWarm(null);await step(97.5);wide(false);await gauge('room');pose([lx_(.2),(floorY(lx_(.2),lz_(1.45))+EYE),lz_(1.45)],[.15,.3,.42]);mateWarm([.14,.95]);wide(true);for(let i=0;i<4;i++)shot();wide(false);mateWarm(null);await gauge('yard');
  // 飞进来的一路上也各画一遍，沿途第一次出现的东西先送进显卡
  for(const u of[.2,.35,.48,.6,.7,.8,.9,.97]){view='fly';fly={u,d:0,s:HOMEV(),c:MID.clone()};flyStep(9);shot()}fly=null;glass.uniforms.kG.value=1;
- view='out';ctl.enabled=true;camera.position.copy(keep[0]);camera.quaternion.copy(keep[1]);camera.near=keep[3];skyIn.value=keep[4];setFov(keep[2]);await gauge('out');fade=0;tick=0;size()}
+ view='out';ctl.enabled=true;camera.position.copy(keep[0]);camera.quaternion.copy(keep[1]);camera.near=keep[3];skyIn.value=keep[4];setFov(keep[2]);await gauge('out');qual.auto={...qual.by};clrLoad();fade=0;tick=0;size();shot()}
 say2({t:'ready'});frame(performance.now());$('bar').style.transform='none';$('load').classList.add('off');prev=performance.now();
 renderer.setAnimationLoop(frame);
-window.__globe={setDoor:a=>{doorA=a},palAt,eye_:eye,palBump,doorStep,simPals,leafAt,pvars:()=>({doorA,doorOpen,doorDir,view}),mate,onMate,here,palSpot,palWait,palIn,palPath,yardP,mTag,palMe,palFoot,doors:[door,doorIn],occD,pals,palStep,palWalk,palSeat,palHop,PSEAT,palRoom,palNear,palC,palG,PIN_,PEX,PDOOR,palPlan,palLeaf,palGet,palFloor,dia,dStart,dClose,flipTo,bookG,setLines,onDiary,dT,mg,mGlyph,mEnc,mDec,mDense,mBounds,pjs,pjPoke,SPN,slotIn,slvFly,atHome,DG,draw,fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
+window.__globe={pl,plGo,plEnd,rk,rkE,rkPose,sMeow,splatMe,throwAt:(f,d)=>throwBall(V(...f),V(...d).normalize(),true),horse,horseR,FLOORS,sBalls,throwBall,hearts,VX,vxAt,splats,danceNow,DANCES,dPick,dn,clrSet,get playing(){return playing},setDoor:a=>{doorA=a},palAt,eye_:eye,palBump,doorStep,simPals,leafAt,pvars:()=>({doorA,doorOpen,doorDir,view}),mate,onMate,here,palSpot,palWait,palIn,palPath,yardP,mTag,palMe,palFoot,doors:[door,doorIn],occD,pals,palStep,palWalk,palSeat,palHop,PSEAT,palRoom,palNear,palC,palG,PIN_,PEX,PDOOR,palPlan,palLeaf,palGet,palFloor,dia,dStart,dClose,flipTo,bookG,setLines,onDiary,dT,mg,frz,mEnc,mDec,mDense,mBounds,pjs,pjPoke,SPN,slotIn,slvFly,atHome,DG,draw,fire,vk,volOpen,volClose,volG,SW,cine,discs,discPick,HM,HI,camera,DG,mail,pk,sit,lib,SEATS,SONGS,sitGo,sitUp,pkOpen,pkClose,onHost,goList,goRow,pkPlay,PG,get view(){return view},get gl(){return gl},disc,discGo,notes,tarm,platter,get AC(){return AC},get out_(){return out},mStart,mClose,mSkip,MSTAND,MB,get cat(){return catA},set via(v){viaOn=v},scene,skyIn,SD,occD,floorY,held,roam,trail,step1,tapYard,START,get st(){const q=camera.position.clone().applyMatrix4(HI);return{x:+q.x.toFixed(3),y:+q.y.toFixed(3),z:+q.z.toFixed(3),yaw,door:+doorA.toFixed(2),gl:!!gl,view}},turnTo(y,p=0){yaw=yawT=y;pitch=pitchT=p},visit,IN,HI,get gl(){return gl},train,goIn,goOut,get view(){return view},put(x,y,z,a,b){view='in';skyIn.value=1;ctl.enabled=false;fly=null;camera.near=.004;eye.copy(HW(x,y,z));camera.position.copy(eye);const d=HW(...a).sub(eye).normalize();yaw=yawT=atan2(-d.x,-d.z);pitch=pitchT=Math.asin(d.y);setFov(b||IFOV())},inner,chanL,frame,camera,ctl,shake,renderer,size,set dpr(v){forceD=v;size()},qual,gvn,TIERS,setTier,LOD,get scale(){return rtA.width+'/'+canvas.width},get dpr(){return dpr},skip(s){for(let i=0;i<s*30;i++){uTime.value+=1/30;simSnow(1/30,uTime.value);simSled(1/30,uTime.value)}}};
 })().catch(e=>{console.error(e);document.getElementById('msg').textContent='加载时出错：'+e.message});

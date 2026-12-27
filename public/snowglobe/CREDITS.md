@@ -3,10 +3,12 @@
 - three.js 0.170，MIT
 - meshoptimizer，MIT
 - Playball（底座与日期的字形），SIL OFL 1.1，© 2011 The Playball Project Authors
-- 霞鹜文楷 LXGW WenKai、志莽行书 Zhi Mang Xing（信里的字，只含用到的字），SIL OFL 1.1，全文见源码 `snowglobe/src/fonts/`
+- 霞鹜文楷 LXGW WenKai（信里的字，只含用到的字）、志莽行书 Zhi Mang Xing（信的标题、日记本里的字），SIL OFL 1.1，全文见源码 `snowglobe/src/fonts/`
 
 小屋老唱片里的曲子都是传统圣诞歌，由页面实时合成。
 壁炉的火声剪自 pater.marek.op 的《Fire crackles in the fireplace》（https://freesound.org/people/pater.marek.op/sounds/545637/），CC0 1.0。
+
+猫的喵声是 Breviceps 的《Cute Kitten Meow》（https://freesound.org/people/Breviceps/sounds/448084/），CC0 1.0。
 
 ## three.js
 

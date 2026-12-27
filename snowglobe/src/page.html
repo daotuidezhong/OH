@@ -22,17 +22,20 @@ button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6
 button:hover{background:rgba(233,184,87,.14)}
 button[aria-pressed=true]{color:#ffcf70;background:rgba(233,184,87,.16)}
 button:focus-visible{outline:2px solid #ffcf70;outline-offset:1px}
+#clrm{position:fixed;z-index:3;width:252px;max-width:calc(100vw - 16px);padding:6px;border-radius:16px;background:rgba(9,20,17,.88);border:1px solid rgba(233,184,87,.28);display:grid;gap:2px}
+#clrm button{height:44px;justify-content:space-between;gap:14px;font-size:15px}#clrm b{font-weight:500}#clrm span{font-size:13px;color:#c9bd9f}#clrm button[aria-checked=true]{color:#ffcf70;background:rgba(233,184,87,.16)}
+.read #clrm{display:none}
 #act{display:flex;gap:2px}
-.in #shake,.in #spin{display:none}
+.in #shake,.in #spin,body:not(.in) #dance,body:not(.in) #toss{display:none}
 .ping{position:fixed;width:56px;height:56px;margin:-28px;border-radius:50%;border:2px solid #ffcf70;pointer-events:none;z-index:1}
 #tip{position:fixed;left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 16px;border-radius:99px;background:rgba(8,20,24,.62);top:max(22px,env(safe-area-inset-top));text-align:center;font-size:14px;color:#f3e6c6;pointer-events:none;transition:opacity 1s;z-index:2;text-shadow:0 1px 6px #000}
 #tip.off{opacity:0}
 @media(max-width:980px){#act button{padding:0 9px}#act svg{display:none}#act .ic svg{display:block}}
-@media(max-width:760px){#tip{white-space:normal;width:max-content;max-width:calc(100vw - 32px);border-radius:18px}nav{padding:4px;width:min(440px,calc(100vw - 16px))}#act{gap:0;flex:1}#act button{flex:1 1 auto;min-width:36px;padding:0 3px;justify-content:center}#act button{flex-direction:column;gap:2px;height:52px;font-size:13px}#act svg{display:block}}
+@media(max-width:760px){.in #zin,.in #zout{display:none}#tip{white-space:normal;width:max-content;max-width:calc(100vw - 32px);border-radius:18px}nav{padding:4px;width:min(440px,calc(100vw - 16px))}#act{gap:0;flex:1}#act button{flex:1 1 auto;min-width:36px;padding:0 3px;justify-content:center}#act button{flex-direction:column;gap:2px;height:52px;font-size:13px}#act svg{display:block}}
 /*MAILCSS*/</style>
 </head>
 <body>
-<canvas id="c" tabindex="0" role="img" aria-label="3D 圣诞水晶球：雪夜里亮着灯的小木屋，底座写着 AC forever。方向键旋转，加减键缩放；走进球里以后用 WASD 走动，碰到房门门会打开，走近信箱按 E 读信，走到沙发空位前按 E 坐下，走近唱片机按 E 选歌：左右换歌单，上下选歌，回车播放；按 F 拧音量旋钮。"></canvas>
+<canvas id="c" tabindex="0" role="img" aria-label="3D 圣诞水晶球：雪夜里亮着灯的小木屋，底座写着 AC forever。方向键旋转，加减键缩放；走进球里以后用 WASD 走动，碰到房门门会打开，走近信箱按 E 读信，走到沙发空位前按 E 坐下，走近唱片机按 E 选歌：左右换歌单，上下选歌，回车播放；按 F 拧音量旋钮；走近木马按 E 骑上去，W 摇快点；按 R 跳舞，数字键 1 到 4 选兔子舞、科目三、小鸡舞、华尔兹，院子里按 F 扔雪球。"></canvas>
 <div id="load"><p id="msg">正在点亮小屋…</p><i><b id="bar"></b></i></div>
 <div id="tip">拖动旋转，放大细看，双击摇一摇</div>
 <!--MAIL-->
@@ -41,15 +44,25 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:1px}
 <button id="home" type="button"><svg viewBox="0 0 24 24"><path d="M9 6 3.500 12 9 18M4 12h16"/></svg>回 OH</button>
 <button id="shake" type="button"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></svg>摇一摇</button>
 <button id="enter" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3.500 11 12 4l8.500 7M6 9.500V20h12V9.500M10 20v-6h4v6"/></svg><span id="ename">走进去</span></button>
+<button id="dance" type="button" aria-pressed="false" title="R，或数字键 1 到 4"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.500" r="2"/><path d="M12.500 8.500 11 14l3.500 2.500L13 21.500M11 14l-4 6.500M12.500 8.500 7 7.500 5 4M12.500 8.500l4 3.500 3.500-3"/></svg><span id="dname">跳舞</span></button>
+<button id="toss" type="button" title="F" hidden><svg viewBox="0 0 24 24"><circle cx="14" cy="10" r="5.500"/><path d="M3 20.500l4.500-4M3 14.500l3-2M9.500 20.500l1.500-2"/></svg>扔雪球</button>
 <button id="music" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg>八音盒</button>
 <button id="lights" type="button"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v0h-7z"/></svg><span id="lname">彩色灯</span></button>
 <button id="spin" type="button" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500"/></svg>旋转</button>
+<button id="clear" type="button" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg><span id="cname">清晰度</span></button>
 <button id="zout" class="ic" type="button" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
 <button id="zin" class="ic" type="button" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
 </div>
 </nav>
+<div id="clrm" role="menu" aria-label="画面清晰度" hidden>
+<button role="menuitemradio" type="button" data-q="auto"><b>自动</b><span>按电脑快慢自己调</span></button>
+<button role="menuitemradio" type="button" data-q="ultra"><b>最清晰</b><span>显卡好再选</span></button>
+<button role="menuitemradio" type="button" data-q="high"><b>高清</b><span>和屏幕一样清楚</span></button>
+<button role="menuitemradio" type="button" data-q="mid"><b>均衡</b><span>略软一点，更顺</span></button>
+<button role="menuitemradio" type="button" data-q="low"><b>流畅</b><span>卡的时候选</span></button>
+</div>
 <script>/*VENDOR*/</script>
-<script>const GLYPHS=/*GLYPHS*/,DATEG=/*DATEG*/,PHOTOS=/*PHOTOS*/,MESHOPT=/*MESHOPT*/,FIRESND=/*FIRESND*/;</script>
+<script>const GLYPHS=/*GLYPHS*/,DATEG=/*DATEG*/,PHOTOS=/*PHOTOS*/,MESHOPT=/*MESHOPT*/,FIRESND=/*FIRESND*/,MEOWSND=/*MEOWSND*/;</script>
 <script>
 /*SCENE*/
 </script>

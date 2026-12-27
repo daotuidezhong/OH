@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import ts from "typescript";
 import { readSpot } from "../app/study/diary.ts";
+import { readListen } from "../app/study/listen.ts";
 
 // 电视顶上的水晶球：入口、和球里小屋互相传的消息、歌单和自习室一致
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
@@ -12,8 +13,8 @@ const require = createRequire(import.meta.url);
 const source = ts.transpileModule(read("../app/game/SnowGlobe.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const compiled = { exports: {} };
 const music = { canPlayTrack: (item) => Boolean(item.playbackUrl || item.neteaseAccount) };
-new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name === "../study/diary" ? { readSpot } : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
-const { readGlobeMessage, globeLists, globeListId, globeTracks } = compiled.exports;
+new Function("require", "module", "exports", source)((name) => (name === "./music" ? music : name === "../study/diary" ? { readSpot } : name === "../study/listen" ? { readListen } : name.startsWith(".") ? {} : require(name)), compiled, compiled.exports);
+const { readGlobeMessage, globeLists, globeListId, globeTracks, togetherList } = compiled.exports;
 
 const track = (id, extra = {}) => ({ id, name: `歌 ${id}`, artist: "歌手", duration: 1000, cover: "http://p1.music.126.net/a.jpg", playbackUrl: null, playbackCode: null, playbackFee: null, neteaseAccount: true, ...extra });
 const defaults = { id: "17961012548", name: "Deep Focus Mode", trackCount: 1, tracks: [track(1)] };
@@ -31,6 +32,8 @@ test("only well-formed messages from the globe are accepted", () => {
   assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: { x: 10, z: 20, y: 30, p: 0, s: 0, b: 0 } }).at.x, 10);
   assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: null }).at, null);
   assert.equal(readGlobeMessage({ ohGlobe: 1, t: "here", at: { x: "10" } }), null);
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "tune", a: "swap", i: 2, p: 0 }).i, 2);
+  assert.equal(readGlobeMessage({ ohGlobe: 1, t: "tune", a: "swap", i: "2", p: 0 }), null);
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "volume", v: .4, done: false }), { ohGlobe: 1, t: "volume", v: .4, done: false });
   assert.deepEqual(readGlobeMessage({ ohGlobe: 1, t: "write", text: "今天下雪了", done: true }), { ohGlobe: 1, t: "write", text: "今天下雪了", done: true });
   for (const bad of [null, "play", { t: "close" }, { ohGlobe: 1, t: "logout" }, { ohGlobe: 1, t: "play", list: "12", id: "7" }, { ohGlobe: 1, t: "play", id: 7 },
@@ -46,6 +49,12 @@ test("the globe lists the default record and every account playlist, like the st
   assert.equal(globeListId({ ...defaults, id: "5" }, defaults), "5");
   assert.equal(globeListId({ ...defaults, id: "search:雪:0" }, defaults), "search");
   assert.equal(globeListId(null, defaults), "");
+});
+
+test("a song the other person put on gets its own record, so I can stop it too", () => {
+  assert.equal(togetherList(defaults, track(1)), null);
+  assert.equal(togetherList(defaults, null), null);
+  assert.deepEqual(togetherList(defaults, track(9)), { id: "now:9", name: "和 TA 一起听", count: 1, cover: "https://p1.music.126.net/a.jpg" });
 });
 
 test("covers go out over https and unplayable songs are marked", () => {

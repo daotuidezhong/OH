@@ -266,6 +266,8 @@ test("a lost position is sent again, and a person who leaves disappears", async 
 test("positions outside the house and garden are ignored", () => {
   assert.deepEqual(readSpot(spot(5)), spot(5));
   for (const bad of [null, 3, {}, spot(5000), spot(1.5), spot(5, { s: 9 }), spot(5, { y: -1 }), spot("5")]) assert.equal(readSpot(bad), null);
+  assert.deepEqual(readSpot(spot(5, { e: 3, n: 12 })), spot(5, { e: 3, n: 12 }));
+  assert.deepEqual(readSpot(spot(5, { e: 99, n: -1 })), spot(5));
   assert.deepEqual(readFrame(JSON.stringify({ t: "at", a: null })), { t: "at", a: null });
   assert.equal(readFrame(JSON.stringify({ t: "at", a: { x: 1 } })), null);
   assert.equal(readFrame(JSON.stringify({ t: "at" })), null);

@@ -19,12 +19,14 @@ const slvFly=(d,u)=>{const h=d.home,f=V(h.x,h.y,.0560),r=clamp((.0560-h.x)/.09),
 /* 每次随机从柜子里抽一张：不和上几次重样，也不紧挨着刚空出来的那格 */
 const drawn=[];const draw=d=>{const o=discs[1-discs.indexOf(d)],far=(q,g)=>drawn.every(i=>abs(SPN[i].x-q.x)>g)&&(o.s<0||abs(SPN[o.s].x-q.x)>.009),side=Math.random()<.5?-1:1;let L=[];for(const g of[.008,.003,0]){L=SPN.map((q,i)=>i).filter(i=>i!==d.s&&i!==o.s&&far(SPN[i],g));if(L.length>5)break}const S=L.filter(i=>SPN[i].x*side>0);if(S.length)L=S;const i=L[floor(Math.random()*L.length)];slotIn(d,i);atHome(d);drawn.push(i);if(drawn.length>4)drawn.shift()};
 for(const d of discs)draw(d);grow(discs[0],1);atRest(discs[0]);
-const discPick=j=>{touch();if(disc.on){disc.on=false;clearInterval(dtm);disc.bus?.off();disc.bus=null}boxOff();disc.pend=j.id?{...j,sent:false}:{local:1};disc.ext=null;if(j.local!==undefined)say2({t:'sound',on:true});say2({t:'cue',id:j.id||0});wake().catch(()=>{});
-  cineOn();const o=discs[1-SW.cur];if(SW.on&&SW.t<2.2){SW.job=j;dress(o,j.key,j.name,j.by,j.cover);return}if(SW.on){SW.next=j;return}draw(o);SW.on=true;SW.t=-1;SW.w=0;SW.job=j;dress(o,j.key,j.name,j.by,j.cover)};
+/* 一起听：对方换唱片时，这边的唱片机也自己换（remote），镜头不跟过去，也不再告诉 OH 一遍 */
+const extNow=()=>{const X=lib.track;disc.ext=X?{...X,playing:lib.playing,loading:lib.loading,pos:disc.ext?.id===X.id?disc.ext.pos:0,dur:disc.ext?.id===X.id&&disc.ext.dur||X.duration/1000}:null};
+const discPick=j=>{touch();disc.halt=false;if(j.local!==undefined){disc.mine=!j.remote;disc.from=null;if(!j.remote)say2({t:'tune',a:'swap',i:j.local,p:0})}if(disc.on){disc.on=false;clearInterval(dtm);disc.bus?.off();disc.bus=null}boxOff();disc.pend=j.id?{...j,sent:false}:{local:1};disc.ext=null;if(j.local!==undefined)say2({t:'sound',on:true});if(!j.remote||j.local!==undefined)say2({t:'cue',id:j.id||0});wake().catch(()=>{});
+  if(!j.remote)cineOn();const o=discs[1-SW.cur];if(SW.on&&SW.t<2.2){SW.job=j;dress(o,j.key,j.name,j.by,j.cover);return}if(SW.on){SW.next=j;return}draw(o);SW.on=true;SW.t=-1;SW.w=0;SW.job=j;dress(o,j.key,j.name,j.by,j.cover)};
 const swDone=()=>{const j=SW.job;SW.cur=1-SW.cur;SW.on=false;SW.job=null;if(SW.next){const n=SW.next;SW.next=null;return discPick(n)}
-  if(j.local!==undefined){disc.pend=null;discPlay(j.local)}else{disc.ext={id:j.id,name:j.name,artist:j.by,cover:j.cover,playing:false,loading:true,pos:0,dur:j.dur};disc.b=0}};
+  if(j.local!==undefined){disc.pend=null;if(disc.halt){disc.halt=false;say2({t:'sound',on:false});return}discPlay(j.local)}else{disc.ext={id:j.id,name:j.name,artist:j.by,cover:j.cover,playing:false,loading:true,pos:0,dur:j.dur};disc.b=0}};
 const simSwap=(dt,t)=>{if(drs.length)drs.shift()();const a=discs[SW.cur],b=discs[1-SW.cur],y=platter.rotation.y;
-  if(!SW.on){a.rec.position.copy(CTR);a.rec.quaternion.setFromAxisAngle(V(0,1,0),y);if(disc.pend?.sent&&t-disc.pend.at>14)disc.pend=disc.ext=null;return}
+  if(!SW.on){a.rec.position.copy(CTR);a.rec.quaternion.setFromAxisAngle(V(0,1,0),y);if(disc.pend?.sent&&t-disc.pend.at>14){const r=disc.pend.remote;disc.pend=disc.ext=null;if(r)extNow()}return}
   if(SW.t<0){SW.w+=dt;a.rec.position.copy(CTR);a.rec.quaternion.setFromAxisAngle(V(0,1,0),y);if(abs(disc.a-ARM0)<.05&&disc.w<.30||SW.w>5)SW.t=0;return}
   SW.t+=dt*(calm?40:1);const q=SW.t;
   // 前一个动作快收住时后一个已经起手，一气呵成

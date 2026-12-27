@@ -1,16 +1,17 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { StudyBridge } from "../study/StudyRoom";
 import type { StudyConfig } from "../study/protocol";
+import type { ListenFrame } from "../study/listen";
 import { createDiaryLink, diaryLines, DIARY_STORAGE_KEY, eraseLine, normalizeBook, readLines, readShelf, shelfCode, writeHand, writeLine, type DiaryBook, type GlobeSpot } from "../study/diary";
 
 export type DiaryStorage = { load: (key: string) => string | null; save: (key: string, value: string) => void };
-type Options = { active: boolean; bridge?: StudyBridge; storage: DiaryStorage; post: (message: Record<string, unknown>) => void };
+type Options = { active: boolean; bridge?: StudyBridge; storage: DiaryStorage; post: (message: Record<string, unknown>) => void; /** 一起听也走这条线 */ listen: { peer: (lead: boolean) => void; gone: () => void; handle: (frame: ListenFrame) => void } };
 
 /** 进球以后先让画面顺下来，再去连对方 */
 const CONNECT_AFTER_MS = 3500;
 
 /** 书架上的日记本：存在这台电脑上，两个人都在水晶球里时实时同步；两个人走到哪也走同一条加密的线 */
-export function useGlobeDiary({ active, bridge, storage, post }: Options) {
+export function useGlobeDiary({ active, bridge, storage, post, listen }: Options) {
   const config = useRef<StudyConfig | null>(null);
   const book = useRef<DiaryBook | null>(null);
   const link = useRef<ReturnType<typeof createDiaryLink> | null>(null);
@@ -49,8 +50,11 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
     onPen: (text, open) => post({ t: "pen", text, open }),
     onHand: (from, count, strokes) => post({ t: "hand", from, count, s: strokes }),
     onSpot: (at) => post({ t: "mate", at }),
+    onListen: (frame) => listen.handle(frame),
+    onPeer: () => listen.peer(config.current?.role === "master"),
+    onGone: () => listen.gone(),
   }));
-  const hide = useEffectEvent(() => post({ t: "mate", at: null }));
+  const hide = useEffectEvent(() => { post({ t: "mate", at: null }); listen.gone(); });
   const update = useEffectEvent((next: string) => setLink(next));
 
   useEffect(() => {
@@ -85,6 +89,7 @@ export function useGlobeDiary({ active, bridge, storage, post }: Options) {
   return {
     /** 我走到哪了 */
     here(at: GlobeSpot | null) { spot.current = at; link.current?.at(at); },
+    listen(frame: ListenFrame) { link.current?.listen(frame); },
     /** 球里写字：done 是写完一句 */
     write(text: string, done: boolean) {
       if (!book.current) return;

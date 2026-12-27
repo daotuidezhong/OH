@@ -26,7 +26,7 @@ const garment=(s,mat)=>{
   // 裤子夹在衣身里：每个点对着衣身哪一列、哪一行
   const LG=[];for(const b of TB_.slice(3))for(let j=0;j<b.nv;j++)for(let i=0;i<b.nu;i++){const q=b.o+j*b.nu+i,y=D0[q*3+1];if(y<-HEM)continue;const r=min(21,round(2+(((-.014-y)/(HEM-.014)))*19));let e=1e9,c=0;for(let u=12;u<33;u++){const d=abs(D0[(r*44+u)*3]-D0[q*3]);if(d<e){e=d;c=u}}LG.push([q,r*44+c,r*44+(22-c+44)%44,j===0])}
   const SR2=Array.from({length:14},(_,j)=>clamp(2+round((-(D0[(TB_[1].o+j*16)*3+1]+D0[(TB_[1].o+j*16+8)*3+1])/2-.014)/(HEM-.014)*19),2,21));
-  const G={hk:[mF.elements[8],mF.elements[10],mF.elements[12]*mF.elements[8]+mF.elements[14]*mF.elements[10]+.0175],s,mF,iF,X,O,VX,W,N,t:0,still:0,on:true,hy:0,hp:0,vy:0,vp:0,c:V(9,9,9),pc:V(9,9,9),poke:null,n:0};
+  const G={hk:[mF.elements[8],mF.elements[10],mF.elements[12]*mF.elements[8]+mF.elements[14]*mF.elements[10]+.0175],s,mF,iF,X,O,VX,W,N,t:0,qt:0,still:0,on:true,hy:0,hp:0,vy:0,vp:0,c:V(9,9,9),pc:V(9,9,9),poke:null,n:0};
   /* 细网格 */
   const FP=new Float32Array(FN*3),FNm=new Float32Array(FN*3),FT=new Float32Array(FN*3),rp=new Float32Array(FN*3);
   const fine=()=>{for(const b of TB_){const{nu,nv,mu,mv,o,fo}=b,st=mu+1;for(let j=0;j<nv;j++)for(let i=0;i<nu;i++)for(let c=0;c<3;c++){const q=i=>X[(o+j*nu+(i+nu)%nu)*3+c],r=(fo+j*2*st+i*2)*3+c;FP[r]=q(i);FP[r+3]=(9*(q(i)+q(i+1))-q(i-1)-q(i+2))/16}
@@ -72,13 +72,15 @@ const garment=(s,mat)=>{
   /* 人和戳它的手指，换到这件衣服自己的方向里 */
   const po=V(RACK[0],0,RACK[1]).applyMatrix4(iF),wl=[[V(1,0,0),-.577],[V(0,0,-1),-.340]].map(([n,d])=>{const m=n.clone().transformDirection(iF);return[m.x,m.z,d-(n.x*mF.elements[12]+n.z*mF.elements[14])]}),ra=atan2(s*PJ[0],PJ[1]),rx=[s*cos(ra),s*sin(ra),PJ[0]],rz=[-sin(ra),cos(ra),PJ[1]];
   const BR=.0245;                                                                        // 人有多粗
-  G.step=(dt)=>{const h=dt/CLS,dm=exp(-1.9*h),c=G.c,pc=G.pc,moved=c.x<8&&pc.x<8,ph=G.poke;
+  /* qt：多久没人碰了。刚碰过时布自由地晃；安静下来以后阻力慢慢变大，最后每一步的动静一点点收到零，平平地停住，不会一直细细地抖 */
+  const XS=new Float32Array(N*3),LD=new Float32Array(N*3),GN=new Float32Array(N).fill(1);
+  G.step=(dt)=>{const q0=sstep(.15,1.3,G.qt),wq=1-sstep(.7,2.4,G.qt),h=dt/CLS,dm=exp(-(1.9+16*q0)*h),rb=.55*(1-sstep(0,.25,G.qt)),c=G.c,pc=G.pc,moved=c.x<8&&pc.x<8,ph=G.poke,hy0=G.hy,hp0=G.hp;XS.set(X);
     let fz=0,fx=0;for(let i=176;i<440;i++){fz+=X[i*3+2];fx+=X[i*3+2]*X[i*3]}fz/=264;fx/=264;
     // 衣架像个小摆：布被推，衣架也跟着转、跟着晃
     G.vy+=((-fx*3.4e4-G.hy*0)*1-(G.hy)*34-G.vy*3.2)*dt;G.vp+=(-(fz-sin(G.hp)*-.07)*520-G.hp*60-G.vp*3.6)*dt;G.hy+=G.vy*dt;G.hp+=G.vp*dt;
     // 身体顶到衣架横杆，衣架就绕着挂钩往后让
     if(c.x<8&&c.y>-.075){const cp=cos(G.hp),L=.043*cp,cx=cos(G.hy),sx=sin(G.hy),z0=-.043*sin(G.hp),bx=z0*sx,bz=z0*cx,u=clamp((c.x-bx)*cx-(c.z-bz)*sx,-.026,.026),px=bx+u*cx,pz=bz-u*sx,dx=px-c.x,dz=pz-c.z,l=hypot(dx,dz)||1e-6,e=.0305-l;if(e>0){const k=min(1,dt*22),nz=(dz*cx+dx*sx)/l,w=1/(L*L+u*u);G.hp-=e*nz*L*w*k;G.hy-=e*nz*u*w*k;G.vp*=1-k*.6;G.vy*=1-k*.6}}
-    G.hy=clamp(G.hy,-.50,.50);G.hp=clamp(G.hp,-.50,.50);hg.rotation.set(G.hp,G.hy,0);
+    G.hy=clamp(mix(hy0,G.hy,wq),-.50,.50);G.hp=clamp(mix(hp0,G.hp,wq),-.50,.50);hg.rotation.set(G.hp,G.hy,0);
     const cy=cos(G.hy),sy=sin(G.hy),cp=cos(G.hp),sp=sin(G.hp);
     for(let q=0;q<N;q++)if(!W[q]){const k=q*3,x=D0[k],y=D0[k+1]-HOOK,z=D0[k+2],y1=y*cp-z*sp,z1=y*sp+z*cp;VX[k]=x*cy+z1*sy;VX[k+1]=y1+HOOK;VX[k+2]=-x*sy+z1*cy}
     for(let n=0;n<CLS;n++){const f=(n+1)/CLS,m=1/(CLS-n);
@@ -92,22 +94,26 @@ const garment=(s,mat)=>{
       // 袖子不陷进衣身
       for(const t of[1,2]){const b=TB_[t],g=t===1?-1:1,sd=t===1?33:11,gx=g*cy,gz=-g*sy;for(let j=2;j<14;j++){const r=SR2[j],e=(r*44+sd)*3,al=.0085*(1-sstep(1,7,j))-.0007;let sx=0;for(let i=0;i<16;i++){const k=(b.o+j*16+i)*3,u=(X[e]-X[k])*gx+(X[e+2]-X[k+2])*gz-al;if(u>0){X[k]+=gx*u*.8;X[k+2]+=gz*u*.8;sx+=u}}sx*=.02;X[e]-=gx*sx;X[e+2]-=gz*sx}}
       const bx=moved?mix(pc.x,c.x,f):c.x,by=c.y,bz=moved?mix(pc.z,c.z,f):c.z,hit=c.x<8;
-      for(let q=0,k=0;q<N;q++,k+=3){if(!W[q])continue;let x=X[k],y=X[k+1],z=X[k+2];
-        if(hit){const dx=x-bx,dz=z-bz,dy=max(0,y-by),d2=dx*dx+dz*dz+dy*dy;if(d2<BR*BR&&d2>1e-12){const l=sqrt(d2),e=(BR-l)/l;x+=dx*e;z+=dz*e;y+=dy*e*.3;VX[k+1]=1}}
+      for(let q=0,k=0;q<N;q++,k+=3){if(!W[q])continue;let x=X[k],y=X[k+1],z=X[k+2];const x0=x,y0=y,z0=z;
+        if(hit){const dx=x-bx,dz=z-bz,dy=max(0,y-by),d2=dx*dx+dz*dz+dy*dy;if(d2<BR*BR&&d2>1e-12){const l=sqrt(d2),e=(BR-l)/l;x+=dx*e;z+=dz*e;y+=dy*e*.3}}
         if(ph){const dx=x-ph.x,dy=y-ph.y,dz=z-ph.z,l=sqrt(dx*dx+dy*dy+dz*dz);if(l<ph.r&&l>1e-6){const e=(ph.r-l)/l;x+=dx*e;y+=dy*e;z+=dz*e}}
         {const dx=x-po.x,dz=z-po.z,l=sqrt(dx*dx+dz*dz);if(l<.0062&&l>1e-6){const e=.0062/l;x=po.x+dx*e;z=po.z+dz*e}}
         const u=rx[0]*x+rx[1]*z+rx[2],w=rz[0]*x+rz[1]*z+rz[2],lim=w>.008&&w<.0225&&y>-.075?.0074:.0011;if(u<lim){x+=rx[0]*(lim-u);z+=rx[1]*(lim-u)}
         for(const L of wl){const e=L[2]-(L[0]*x+L[1]*z);if(e>0){x+=L[0]*e;z+=L[1]*e}}
+        // 被身体、墙、柱子顶开的那一段不算速度：布贴上去就贴着，不会弹回来又顶开。贴着的地方还有点摩擦
+        const px=x-x0,py=y-y0,pz=z-z0,pl=px*px+py*py+pz*pz;if(pl>0){const g=1-rb;O[k]+=px*g+(x0-O[k])*.25;O[k+1]+=py*g+(y0-O[k+1])*.25;O[k+2]+=pz*g+(z0-O[k+2])*.25}
         X[k]=x;X[k+1]=y;X[k+2]=z}
       for(let q=0,k=0;q<N;q++,k+=3)if(W[q]){VX[k]=(X[k]-O[k])/h*dm;VX[k+1]=(X[k+1]-O[k+1])/h*dm;VX[k+2]=(X[k+2]-O[k+2])/h*dm}
       }
+    // 某一点上一步往这边、这一步又往回，就是在来回抖：把它的步子压小；顺着一个方向走的慢慢放开
+    for(let q=0,k=0;q<N;q++,k+=3){const x=X[k]-XS[k],y=X[k+1]-XS[k+1],z=X[k+2]-XS[k+2],d=x*LD[k]+y*LD[k+1]+z*LD[k+2];let g=GN[q];g=d<0?max(.08,g*.55):min(1,g*1.10+.004);GN[q]=g;g=W[q]?g*wq:wq;LD[k]=x;LD[k+1]=y;LD[k+2]=z;if(g<1){X[k]=XS[k]+x*g;X[k+1]=XS[k+1]+y*g;X[k+2]=XS[k+2]+z*g;VX[k]*=g;VX[k+1]*=g;VX[k+2]*=g}}
     let v=0;for(let k=0;k<N*3;k++)if(W[k/3|0])v+=VX[k]*VX[k];G.e=sqrt(v/N);pc.copy(c)};
   G.dress=dress_;G.D0=D0;G.TB=TB_;dress_();return G};
 const pjs=[garment(-1,'pjB'),garment(1,'pjP')],pjV=V(),pjT0=V();
-const pjPoke=(p,d)=>{for(const g of pjs){const q=p.clone().applyMatrix4(g.iF),n=d.clone().transformDirection(g.iF);if(hypot(q.x,q.z)<.06&&q.y<.005&&q.y>-.145){g.pk={q,n,t:0};g.on=true;g.still=0;return true}}return false};
+const pjPoke=(p,d)=>{for(const g of pjs){const q=p.clone().applyMatrix4(g.iF),n=d.clone().transformDirection(g.iF);if(hypot(q.x,q.z)<.06&&q.y<.005&&q.y>-.145){g.pk={q,n,t:0};g.on=true;g.still=g.qt=0;return true}}return false};
 /* 每帧：人靠近、手指戳过来才算；没人碰、也不晃了就停 */
-const simCloth=(dt,room_)=>{pjV.copy(camera.position).applyMatrix4(HI);for(const g of pjs){const c=g.c,nr=room_&&hypot(pjV.x-g.mF.elements[12],pjV.z-g.mF.elements[14])<.12;if(nr){pjT0.copy(pjV).applyMatrix4(g.iF);if(pjT0.distanceToSquared(g.last||V())>2.5e-7){g.on=true;g.still=0;(g.last??=V()).copy(pjT0)}if(c.x>8)g.pc.set(9,9,9);c.copy(pjT0);c.y+=.004}else if(c.x<8){c.set(9,9,9);g.pc.set(9,9,9);g.on=true;g.still=0}
-    if(g.pk){const k=g.pk,u=k.t+=dt;if(u>.55){g.pk=g.poke=null}else{const r=.011,a=sin(PI*min(1,u/.55))**.7;g.poke={x:k.q.x+k.n.x*(-r+.016*a),y:k.q.y+k.n.y*(-r+.016*a),z:k.q.z+k.n.z*(-r+.016*a),r}}}
-    if(!g.on)continue;g.ac=min(.034,(g.ac||0)+dt);if(g.ac<1/75)continue;g.step(g.ac);g.ac=0;g.still=g.e<.0016?g.still+1:0;if(g.still>25&&!g.pk)g.on=false;if(room_||!g.on)g.dress()}};
+const simCloth=(dt,room_)=>{pjV.copy(camera.position).applyMatrix4(HI);for(const g of pjs){const c=g.c,nr=room_&&hypot(pjV.x-g.mF.elements[12],pjV.z-g.mF.elements[14])<.12;if(nr){pjT0.copy(pjV).applyMatrix4(g.iF);if(pjT0.distanceToSquared(g.last||V())>2.5e-7){g.on=true;g.still=g.qt=0;(g.last??=V()).copy(pjT0)}if(c.x>8)g.pc.set(9,9,9);c.copy(pjT0);c.y+=.004}else if(c.x<8){c.set(9,9,9);g.pc.set(9,9,9);g.on=true;g.still=g.qt=0}
+    if(g.pk){const k=g.pk,u=k.t+=dt;g.qt=0;if(u>.55){g.pk=g.poke=null}else{const r=.011,a=sin(PI*min(1,u/.55))**.7;g.poke={x:k.q.x+k.n.x*(-r+.016*a),y:k.q.y+k.n.y*(-r+.016*a),z:k.q.z+k.n.z*(-r+.016*a),r}}}
+    if(!g.on)continue;g.ac=min(.034,(g.ac||0)+dt);if(g.ac<1/75)continue;g.sd=mix(g.sd??g.ac,g.ac,.06);g.qt+=g.ac;g.step(g.sd);g.ac=0;g.still=g.e<.0016?g.still+1:0;if((g.still>25||g.qt>2.5)&&!g.pk)g.on=false;if(room_||!g.on)g.dress()}};
 // 两件衣服背后到墙角是一整块进不去的地方：人只能从正面把布顶进去
 const pjWall=q=>{const[a,b]=pjs.map(g=>g.hk),u=a[2]-q.x*a[0]-q.z*a[1],w=b[2]-q.x*b[0]-q.z*b[1];if(u>0&&w>0){const[n,o]=u<w?[a,u]:[b,w];q.x+=n[0]*o;q.z+=n[1]*o}};

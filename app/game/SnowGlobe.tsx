@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { message as neteaseError } from "./NeteaseShelf";
 import { useGlobeDiary, type DiaryStorage } from "./useGlobeDiary";
-import type { StudyBridge } from "../study/StudyRoom";
+import { useGlobeListen } from "./useGlobeListen";
+import type { MusicLink, MusicNow, MusicTiming, StudyBridge } from "../study/StudyRoom";
+import { readListen, type ListenFrame, type TuneAction } from "../study/listen";
+import type { MusicSignal } from "../study/protocol";
 import { readSpot, type GlobeSpot } from "../study/diary";
 import { canPlayTrack, type NeteaseAccount, type NeteasePlaylist, type Playlist, type PlaylistTrack } from "./music";
 
@@ -22,9 +25,11 @@ export type GlobeMessage =
   | { t: "erase"; id: string }
   | { t: "read"; ids: string[] }
   /** 我在小屋里走到哪了；null：没进去，或者出来了 */
-  | { t: "here"; at: GlobeSpot | null };
+  | { t: "here"; at: GlobeSpot | null }
+  /** 我动了小屋自带的老唱片：第 i 首，放到第 p 毫秒 */
+  | { t: "tune"; a: TuneAction; i: number; p: number };
 
-const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read", "here"]);
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read", "here", "tune"]);
 
 export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
@@ -38,6 +43,7 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (message.t === "ink" && (typeof message.s !== "string" || message.s.length > 10_000 || (message.done !== true && !(Number.isSafeInteger(message.from) && Number.isSafeInteger(message.count))))) return null;
   if (message.t === "read" && !(Array.isArray(message.ids) && message.ids.length <= 100 && message.ids.every((id) => typeof id === "string"))) return null;
   if (message.t === "here" && message.at !== null && !readSpot(message.at)) return null;
+  if (message.t === "tune" && readListen({ ...message }) === null) return null;
   if (message.t === "erase" && typeof message.id !== "string") return null;
   return message;
 }
@@ -46,6 +52,12 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
 export const DEFAULT_LIST = "default";
 /** 搜歌的结果在面板上是单独的一张 */
 export const SEARCH_LIST = "search";
+
+/** 对方放的歌不在我这张歌单里：单独列一张放在最前面，这样我也能停、能接着放 */
+export function togetherList(playlist: Playlist | null, track: PlaylistTrack | null) {
+  if (!track || playlist?.tracks.some((item) => item.id === track.id)) return null;
+  return { id: `now:${track.id}`, name: "和 TA 一起听", count: 1, cover: httpsCover(track) };
+}
 
 /** 面板上能选的歌单：和自习室的唱片柜一样，默认唱片在最前面，后面是账号里的全部歌单 */
 export function globeLists(defaultPlaylist: Playlist | null, mine: NeteasePlaylist[]) {
@@ -117,6 +129,11 @@ type Props = {
   onVolume: (level: number, done: boolean) => void;
   /** 和自习室共用的配对与同步通道 */
   study?: StudyBridge;
+  /** 一起听：和自习室用的是同一套 */
+  registerMusicLink: (send: MusicLink | null) => void;
+  getMusicNow: () => MusicNow;
+  onMusicSignal: (signal: MusicSignal, timing: MusicTiming) => Promise<string>;
+  onMusicClock: (sample: { trackId: number; positionMs: number; at: number; rtt: number }) => number | null;
   /** 日记存在哪 */
   storage: DiaryStorage;
 };
@@ -157,7 +174,23 @@ export default function SnowGlobe(props: Props) {
     frame.current?.contentWindow?.postMessage({ ohHost: 1, ...message }, window.location.origin);
   }, []);
 
-  const diary = useGlobeDiary({ active: open && ready, bridge: props.study, storage: props.storage, post });
+  const sendListen = useRef<(frame: ListenFrame) => void>(() => undefined);
+  const listen = useGlobeListen({
+    post,
+    send: sendListen,
+    now: props.getMusicNow,
+    onSignal: props.onMusicSignal,
+    onClock: props.onMusicClock,
+    register: props.registerMusicLink,
+    onHush: (trackId) => { cued.current = false; props.onCue(trackId); },
+    onAbandon: props.onAbandonCue,
+    async find(trackId) {
+      const known = [...(defaultPlaylist?.tracks ?? []), ...(playlist?.tracks ?? [])].find((track) => track.id === trackId) ?? await api?.track(trackId);
+      return known ? globeTracks([known])[0] : null;
+    },
+  });
+  const diary = useGlobeDiary({ active: open && ready, bridge: props.study, storage: props.storage, post, listen });
+  useEffect(() => { sendListen.current = diary.listen; });
 
   const refresh = useCallback(async (force = false) => {
     if (!api) return;
@@ -217,14 +250,15 @@ export default function SnowGlobe(props: Props) {
 
   useEffect(() => {
     if (!ready) return;
+    const together = togetherList(playlist, currentTrack);
     post({
       t: "state",
-      lists: globeLists(defaultPlaylist, mine),
+      lists: [...(together ? [together] : []), ...globeLists(defaultPlaylist, mine)],
       account: Boolean(api),
       signed: signedIn,
       problem,
       rev: revision,
-      listId: globeListId(playlist, defaultPlaylist),
+      listId: together?.id ?? globeListId(playlist, defaultPlaylist),
       track: currentTrack ? { id: currentTrack.id, name: currentTrack.name, artist: currentTrack.artist, cover: httpsCover(currentTrack), duration: currentTrack.duration } : null,
       playing: isPlaying,
       loading,
@@ -254,6 +288,7 @@ export default function SnowGlobe(props: Props) {
   }, [audioRef, currentTrack, isPlaying, open, post, ready]);
 
   async function getPlaylist(id: string, kept?: Playlist) {
+    if (id.startsWith("now:") && currentTrack) return { id, name: "", trackCount: 1, tracks: [currentTrack] };
     if (id === DEFAULT_LIST && defaultPlaylist) return defaultPlaylist;
     if (id === SEARCH_LIST && found.current) return found.current.playlist;
     if (kept) return kept;
@@ -280,6 +315,13 @@ export default function SnowGlobe(props: Props) {
     }
   }
 
+  // 换好了唱片却放不出来：跟着换的那边也别干等
+  function giveUp(id: number) {
+    post({ t: "fail", id });
+    listen.failed(id);
+    props.onAbandonCue();
+  }
+
   const onMessage = useEffectEvent((event: MessageEvent) => {
     if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== window.location.origin) return;
     const message = readGlobeMessage(event.data);
@@ -291,7 +333,8 @@ export default function SnowGlobe(props: Props) {
       case "refresh": void refresh(); break;
       case "login": props.onLogin(); break;
       case "toggle": props.onToggle(); break;
-      case "sound": props.onOwnSound(message.on); break;
+      case "sound": listen.own(message.on === true); props.onOwnSound(message.on); break;
+      case "tune": listen.tune(message.a, message.i, message.p); break;
       case "gain": props.onGain(Math.min(1, Math.max(0, message.v))); break;
       case "book": diary.opened(message.on === true); break;
       case "write": diary.write(message.text, message.done === true); break;
@@ -300,7 +343,7 @@ export default function SnowGlobe(props: Props) {
       case "here": diary.here(readSpot(message.at)); break;
       case "read": diary.read(message.ids); break;
       case "volume": props.onVolume(Math.min(1, Math.max(0, message.v)), message.done === true); break;
-      case "cue": cued.current = message.id > 0; props.onCue(message.id > 0 ? message.id : null); break;
+      case "cue": cued.current = message.id > 0; if (cued.current) listen.swap(message.id); props.onCue(message.id > 0 ? message.id : null); break;
       case "tracks": {
         const { id } = message;
         void getPlaylist(id)
@@ -314,9 +357,9 @@ export default function SnowGlobe(props: Props) {
         cued.current = false;
         void getPlaylist(list, loaded.current.get(list)).then(async (chosen) => {
           const track = chosen.tracks.find((item) => item.id === id);
-          const played = track ? await props.onPlay(chosen === defaultPlaylist ? null : chosen, track) : false;
-          if (played === false) { post({ t: "fail", id }); props.onAbandonCue(); }
-        }).catch(() => { post({ t: "fail", id }); props.onAbandonCue(); });
+          const played = track ? await props.onPlay(list.startsWith("now:") ? (playlist === defaultPlaylist ? null : playlist) : chosen === defaultPlaylist ? null : chosen, track) : false;
+          if (played === false) giveUp(id);
+        }).catch(() => giveUp(id));
         break;
       }
     }

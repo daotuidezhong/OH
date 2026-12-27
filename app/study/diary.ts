@@ -1,7 +1,8 @@
 // 水晶球书架上那本日记：两个人各写各的，合成同一本。
 // 每支“笔”（一台电脑上的一本）只往自己的记录后面添，从不改动别人的，所以谁先谁后、断线多久，补齐以后两边都一样。
 // 消息走自习室那套同步通道，只是另开一间房；内容用两边临时换的钥匙加密，中转的服务器只看到乱码。
-import { isStudyConfig, type StudyConfig } from "./protocol.ts";
+import { readListen, type ListenFrame } from "./listen.ts";
+import { isStudyConfig, MUSIC_CLOCK_PREFIX, type StudyConfig } from "./protocol.ts";
 
 const CONTROL = "⁣";
 export const DIARY_PREFIX = `${CONTROL}OH:BOOK:`;
@@ -165,16 +166,17 @@ export function diaryHave(book: DiaryBook): Have {
   return Object.entries(book.pens).filter(([, pen]) => pen.log.length).map(([id, pen]) => [id, pen.log.length, pen.mine ? 1 : 0]);
 }
 
-/** 在水晶球小屋里的位置：x、z 是毫米，y、p 是朝向和抬头（1/50 弧度），s 是坐在第几个座位（0 没坐），b 是在看日记 */
-export type GlobeSpot = { x: number; z: number; y: number; p: number; s: number; b: 0 | 1 };
+/** 在水晶球小屋里的位置：x、z 是毫米，y、p 是朝向和抬头（1/50 弧度），s 是坐在第几个座位（0 没坐），b 是在看日记；
+ *  e 是在做什么（1 骑木马、2 摇得很快、3 6 7 8 跳兔子舞、科目三、小鸡舞、华尔兹，5 抱一抱），n 是扔过第几个雪球。后两样没有就不带，旧版本收到会忽略 */
+export type GlobeSpot = { x: number; z: number; y: number; p: number; s: number; b: 0 | 1; e?: number; n?: number };
 
 /** 走得出小屋和院子的、不是数字的，都不算 */
 export function readSpot(value: unknown): GlobeSpot | null {
   if (!value || typeof value !== "object") return null;
-  const { x, z, y, p, s, b } = value as Record<string, unknown>;
+  const { x, z, y, p, s, b, e, n } = value as Record<string, unknown>;
   const within = (item: unknown, low: number, high: number): item is number => Number.isSafeInteger(item) && Number(item) >= low && Number(item) <= high;
   if (!within(x, -1600, 1600) || !within(z, -1600, 1700) || !within(y, 0, 314) || !within(p, -80, 80) || !within(s, 0, 4)) return null;
-  return { x, z, y, p, s, b: b === 1 ? 1 : 0 };
+  return { x, z, y, p, s, b: b === 1 ? 1 : 0, ...(within(e, 1, 9) ? { e } : {}), ...(within(n, 1, 999) ? { n } : {}) };
 }
 
 export type DiaryFrame =
@@ -185,7 +187,9 @@ export type DiaryFrame =
   /** 正在手写的笔画：从第 f 笔起是 s，一共 c 笔（撤掉一笔时 c 变小） */
   | { t: "ink"; f: number; c: number; s: string }
   /** 在小屋里的位置；a 是 null：没走进小屋 */
-  | { t: "at"; a: GlobeSpot | null };
+  | { t: "at"; a: GlobeSpot | null }
+  /** 一起听 */
+  | ListenFrame;
 
 /** 正在手写的几笔合不合规矩 */
 export function readHand(from: unknown, count: unknown, strokes: unknown) {
@@ -237,6 +241,7 @@ export function readFrame(raw: string): DiaryFrame | null {
     if (value.t === "pen" && typeof value.x === "string") return { t: "pen", x: Array.from(value.x.replace(/[\u0000-\u001f\u2063]+/g, " ")).slice(0, DIARY_LINE_MAX).join(""), o: value.o === 1 ? 1 : 0 };
     if (value.t === "ink") { const hand = readHand(value.f, value.c, value.s); return hand && { t: "ink", f: hand.from, c: hand.count, s: hand.strokes }; }
     if (value.t === "at") { const spot = readSpot(value.a); return spot || value.a === null ? { t: "at", a: spot } : null; }
+    if (value.t === "music" || value.t === "tune") return readListen(value);
     if (value.t === "have" && Array.isArray(value.p)) {
       const p = value.p.filter((item): item is [string, number, 0 | 1] => Array.isArray(item) && PEN.test(String(item[0])) && Number.isSafeInteger(item[1]) && item[1] >= 0);
       return { t: "have", p: p.slice(0, PENS_MAX) };
@@ -275,15 +280,21 @@ type LinkOptions = {
   onHand?: (from: number, count: number, strokes: string) => void;
   /** 对方走到哪了；null：不在小屋里 */
   onSpot?: (spot: GlobeSpot | null) => void;
+  /** 对方那边唱片机的动静 */
+  onListen?: (frame: ListenFrame) => void;
+  /** 对方连上了（重新进来也算一次） */
+  onPeer?: () => void;
+  /** 对方不在了 */
+  onGone?: () => void;
   now?: () => number;
 };
 
 /** 两台电脑之间的那条线：互报家门、换钥匙、补齐缺的句子、实时送正在写的字 */
-export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now = Date.now }: LinkOptions) {
+export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onListen, onPeer, onGone, now = Date.now }: LinkOptions) {
   const me = randomPen();
   const keys = crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
   const hello = keys.then(async (pair) => toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))));
-  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number; spotTop: number } | null = null;
+  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number; spotTop: number; listenTop: number } | null = null;
   /** 比招呼先到的密文：等招呼到了再拆 */
   let early: string[] = [];
   let helloAt = -Infinity;
@@ -331,7 +342,7 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now
 
   const sendSpot = () => { spotAt = now(); spotDirty = false; post({ t: "at", a: spot }); };
   /** 对方不在了 */
-  const gone = () => { peer = null; onPen("", false); onSpot?.(null); };
+  const gone = () => { peer = null; onPen("", false); onSpot?.(null); onGone?.(); };
 
   const receive = async (raw: string) => {
     if (raw[0] === "H") {
@@ -340,7 +351,7 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now
       if (peer?.id !== s) {
         const theirKey = await crypto.subtle.importKey("raw", fromBase64(k), { name: "ECDH", namedCurve: "P-256" }, false, []);
         const key = await crypto.subtle.deriveKey({ name: "ECDH", public: theirKey }, (await keys).privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0, spotTop: 0 };
+        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0, spotTop: 0, listenTop: 0 };
         theirs = [];
         onPen("", false);
         onSpot?.(null);
@@ -348,6 +359,7 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now
         sendHave();
         sendPen();
         sendSpot();
+        onPeer?.();
       } else peer.seenAt = now();
       // 对方还不认得我（刚进来，或者漏收了我的招呼）：再报一次
       if (r !== me && now() - helloAt > 500) sayHello();
@@ -381,6 +393,10 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now
       if (merged.changed) onBook(merged.book);
     } else if (frame.t === "at") {
       if (count > from.spotTop) { from.spotTop = count; onSpot?.(frame.a); }
+    } else if (frame.t === "music" || frame.t === "tune") {
+      // 问答对表的不分先后；放、停、换唱片只认最新的
+      if (frame.t === "music" && frame.m.startsWith(MUSIC_CLOCK_PREFIX)) onListen?.(frame);
+      else if (count > from.listenTop) { from.listenTop = count; onListen?.(frame); }
     } else if (count > from.penTop) {
       from.penTop = count;
       if (frame.t === "ink") onHand?.(frame.f, frame.c, frame.s);
@@ -418,6 +434,7 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, now
     },
     /** 手写到哪了（水晶球那边已经隔一会儿才送一次） */
     hand(from: number, count: number, strokes: string) { post({ t: "ink", f: from, c: count, s: strokes }); },
+    listen(frame: ListenFrame) { post(frame); },
     /** 走到哪了；null：退出小屋了 */
     at(next: GlobeSpot | null) {
       spot = next;
