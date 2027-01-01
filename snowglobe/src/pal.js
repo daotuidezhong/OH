@@ -113,8 +113,8 @@ const palGrid=(s,h,x,z,w,d,sx,sz,one)=>{const F=Float32Array.from(s,c=>PC64.inde
   const fill=k0=>{const S=[k0],A=[k0];n++;L[k0]=n;while(S.length){const k=S.pop(),c=k%w;for(const e of[k-w,k+w,c?k-1:-1,c<w-1?k+1:-1])if(e>=0&&e<L.length&&F[e]>.0012&&!L[e]){L[e]=n;S.push(e);A.push(e)}}if(A.length<12&&n>1){n--;for(const k of A){L[k]=0;F[k]=-.0315}}};
   fill(floor((sz-z)/h)*w+floor((sx-x)/h));if(!one)for(let k=0;k<L.length;k++)if(F[k]>.0012&&!L[k]&&n<250)fill(k);return{h,x,z,w,d,F,L}};
 // 屋里一张、院子一张，在门槛那里接起来：PDOOR 是门里、门外两个点
-const PDOOR=[[.226,.345],[.226,.500]],PIN_=palGrid(PMAP,.006,-.6,-.37,200,153,...PDOOR[0],1),PEX=palGrid(PYARD,.012,-1.5,-1.3,250,248,...PDOOR[1]);
-const palIn=(x,z)=>abs(x)<.62&&z>-.40&&z<(abs(x-.222)<.10?.43:.40)||inBay({x,z})&&z<.52,palG=(x,z)=>palIn(x,z)?PIN_:PEX;
+const PDOOR=[[.226,.345],[.226,.500]],PIN_=palGrid(PMAP,.006,-.6,-.802,200,225,...PDOOR[0],1),PEX=palGrid(PYARD,.012,-1.5,-1.3,250,248,...PDOOR[1]);
+const palIn=(x,z)=>abs(x)<.62&&z>-.40&&z<(abs(x-.222)<.10?.43:.40)||inBay({x,z})&&z<.52||inKit({x,z}),palPar=(x,z)=>palIn(x,z)?z<-.405?kit:room:yardP,palG=(x,z)=>palIn(x,z)?PIN_:PEX;
 const palGet=(G,x,z)=>{const{F,h,w,d}=G,u=clamp((x-G.x)/h-.5,0,w-1.01),v=clamp((z-G.z)/h-.5,0,d-1.01),i=u|0,j=v|0,f=u-i,g=v-j,o=j*w+i;return mix(mix(F[o],F[o+1],f),mix(F[o+w],F[o+w+1],f),g)},palRoom=(x,z)=>palGet(palG(x,z),x,z);
 // 离 (x,z) 最近的能站的格子；from：现在在哪一片，换片要多近出 5 厘米才值得；no：哪些地方不要
 const palC=(k,G=PIN_)=>[G.x+(k%G.w+.5)*G.h,G.z+((k/G.w|0)+.5)*G.h],palNear=(x,z,G=palG(x,z),from=0,no=null,own=null)=>{let b=-1,m=1e9;const{L,w,h}=G,i0=floor((x-G.x)/h),j0=floor((z-G.z)/h);for(let r=0;r<250&&(r-1.5)*h<m;r++)for(let j=j0-r;j<=j0+r;j++){if(j<0||j>=G.d)continue;const e=j===j0-r||j===j0+r?1:max(1,2*r);for(let i=i0-r;i<=i0+r;i+=e){if(i<0||i>=w)continue;const k=j*w+i;if(!L[k])continue;const c=palC(k,G),q=hypot(c[0]-x,c[1]-z)+(from&&L[k]!==from?.05:0)+(own?hypot(c[0]-own.x,c[1]-own.z)*.2:0);if(q<m&&!no?.(...c)){m=q;b=k}}}return b};
@@ -162,7 +162,7 @@ const palWalk=(p,tx,tz,dt,face,vm=.46)=>{const w=p.w_??={cx:9,cz:9,P:[],s:0,at:0
 const PYL=Uint8Array.from(PLIFT,c=>PC64.indexOf(c)),palFoot=(x,z,r=.022)=>{let m=floorY(x,z);for(let i=0;i<8;i++){const a=i*PI/4;m=max(m,floorY(x+cos(a)*r,z+sin(a)*r))}return m};
 const palFloor=(x,z)=>{if(z<.40&&abs(x)<.62&&z>-.38)return FY+.0042*sstep(.180,.168,abs(x-.36))*sstep(.120,.108,abs(z-.055));const u=clamp((x+1.5)/.012-.5,0,248.9),v=clamp((z+1.3)/.012-.5,0,246.9),i=u|0,j=v|0,o=j*250+i;return palFoot(x,z)+max(PYL[o],PYL[o+1],PYL[o+250],PYL[o+251])/3000};
 // 四个座位：f 站哪里起跳，s 坐在哪里 [x,y,z]，a 朝向，A 跳多高，e 什么时候开始往后移。都是拿全身去试，挑出来不碰东西的
-const PSEAT=[{f:[.327,.107],s:[.3545,.1364,.204],a:PI,A:.020,e:.12},{f:[.225,-.001],s:[.133,.1364,-.003],a:PI/2,A:.020,e:.12},{f:[-.375,.347],s:[-.415,.1282,.416],a:PI/2,A:.020,e:.12},{f:[-.165,.341],s:[-.125,.1282,.416],a:-PI/2,A:.020,e:.12},
+const PSEAT=[{f:[.327,.107],s:[.3545,.1364,.204],a:PI,A:.020,e:.12},{f:[.225,-.001],s:[.133,.1364,-.003],a:PI/2,A:.020,e:.12},{f:[-.407,.316],s:[-.433,.1282,.397],a:PI/2,A:.020,e:.12},{f:[-.133,.316],s:[-.107,.1282,.397],a:-PI/2,A:.020,e:.12},
   {f:[-.410,.144],s:[-.462,.14,.075],a:PI/2+.62,A:.030,e:.06}];                                  // 木马：s 跟着马鞍动（play.js）
 // 坐垫的起伏（9×11 格，一格 9 毫米；A 是坐垫外面）：接触的阴影贴着它铺，看着才是坐实了的
 const PCUSH=['AAAAA72A3hhhgfdZA3kl44727A3mnyy0w0A3noyyzx0A3nnxyzx0A3AmvxwvyA3ijtvuuvA3efospqsA3KMYeXbeAAAAAAAAAAA','AA2AAzAA0bAbeghhgfAA56849jAdJyzzx0m1eMxyyxzmkdMxzyxzmkdAvywwyliAAtwtuvigA8ptqrsedAAcgafgSJAAAAAAAAA','AAAAAAAAAAAAAFAAAAALZcdcZLAALdghgdLAAMeijieMAAMehiheMAALcefecLAAJLMMMLJAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],pCon=(()=>{const m=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,uniforms:{k:{value:0}},vertexShader:'attribute float a;varying float v;varying vec2 u;void main(){v=a;u=vec2(position.x/.031,(position.z-.004)/.036);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float k;varying float v;varying vec2 u;void main(){float d=length(u);gl_FragColor=vec4(.035,.012,.008,k*v*v*(1.-smoothstep(.42,1.12,d)));}'});
@@ -175,5 +175,5 @@ const palSeat=(p,i,dt)=>{dt=min(dt,.05);if(p.S===undefined){if(i<0)return false;
 const pals=[makePal(false),makePal(true)];for(const p of pals)p.g.visible=false;
 // 在屋里归屋里那一层画，出了门归院子那一层，灯光和遮挡才对
 const yardP=new T.Group();yardP.applyMatrix4(mat4(HOUSE.x,G0,HOUSE.z,0,0,0,HOUSE.s));globe.add(yardP);
-const palHome=p=>{const h=palIn(p.x,p.z)?room:yardP;if(p.g.parent!==h){h.add(p.g);viaIn=viaEx=null}};
+const palHome=p=>{const h=palPar(p.x,p.z);if(p.g.parent!==h){h.add(p.g);viaIn=viaEx=viaK=null}};
 const pV=V();const simPals=(dt,t)=>{simMate(dt,t);for(const p of pals){if(p.drive)p.drive(p,dt,t);if(p.g.visible){palHome(p);palStep(p,dt);const d=pV.copy(p.g.position).applyMatrix4(HM).distanceTo(camera.position);for(const q of p.furs){q.visible=view==='in'&&d<1.6;q.geometry.instanceCount=ceil(q.n0*clamp(1.12-d*1.1,.4,1))}}}};

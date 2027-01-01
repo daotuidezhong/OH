@@ -80,9 +80,10 @@ test("gives the door, purchases and the sound switch their own effects", async (
 
 test("lets Enter work on every scene button and Escape close the seed storage", async () => {
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  for (const name of ["kitchen-hotspot", "study-hotspot", "bar-hotspot", "theater-tv", "scene-door", "farm-plot", "seed-storage", "watering-can"]) {
+  for (const name of ["kitchen-hotspot", "study-hotspot", "bar-hotspot", "theater-tv", "scene-door", "seed-storage", "watering-can"]) {
     const line = source.split("\n").find((text) => text.includes(name) && text.includes("onPointerDown"));
     assert.match(line, /onClick=\{onActivate\(/, name);
   }
+  assert.match(source, /<FarmPlots [^\n]*onActivate=\{\(index, event\) => \{ if \(isDeferredActivation\(event\)\) handlePlot\(index\); \}\}/);
   assert.match(source, /event\.key !== "Escape"\) return;\s*setOverlay\(null\);\s*setSeedStorageOpen\(false\);/);
 });

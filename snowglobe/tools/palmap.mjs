@@ -15,13 +15,13 @@ const sleep=t=>new Promise(r=>setTimeout(r,t));
 
 // 以下两段在页面里运行
 const VOX=`/* 把屋里所有东西的表面拆成 3 毫米小格，再拿玩偶身上每个点去查 */
-window.VX=(()=>{const G=__globe,T=YARD.THREE,H=.003,L=[-.63,.045,-.44],N=[420,70,400],id=(i,j,k)=>i+N[0]*(j+N[1]*k),A=new Uint8Array(N[0]*N[1]*N[2]),names=['-'];
+window.VX=(()=>{const G=__globe,T=YARD.THREE,H=.003,L=[-.63,.045,-.86],N=[420,70,540],id=(i,j,k)=>i+N[0]*(j+N[1]*k),A=new Uint8Array(N[0]*N[1]*N[2]),names=['-'];
  const skip=new Set();for(const p of G.pals)p.g.traverse(o=>skip.add(o));G.cat?.traverse?.(o=>skip.add(o));for(const d of G.doors)d.traverse(o=>skip.add(o));for(const g of[...YARD.pengs,...YARD.team.map(q=>q[0]),YARD.sled])g?.traverse?.(o=>skip.add(o));G.cat?.g?.traverse?.(o=>skip.add(o));
  const m=new T.Matrix4(),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),im=new T.Matrix4(),bx=new T.Box3(),R=new T.Box3(new T.Vector3(...L),new T.Vector3(L[0]+N[0]*H,L[1]+N[1]*H,L[2]+N[2]*H));let tri=0;
  const put=(g,mm,n)=>{const p=g.attributes.position,ix=g.index,c0=ix?ix.count:p.count,dr=g.drawRange,E=Math.min(c0,dr.start+dr.count);for(let t=dr.start;t+2<E;t+=3){const q=i=>ix?ix.getX(t+i):t+i;a.fromBufferAttribute(p,q(0)).applyMatrix4(mm);b.fromBufferAttribute(p,q(1)).applyMatrix4(mm);c.fromBufferAttribute(p,q(2)).applyMatrix4(mm);
    if(Math.max(a.y,b.y,c.y)<L[1]||Math.min(a.y,b.y,c.y)>R.max.y||Math.max(a.x,b.x,c.x)<L[0]||Math.min(a.x,b.x,c.x)>R.max.x||Math.max(a.z,b.z,c.z)<L[2]||Math.min(a.z,b.z,c.z)>R.max.z)continue;tri++;
    const n1=Math.ceil(Math.max(a.distanceTo(b),a.distanceTo(c),b.distanceTo(c))/(H*.7))||1;for(let u=0;u<=n1;u++)for(let v=0;v<=n1-u;v++){const w=n1-u-v,x=(a.x*u+b.x*v+c.x*w)/n1,y=(a.y*u+b.y*v+c.y*w)/n1,z=(a.z*u+b.z*v+c.z*w)/n1,i=(x-L[0])/H|0,j=(y-L[1])/H|0,k=(z-L[2])/H|0;if(x>=L[0]&&y>=L[1]&&z>=L[2]&&i<N[0]&&j<N[1]&&k<N[2])A[id(i,j,k)]=n}}};
- let RT=G.doors[1];while(RT.parent)RT=RT.parent;for(const SC of new Set([RT,G.scene])){SC.updateMatrixWorld(true);SC.traverse(o=>{if(!o.isMesh||skip.has(o)||!o.geometry?.attributes?.position)return;let v=o;while(v){if(!v.visible&&v!==o)return;v=v.parent}const mt=Array.isArray(o.material)?o.material[0]:o.material;if(mt.depthWrite===false||mt.blending===T.AdditiveBlending||o.geometry.attributes.fh)return;if(!o.visible)return;
+ let RT=G.doors[1];while(RT.parent)RT=RT.parent;for(const SC of new Set([RT,G.kin,G.scene])){SC.updateMatrixWorld(true);SC.traverse(o=>{if(!o.isMesh||skip.has(o)||!o.geometry?.attributes?.position)return;let v=o;while(v){if(!v.visible&&v!==o)return;v=v.parent}const mt=Array.isArray(o.material)?o.material[0]:o.material;if(mt.depthWrite===false||mt.blending===T.AdditiveBlending||o.geometry.attributes.fh)return;if(!o.visible)return;
   m.multiplyMatrices(G.HI,o.matrixWorld);const g=o.geometry;let n=0;const nm=(o.lab||o.name||o.parent?.lab||o.parent?.name||'')+'#'+(mt.name||mt.type.slice(4,12)+mt.color?.getHexString?.());const go=mm=>{if(!g.boundingBox)g.computeBoundingBox();bx.copy(g.boundingBox).applyMatrix4(mm);if(!bx.intersectsBox(R))return;if(!n){n=names.indexOf(nm);if(n<0){n=names.length<255?names.push(nm)-1:254}}put(g,mm,n)};
   if(o.isInstancedMesh)for(let i=0;i<o.count;i++){o.getMatrixAt(i,im);im.premultiply(m);go(im)}else go(m)})}
  return{A,N,L,H,names,id,tri,at(x,y,z){const i=(x-L[0])/H|0,j=(y-L[1])/H|0,k=(z-L[2])/H|0;return i<0||j<0||k<0||i>=N[0]||j>=N[1]||k>=N[2]?0:A[id(i,j,k)]}}})();
@@ -32,12 +32,14 @@ const BAKE=`window.RUN=()=>{const G=__globe,{A,N,L,H}=VX,o=[];
  // 两只玩偶站、走、跑、歪头时，每 5 毫米高离中轴最远多少（再加绒毛 1 毫米、余量 1.5 毫米）
  const B=new Float32Array(26);for(const p of G.pals){p.g.visible=true;p.bl=99;for(const[v,n]of[[0,1],[.15,6],[.27,6],[.46,6],[.70,6]])for(let i=0;i<n;i++){p.sit=0;p.y=.055;p.yaw=0;p.g.rotation.y=0;p.g.position.set(0,.055,0);p.x=p.z=0;for(let t=0;t<40;t++){p.v=v;p.mx=0;p.mz=1;p.ph=i/6;G.palStep(p,.016)}const Q=PTS(p);for(let k=0;k<Q.length;k+=3){const j=Math.floor((Q[k+1]-.055)/.005);if(j>=0&&j<26)B[j]=Math.max(B[j],Math.hypot(Q[k],Q[k+2]))}}}
  const R=[...B].map((v,i)=>v?Math.max(v,B[i-1]||0,B[i+1]||0)+.0025:0);o.push('各高度半径(毫米) '+R.map(v=>(v*1e3).toFixed(0)).join(' '));window.PR=R;
- const h=.006,X0=-.6,Z0=-.37,nx=200,nz=153,F=new Float32Array(nx*nz).fill(9);
+ const h=.006,X0=-.6,Z0=-.802,nx=200,nz=225,F=new Float32Array(nx*nz).fill(9);
  const e=3,mx=nx*e,mz=nz*e,hh=h/e;const f=new Float32Array(700),v=new Int32Array(700),z=new Float32Array(701);
  R.forEach((r,lv)=>{if(!r)return;const y0=.055+lv*.005,y1=y0+.005;if(y1<.0665)return;const D=new Float32Array(mx*mz).fill(1e7),j0=Math.floor((Math.max(y0,.0645)-L[1])/H),j1=Math.floor((y1-L[1])/H);
   for(let k=0;k<N[2];k++)for(let i=0;i<N[0];i++){let s=0;for(let j=j0;j<=j1&&!s;j++)s=A[i+N[0]*(j+N[1]*k)];if(!s)continue;const a=Math.floor((L[0]+(i+.5)*H-X0)/hh),b=Math.floor((L[2]+(k+.5)*H-Z0)/hh);if(a>=0&&b>=0&&a<mx&&b<mz)D[b*mx+a]=0}
   for(const[n,m,a,b]of[[mx,mz,1,mx],[mz,mx,mx,1]])for(let k=0;k<m;k++){let c=0;for(let i=0;i<n;i++)f[i]=D[k*b+i*a];v[0]=0;z[0]=-1e9;z[1]=1e9;for(let q=1;q<n;q++){let s;do{const w=v[c];s=(f[q]+q*q-f[w]-w*w)/(2*(q-w))}while(s<=z[c]&&--c>=0);c++;v[c]=q;z[c]=s;z[c+1]=1e9}c=0;for(let q=0;q<n;q++){while(z[c+1]<q)c++;D[k*b+q*a]=(q-v[c])**2+f[v[c]]}}
   for(let b=0;b<nz;b++)for(let a=0;a<nx;a++){const d=Math.sqrt(D[(b*e+1)*mx+a*e+1])*hh-r;if(d<F[b*nx+a])F[b*nx+a]=d}});
+ // 后墙外面，除了厨房都不能站
+ for(let b=0;b<nz;b++)for(let a=0;a<nx;a++){const x=X0+(a+.5)*h,q=Z0+(b+.5)*h;if(q<-.37&&(x<G.KT.x0||x>G.KT.x1||q<G.KT.z0))F[b*nx+a]=-1}
  // 猫坐在壁炉石台上
  for(let b=0;b<nz;b++)for(let a=0;a<nx;a++){const x=X0+(a+.5)*h,q=Z0+(b+.5)*h;F[b*nx+a]=Math.min(F[b*nx+a],Math.hypot(x-.292,q+.130)-.032-Math.max(...R.slice(3,16)))}
  {const t=G.train;for(let b=0;b<nz;b++)for(let a=0;a<nx;a++){const x=X0+(a+.5)*h,q=Z0+(b+.5)*h;F[b*nx+a]=Math.min(F[b*nx+a],Math.hypot(x-t.X[0],q-t.X[1])-t.r-.012-Math.max(...R.slice(0,9)))}}
@@ -64,6 +66,6 @@ window.YARDMAP=()=>{const G=__globe,T=YARD.THREE,R=PR,C='ABCDEFGHIJKLMNOPQRSTUVW
 `;
 const b=await launch({exe:process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',port:9790,dir:path.join(tmp,'profile'),w:700,h:500,flags:['--force_high_performance_gpu']});
 await b.send('Page.navigate',{url:pathToFileURL(page).href});for(let i=0;i<300;i++){await sleep(100);if(b.logs.length||await b.ev('!!window.__globe'))break}
-await b.ev('__globe.put(-.02,.33,.30,[.17,.10,.02]);0');await sleep(1500);await b.ev(VOX+';0');await b.ev(BAKE+';0');console.log(await b.ev('RUN()'));const f=await b.ev('FLD');console.log(await b.ev('YARDMAP()'));const y=await b.ev('YMAP'),l=await b.ev('YLIFT');if(f?.length!==30600||y?.length!==62000||l?.length!==62000)throw Error('没有算出地图 '+b.logs.slice(0,3));
+await b.ev('__globe.put(-.02,.33,.30,[.17,.10,.02]);0');await sleep(1500);await b.ev(VOX+';0');await b.ev(BAKE+';0');console.log(await b.ev('RUN()'));const f=await b.ev('FLD');console.log(await b.ev('YARDMAP()'));const y=await b.ev('YMAP'),l=await b.ev('YLIFT');if(f?.length!==45000||y?.length!==62000||l?.length!==62000)throw Error('没有算出地图 '+b.logs.slice(0,3));
 const out=path.join(root,'src/palmap.js'),old=fs.readFileSync(out,'utf8');fs.writeFileSync(out,old.replace(/const PMAP='[^']*'/,()=>`const PMAP='${f}'`).replace(/const PYARD='[^']*'/,()=>`const PYARD='${y}'`).replace(/const PLIFT='[^']*'/,()=>`const PLIFT='${l}'`));console.log('已写入',out);
 await b.close();setTimeout(()=>{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300});process.exit()},2200);

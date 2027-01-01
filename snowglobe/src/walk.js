@@ -3,7 +3,11 @@
 const EYE=.235,WR=1.745,BR=.030,HS=HOUSE.s,wx_=x=>x*HS+HOUSE.x,wz_=z=>z*HS+HOUSE.z,lx_=x=>(x-HOUSE.x)/HS,lz_=z=>(z-HOUSE.z)/HS;
 // 飘窗：墙和窗帘以内能站人的范围 [左, 右, 最靠窗]
 const BAY=[-.452,-.088,.514],inBay=q=>q.z>=.34&&q.z<.585&&q.x>-.48&&q.x<-.06;
-const inRoom=q=>q.z<.40&&q.z>-.37&&abs(q.x)<.60||inBay(q);
+// 厨房：门洞那一截（z 到 -.412）也算
+const inKit=q=>q.z<=-.37&&q.z>-.78&&q.x>-.145&&q.x<.415,inRoom=q=>q.z<.40&&q.z>-.37&&abs(q.x)<.60||inBay(q)||inKit(q);
+// 厨房的墙和门洞：门洞里只能顺着走，走不进墙
+const KDL=KT.dx0+.034,KDR=KT.dx1-.034;
+const kitWall=(q,x0,z0)=>{if(q.z>-.442){const o=max(KDL-q.x,q.x-KDR);if(o>0){if(o<.022||z0<-.28&&z0>-.442)q.x=clamp(q.x,KDL,KDR);else q.z=z0>-.36?-.28:-.442}}else{q.x=clamp(q.x,KT.x0+.03,KT.x1-.03);q.z=max(q.z,KT.z0+.03)}};
 // 脚下的高度：雪地、两级台阶、门廊、屋里地板
 const floorY=(x,z)=>{if(inRoom({x,z}))return FY;const g=(gh(wx_(x),wz_(z))-G0)/HS;return max(g,x>.02&&x<.64&&z>=.38&&z<.685?.06:abs(x-.2)<.132&&z>=.68&&z<.766?.049:abs(x-.2)<.158&&z>=.75&&z<.832?.025:g)};
 const SDN=512,SD=(()=>{

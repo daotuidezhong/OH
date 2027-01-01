@@ -166,17 +166,36 @@ export function diaryHave(book: DiaryBook): Have {
   return Object.entries(book.pens).filter(([, pen]) => pen.log.length).map(([id, pen]) => [id, pen.log.length, pen.mine ? 1 : 0]);
 }
 
+/** 一起做的菜做到哪了：第几轮、拿菜洗菜／打蛋／切菜各到第几个 1/50 秒、正在做哪一样（0 没在做，4 是炒菜）、刀在案板上的位置（0–600）、食材单子的校验数、
+ *  灶台的钟走到第几个 1/20 秒、最后一位留着不用（以前是锅铲的位置，现在是 0） */
+export type GlobeCook = [round: number, wash: number, eggs: number, cut: number, busy: number, knife: number, picks: number, stove: number, spatula: number];
+const COOK_MAX: GlobeCook = [9999, 20000, 20000, 20000, 4, 800, 996, 46655, 3361];
+/** 这一轮拿了哪些食材、每一刀切在哪：第几轮;每份食材一个字;每份食材的刀口，两个字一刀；~ 后面是半路丢掉的（第几份食材，e 是鸡蛋，p 是盘子端走了）；竖线后面是灶台上做过的每件事，一个字说做了什么，三个字说什么时候 */
+const COOK_LOG = /^\d{1,4};[0-9a-z]{0,9}(;([0-9a-z]{2}){0,60}){0,6}(~[0-5ep]{1,8})?(\|([0-9a-z]{4}){1,200})?$/;
+export const readCook = (value: unknown) => (typeof value === "string" && value.length <= 1340 && COOK_LOG.test(value) ? value : null);
+/** 做好留着的菜：v 是第几次挪动，l 是每盘的“第几轮:在哪:吃了几口”（0 灶边，1、2 小餐车上下层，3、4 端在 a、b 手里，5–8 餐桌上；没吃过就不写，99 是吃光了），s 是其中一盘的做法，照着能原样摆出来 */
+export type GlobeDish = { v: number; l: string; s: string };
+const DISH_LIST = /^(\d{1,4}:[0-8](:\d{1,2})?(,\d{1,4}:[0-8](:\d{1,2})?){0,8})?$/;
+export function readDish(value: unknown): GlobeDish | null {
+  if (!value || typeof value !== "object") return null;
+  const { v, l, s } = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(v) || Number(v) < 0 || typeof l !== "string" || !DISH_LIST.test(l) || (s !== "" && readCook(s) === null)) return null;
+  return { v: Number(v), l, s: s as string };
+}
+
 /** 在水晶球小屋里的位置：x、z 是毫米，y、p 是朝向和抬头（1/50 弧度），s 是坐在第几个座位（0 没坐），b 是在看日记；
- *  e 是在做什么（1 骑木马、2 摇得很快、3 6 7 8 跳兔子舞、科目三、小鸡舞、华尔兹，5 抱一抱），n 是扔过第几个雪球。后两样没有就不带，旧版本收到会忽略 */
-export type GlobeSpot = { x: number; z: number; y: number; p: number; s: number; b: 0 | 1; e?: number; n?: number };
+ *  e 是在做什么（1 骑木马、2 摇得很快、3 6 7 8 跳兔子舞、科目三、小鸡舞、华尔兹，5 抱一抱），n 是扔过第几个雪球，
+ *  c 是一起做的菜做到哪了。后三样没有就不带，旧版本收到会忽略 */
+export type GlobeSpot = { x: number; z: number; y: number; p: number; s: number; b: 0 | 1; e?: number; n?: number; c?: GlobeCook };
 
 /** 走得出小屋和院子的、不是数字的，都不算 */
 export function readSpot(value: unknown): GlobeSpot | null {
   if (!value || typeof value !== "object") return null;
-  const { x, z, y, p, s, b, e, n } = value as Record<string, unknown>;
+  const { x, z, y, p, s, b, e, n, c } = value as Record<string, unknown>;
   const within = (item: unknown, low: number, high: number): item is number => Number.isSafeInteger(item) && Number(item) >= low && Number(item) <= high;
   if (!within(x, -1600, 1600) || !within(z, -1600, 1700) || !within(y, 0, 314) || !within(p, -80, 80) || !within(s, 0, 4)) return null;
-  return { x, z, y, p, s, b: b === 1 ? 1 : 0, ...(within(e, 1, 9) ? { e } : {}), ...(within(n, 1, 999) ? { n } : {}) };
+  const cook = Array.isArray(c) && c.length === COOK_MAX.length && c[0] !== 0 && COOK_MAX.every((most, index) => within(c[index], 0, most));
+  return { x, z, y, p, s, b: b === 1 ? 1 : 0, ...(within(e, 1, 9) ? { e } : {}), ...(within(n, 1, 999) ? { n } : {}), ...(cook ? { c: [...c] as GlobeCook } : {}) };
 }
 
 export type DiaryFrame =
@@ -188,6 +207,10 @@ export type DiaryFrame =
   | { t: "ink"; f: number; c: number; s: string }
   /** 在小屋里的位置；a 是 null：没走进小屋 */
   | { t: "at"; a: GlobeSpot | null }
+  /** 一起做的菜：选了什么、切了哪几刀 */
+  | { t: "cook"; s: string }
+  /** 做好留着的菜，一条说一盘 */
+  | ({ t: "dish" } & GlobeDish)
   /** 一起听 */
   | ListenFrame;
 
@@ -241,6 +264,8 @@ export function readFrame(raw: string): DiaryFrame | null {
     if (value.t === "pen" && typeof value.x === "string") return { t: "pen", x: Array.from(value.x.replace(/[\u0000-\u001f\u2063]+/g, " ")).slice(0, DIARY_LINE_MAX).join(""), o: value.o === 1 ? 1 : 0 };
     if (value.t === "ink") { const hand = readHand(value.f, value.c, value.s); return hand && { t: "ink", f: hand.from, c: hand.count, s: hand.strokes }; }
     if (value.t === "at") { const spot = readSpot(value.a); return spot || value.a === null ? { t: "at", a: spot } : null; }
+    if (value.t === "dish") { const dish = readDish(value); return dish && { t: "dish", ...dish }; }
+    if (value.t === "cook") { const s = readCook(value.s); return s === null ? null : { t: "cook", s }; }
     if (value.t === "music" || value.t === "tune") return readListen(value);
     if (value.t === "have" && Array.isArray(value.p)) {
       const p = value.p.filter((item): item is [string, number, 0 | 1] => Array.isArray(item) && PEN.test(String(item[0])) && Number.isSafeInteger(item[1]) && item[1] >= 0);
@@ -265,6 +290,8 @@ const PEN_EVERY_MS = 160;
 /** 走动时多久报一次位置；站着不动时隔几秒重报一次，漏了也能补上 */
 const SPOT_EVERY_MS = 200;
 const SPOT_AGAIN_MS = 3000;
+/** 切菜的刀口隔几秒重报一次 */
+const COOK_AGAIN_MS = 5000;
 /** 通道一次收不下太多条：补旧句子时分批送，对方收完一批再要下一批 */
 const LOGS_AT_ONCE = 8;
 const ASK_AGAIN_MS = 500;
@@ -280,6 +307,9 @@ type LinkOptions = {
   onHand?: (from: number, count: number, strokes: string) => void;
   /** 对方走到哪了；null：不在小屋里 */
   onSpot?: (spot: GlobeSpot | null) => void;
+  /** 对方选了什么食材、切了哪几刀 */
+  onCook?: (log: string) => void;
+  onDish?: (dish: GlobeDish) => void;
   /** 对方那边唱片机的动静 */
   onListen?: (frame: ListenFrame) => void;
   /** 对方连上了（重新进来也算一次） */
@@ -290,11 +320,11 @@ type LinkOptions = {
 };
 
 /** 两台电脑之间的那条线：互报家门、换钥匙、补齐缺的句子、实时送正在写的字 */
-export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onListen, onPeer, onGone, now = Date.now }: LinkOptions) {
+export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onCook, onDish, onListen, onPeer, onGone, now = Date.now }: LinkOptions) {
   const me = randomPen();
   const keys = crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
   const hello = keys.then(async (pair) => toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))));
-  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number; spotTop: number; listenTop: number } | null = null;
+  let peer: { id: string; key: CryptoKey; seenAt: number; got: Set<number>; top: number; penTop: number; spotTop: number; cookTop: number; listenTop: number } | null = null;
   /** 比招呼先到的密文：等招呼到了再拆 */
   let early: string[] = [];
   let helloAt = -Infinity;
@@ -308,6 +338,10 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
   let spot: GlobeSpot | null = null;
   let spotAt = -Infinity;
   let spotDirty = false;
+  let cook = "";
+  let cookAt = -Infinity;
+  let dishes: { v: number; l: string; s: string[] } | null = null;
+  let dishAt = -Infinity;
   let closed = false;
   // 收和发各排各的队，先后次序不乱
   let outbox = Promise.resolve();
@@ -341,6 +375,13 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
   const sendPen = () => { penAt = now(); penDirty = false; post({ t: "pen", x: draft, o: open ? 1 : 0 }); };
 
   const sendSpot = () => { spotAt = now(); spotDirty = false; post({ t: "at", a: spot }); };
+  const sendCook = () => { cookAt = now(); if (cook) post({ t: "cook", s: cook }); };
+  /** 做法没变（只是挪了地方、吃了一口）就只说摆放，不把每盘的做法都重发一遍；隔几秒那次照样全发 */
+  const sendDishes = (moved = false) => {
+    if (moved && dishes) { post({ t: "dish", v: dishes.v, l: dishes.l, s: "" }); return; }
+    dishAt = now();
+    if (dishes) for (const s of dishes.s.length ? dishes.s : [""]) post({ t: "dish", v: dishes.v, l: dishes.l, s });
+  };
   /** 对方不在了 */
   const gone = () => { peer = null; onPen("", false); onSpot?.(null); onGone?.(); };
 
@@ -351,14 +392,17 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
       if (peer?.id !== s) {
         const theirKey = await crypto.subtle.importKey("raw", fromBase64(k), { name: "ECDH", namedCurve: "P-256" }, false, []);
         const key = await crypto.subtle.deriveKey({ name: "ECDH", public: theirKey }, (await keys).privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0, spotTop: 0, listenTop: 0 };
+        peer = { id: s, key, seenAt: now(), got: new Set(), top: 0, penTop: 0, spotTop: 0, cookTop: 0, listenTop: 0 };
         theirs = [];
         onPen("", false);
         onSpot?.(null);
         sayHello();
         sendHave();
         sendPen();
+        // 切了几刀要比做到哪了先到，不然对方画面上菜已经倒进碗里，才知道有这几刀
+        sendCook();
         sendSpot();
+        sendDishes();
         onPeer?.();
       } else peer.seenAt = now();
       // 对方还不认得我（刚进来，或者漏收了我的招呼）：再报一次
@@ -393,6 +437,10 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
       if (merged.changed) onBook(merged.book);
     } else if (frame.t === "at") {
       if (count > from.spotTop) { from.spotTop = count; onSpot?.(frame.a); }
+    } else if (frame.t === "cook") {
+      if (count > from.cookTop) { from.cookTop = count; onCook?.(frame.s); }
+    } else if (frame.t === "dish") {
+      onDish?.({ v: frame.v, l: frame.l, s: frame.s }); // 先后由 v 说了算
     } else if (frame.t === "music" || frame.t === "tune") {
       // 问答对表的不分先后；放、停、换唱片只认最新的
       if (frame.t === "music" && frame.m.startsWith(MUSIC_CLOCK_PREFIX)) onListen?.(frame);
@@ -422,6 +470,8 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
       // 正在写的字隔几秒重发一遍，漏了一条也能补上
       if (penDirty ? time - penAt >= PEN_EVERY_MS : (draft || open) && time - penAt >= 4000) sendPen();
       if (time - spotAt >= (spotDirty ? SPOT_EVERY_MS : SPOT_AGAIN_MS)) sendSpot();
+      if (cook && time - cookAt >= COOK_AGAIN_MS) sendCook();
+      if (dishes && time - dishAt >= COOK_AGAIN_MS) sendDishes();
     },
     /** 写到哪了 */
     pen(text: string, isOpen: boolean) {
@@ -441,6 +491,10 @@ export function createDiaryLink({ send, book, onBook, onPen, onHand, onSpot, onL
       spotDirty = true;
       if (now() - spotAt >= SPOT_EVERY_MS) sendSpot();
     },
+    /** 选好了食材、又切了一刀 */
+    cook(log: string) { cook = log; sendCook(); },
+    /** 做好的菜摆到哪了 */
+    dish(next: { v: number; l: string; s: string[] }) { const known = dishes?.s; dishes = next; sendDishes(Boolean(known) && next.s.every((s) => known?.includes(s))); },
     /** 看过对方的句子了：只送这几条，正在写的草稿不动 */
     saw(count: number) { sendLast(book(), count); },
     /** 落笔成句：把自己这支笔的最后几条送过去 */

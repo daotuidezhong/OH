@@ -43,16 +43,16 @@ const lodDraw=(o,cam,h,eps,fixed=0)=>{const L=o.geometry.lod;if(!L||!LOD.on){lod
     if(s===end)lodC[k-1]+=m;else{if(k>=8192)break;lodS[k]=s;lodC[k++]=m}end=s+m}
   lodCur=k};
 // 绒毛：一层层壳叠出来的，层与层在屏幕上不到半个像素时就不必叠那么多层
-const lodFur=(o,cam,h,eps,fixed)=>{const G=o.geometry,a=G.attributes.fh,N=o.nf??=a.count;lodDraw(o,cam,h,eps*2,fixed);const s=G.boundingSphere,d=max(.02,lodV.distanceTo(s.center)-s.radius*.8),px=o.len/(lodK(cam,h,1)*d),n=LOD.on?clamp(ceil(px*1.7/max(.5,eps)*.5)+3,4,N):N;if(G.instanceCount!==n){G.instanceCount=n;for(let i=0;i<n;i++)a.array[i]=(i+1)/n;a.needsUpdate=true}};
+const lodFur=(o,cam,h,eps,fixed)=>{const G=o.geometry,a=G.attributes.fh,N=o.nf??=a.count;lodDraw(o,cam,h,eps*2,fixed);const s=G.boundingSphere,d=max(.02,lodV.distanceTo(s.center)-s.radius*.8),px=o.len/(lodK(cam,h,1)*d),n=LOD.on?clamp(ceil(px*1.7/max(.5,eps)*.5)+3,4,N):N;if(G.instanceCount!==n){G.instanceCount=n;for(let i=0;i<n;i++)a.array[i]=(n-i)/n;a.needsUpdate=true}};   // 从毛尖往毛根画：外层盖住的地方，里层不用再算
 // 一整批实例共用一档：按最近的那一个算
 const lodInst=(o,cam,h,eps,fixed=0)=>{const L=o.geometry.lod;if(!L)return;let l=0;if(LOD.on){lodSetup(o,cam);const s=o.boundingSphere,q=o.lodS??1,lim=fixed||lodK(cam,h,eps)*max(1e-4,lodV.distanceTo(s.center)-s.radius);while(l+1<L.ML&&L.T[(l+1)*2]>=0&&L.E[l+1]*q<=lim)l++}o.geometry.setDrawRange(L.T[l*2],L.T[l*2+1])};
-const lodHook=(o,fn)=>{o.onBeforeRender=(r,s,cam)=>{const t=r.getRenderTarget(),mir=t&&t!==rtA;fn(o,cam,t?t.height:Hh*dpr,mir?LOD.eps*2.4:LOD.eps)};o.onAfterRender=()=>{lodCur=-1};
+const lodHook=(o,fn)=>{o.lodH=true;o.onBeforeRender=(r,s,cam)=>{const t=r.getRenderTarget(),mir=t&&t!==rtA;fn(o,cam,t?t.height:Hh*dpr,mir?LOD.eps*2.4:LOD.eps)};o.onAfterRender=()=>{lodCur=-1};
   o.onBeforeShadow=(r,q,c,sc)=>{fn(o,sc,512,.8,sc.isOrthographicCamera?.0011:0)};o.onAfterShadow=()=>{lodCur=-1}};
 const LW={normal:16,color:70,vc:9,ve:7,mu:6,uv:5,fl:4,k:8};             // 朝向、颜色、贴图坐标的误差也要管，权重越大越不许变
 const lodRun=async tick=>{
   // 挑出值得处理的模型
-  const jobs=new Map(),skip=new Set(),roots=[scene,inner];for(const p of[...pengs,...furs,...yfurs,...pfurs])p.traverse(o=>skip.add(o));
-  const all=[];for(const r of roots)r.traverse(o=>{if(o.isMesh&&!o.userData.cloth&&!skip.has(o)&&o!==plate&&o!==table&&!all.includes(o))all.push(o)});
+  const jobs=new Map(),skip=new Set(),roots=[scene,inner,kin];for(const p of[...pengs,...furs,...yfurs,...pfurs])p.traverse(o=>skip.add(o));
+  const all=[];for(const r of roots)r.traverse(o=>{if(o.isMesh&&!o.userData.cloth&&!o.userData.keep&&!skip.has(o)&&o!==plate&&o!==table&&!all.includes(o))all.push(o)});
   // 成片的实例（松枝、积雪）按位置分成小丛，镜头外的不画
   for(const o of all.slice()){if(!o.isInstancedMesh||!o.still||o.count<160||Object.values(o.geometry.attributes).some(a=>a.isInstancedBufferAttribute))continue;const G=new Map(),e=o.instanceMatrix.array,s=o.still;for(let i=0;i<o.count;i++){const k=floor(e[i*16+12]/s)+','+floor(e[i*16+14]/s);(G.get(k)??G.set(k,[]).get(k)).push(i)}
     const par=o.parent;par.remove(o);all.splice(all.indexOf(o),1);for(const L of G.values()){const q=new T.InstancedMesh(o.geometry,o.material,L.length);let mx=0;L.forEach((i,j)=>{const a=e.subarray(i*16,i*16+16);q.instanceMatrix.array.set(a,j*16);mx=max(mx,hypot(a[0],a[1],a[2]),hypot(a[4],a[5],a[6]),hypot(a[8],a[9],a[10]))});

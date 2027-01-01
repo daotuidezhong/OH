@@ -28,7 +28,7 @@ const extr=(sh,d,bv=0)=>new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:bv>0,beve
 const poly=(...p)=>new T.Shape(p.map(([x,y])=>new T.Vector2(x,y)));
 const leafG=(l,w)=>surf(6,10,null,(u,v)=>{const t=(v+1)/2;return[u*w*sin(PI*min(1,t*1.050+.02))**.7*(1-.25*(floor(t*6)%2)),.0+.12*w*(1-u*u)-l*.18*t*t,t*l]});
 // 布料：按模型坐标生成织纹/针织/格子/天鹅绒，近看有起伏
-const fab=(color,{pat='weave',f=1,sheen=.6,c2='#17402a',c3='#f0d9a0',rough=.9}={})=>{const m=new T.MeshPhysicalMaterial({color,roughness:rough,sheen,sheenRoughness:.45,sheenColor:new T.Color(color).lerp(new T.Color(0xffffff),.35),side:T.DoubleSide,envMapIntensity:.8});
+const fab=(color,{pat='weave',f=1,sheen=.6,c2='#17402a',c3='#f0d9a0',rough=.9,uw=null}={})=>{const m=new T.MeshPhysicalMaterial({color,roughness:rough,sheen,sheenRoughness:.45,sheenColor:new T.Color(color).lerp(new T.Color(0xffffff),.35),side:T.DoubleSide,envMapIntensity:.8});
   const C=x=>{const c=new T.Color(x);return`vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`};
   const P={weave:`h=sin(q.x*2600.*F)*sin(q.y*2600.*F);k=.86+.14*h;`,velvet:`h=nn(vP*900.*F)*.6;k=.86+.22*nn(vP*70.);`,
     knit:`vec2 s=q*vec2(300.,360.)*F;float cx=abs(fract(s.x)-.5)*2.;float cy=fract(s.y+cx*.55);h=(1.-pow(abs(cy-.5)*2.,2.))*(1.-pow(abs(cx-.5)*2.,3.)*.7);k=.5+.55*h;h*=2.4;`,
@@ -38,10 +38,10 @@ const fab=(color,{pat='weave',f=1,sheen=.6,c2='#17402a',c3='#f0d9a0',rough=.9}={
     stripe:`vec2 s=q*vec2(300.,360.)*F;float cx=abs(fract(s.x)-.5)*2.;float cy=fract(s.y+cx*.55);h=(1.-pow(abs(cy-.5)*2.,2.));k=.6+.42*h;h*=2.;diffuseColor.rgb=mix(diffuseColor.rgb,${C(c2)},step(.5,fract(s.y/7.)));`}[pat];
   m.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vP;varying vec3 vN0;').replace('#include <begin_vertex>','#include <begin_vertex>\nvP=position;vN0=normal;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vP;varying vec3 vN0;${NOISE}`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      {const float F=${f.toFixed(3)};vec3 an=abs(vN0);vec2 q=an.y>max(an.x,an.z)?vP.xz:an.x>an.z?vP.zy:vP.xy;float h=0.,k=1.;${P}
+      {const float F=${f.toFixed(3)};vec3 an=abs(vN0);vec2 q=an.y>max(an.x,an.z)?vP.xz:an.x>an.z?vP.zy:vP.xy;${uw?`vec2 uc=vec2(${uw[0].toFixed(5)},${uw[1].toFixed(5)}),ud=vP.xz-uc;float ur=length(ud),uy=max(0.,${uw[3].toFixed(5)}-vP.y);q=uc+ud*(uy>1e-5&&ur>${uw[2].toFixed(5)}*.96?(${uw[2].toFixed(5)}+uy)/ur:1.);`:''}float h=0.,k=1.;${P}
        float fw=max(length(dFdx(vP)),length(dFdy(vP)));float fade=smoothstep(.0016,.00035,fw*F);diffuseColor.rgb*=mix(.92,k,fade);
        vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);float de=dot(px,r1);h*=.00016*fade/F;if(abs(de)>1e-14)normal=normalize(normal-(dFdx(h)*r1+dFdy(h)*r2)/de);}`)};
-  m.customProgramCacheKey=()=>pat+f+c2+c3;return m};
+  m.keepPos=true;m.customProgramCacheKey=()=>pat+f+c2+c3+(uw||'');return m};
 const paper=(bg,fn)=>tex(512,512,g=>{const w=256;g.scale(2,2);g.fillStyle=bg;g.fillRect(0,0,w,w);fn(g,w)});
 const flakeP=(g,x,y,s,c)=>{g.strokeStyle=c;g.lineWidth=s*.15;g.lineCap='round';for(let i=0;i<6;i++){const a=i*PI/3;g.beginPath();g.moveTo(x,y);g.lineTo(x+cos(a)*s,y+sin(a)*s);for(const e of[-1,1]){const p=[x+cos(a)*s*.55,y+sin(a)*s*.55];g.moveTo(...p);g.lineTo(p[0]+cos(a+e*.8)*s*.34,p[1]+sin(a+e*.8)*s*.34)}g.stroke()}};
 const PAPERS=[paper('#b3141c',(g,w)=>{for(let i=0;i<16;i++)flakeP(g,32+(i%4)*64+(i>>2)%2*20-10,32+(i>>2)*64,19,'#fff1dc')}),paper('#175238',(g,w)=>{g.fillStyle='#f2cf78';for(let i=0;i<36;i++){g.beginPath();g.arc(22+(i%6)*43,22+floor(i/6)*43+(i%2)*10,8,0,7);g.fill()}}),

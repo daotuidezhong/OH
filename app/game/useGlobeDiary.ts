@@ -4,6 +4,7 @@ import type { StudyConfig } from "../study/protocol";
 import type { ListenFrame } from "../study/listen";
 import { createDiaryLink, diaryLines, DIARY_STORAGE_KEY, eraseLine, normalizeBook, readLines, readShelf, shelfCode, writeHand, writeLine, type DiaryBook, type GlobeSpot } from "../study/diary";
 
+export type GlobeDishes = { v: number; l: string; s: string[] };
 export type DiaryStorage = { load: (key: string) => string | null; save: (key: string, value: string) => void };
 type Options = { active: boolean; bridge?: StudyBridge; storage: DiaryStorage; post: (message: Record<string, unknown>) => void; /** 一起听也走这条线 */ listen: { peer: (lead: boolean) => void; gone: () => void; handle: (frame: ListenFrame) => void } };
 
@@ -18,11 +19,20 @@ export function useGlobeDiary({ active, bridge, storage, post, listen }: Options
   const state = useRef("solo");
   const bookOpen = useRef(false);
   const spot = useRef<GlobeSpot | null>(null);
+  const cooking = useRef({ s: "", own: false });
+  const clock = useRef<GlobeSpot["c"]>(undefined);
+  const dishes = useRef<GlobeDishes | null>(null);
 
   const show = () => {
     if (!book.current) return;
     const ink = config.current?.role === "member" ? "b" as const : "a" as const;
     post({ t: "diary", ink, link: state.current, lines: diaryLines(book.current, ink) });
+  };
+  /** 水晶球关久了会卸掉；再打开时，做到一半的菜和摆着的菜照原样还给它 */
+  const giveBack = () => {
+    if (cooking.current.s) post({ t: "cook", ...cooking.current, c: clock.current ?? null, back: true });
+    const kept = dishes.current;
+    if (kept?.l) for (const s of kept.s) post({ t: "dish", v: kept.v, l: kept.l, s, back: true });
   };
   const keep = (next: DiaryBook) => {
     if (next === book.current) return;
@@ -42,6 +52,7 @@ export function useGlobeDiary({ active, bridge, storage, post, listen }: Options
     book.current = normalizeBook(readShelf(storage.load(DIARY_STORAGE_KEY)).books[shelfCode(found)]);
     state.current = found ? "connecting" : "solo";
     show();
+    giveBack();
   });
   const connect = useEffectEvent(() => createDiaryLink({
     send: (text) => { void bridge?.send(text); },
@@ -50,6 +61,18 @@ export function useGlobeDiary({ active, bridge, storage, post, listen }: Options
     onPen: (text, open) => post({ t: "pen", text, open }),
     onHand: (from, count, strokes) => post({ t: "hand", from, count, s: strokes }),
     onSpot: (at) => post({ t: "mate", at }),
+    onCook: (s) => { post({ t: "cook", s }); if (Number.parseInt(s, 10) > (Number.parseInt(cooking.current.s, 10) || 0)) cooking.current = { s, own: false }; },
+    onDish: (dish) => {
+      post({ t: "dish", ...dish });
+      const kept = dishes.current;
+      if (!kept || dish.v > kept.v) {
+        // 对方有时只说摆放，手里已经有的做法留着
+        const ids = new Set(dish.l.split(",").map((item) => item.split(":")[0]));
+        const s = (kept?.s ?? []).filter((item) => item !== dish.s && ids.has(item.split(";")[0]));
+        dishes.current = { v: dish.v, l: dish.l, s: dish.s ? [...s, dish.s] : s };
+      }
+      else if (dish.v === kept.v && dish.s && kept.s.length < 9 && !kept.s.includes(dish.s)) kept.s.push(dish.s);
+    },
     onListen: (frame) => listen.handle(frame),
     onPeer: () => listen.peer(config.current?.role === "master"),
     onGone: () => listen.gone(),
@@ -71,6 +94,8 @@ export function useGlobeDiary({ active, bridge, storage, post, listen }: Options
         link.current = line;
         line.pen("", bookOpen.current);
         line.at(spot.current);
+        if (cooking.current.s) line.cook(cooking.current.s);
+        if (dishes.current) line.dish(dishes.current);
         const off = bridge.onState((status) => {
           for (const { msg } of status.messages) line.handle(msg);
           if (!status.inRoom) { update("connecting"); return; }
@@ -88,7 +113,11 @@ export function useGlobeDiary({ active, bridge, storage, post, listen }: Options
 
   return {
     /** 我走到哪了 */
-    here(at: GlobeSpot | null) { spot.current = at; link.current?.at(at); },
+    here(at: GlobeSpot | null) { spot.current = at; if (at?.c) clock.current = at.c; link.current?.at(at); },
+    /** 厨房里选了什么、切了哪几刀 */
+    cook(log: string, own: boolean) { cooking.current = { s: log, own }; link.current?.cook(log); },
+    /** 做好的菜摆到哪了 */
+    dish(next: GlobeDishes) { dishes.current = next; link.current?.dish(next); },
     listen(frame: ListenFrame) { link.current?.listen(frame); },
     /** 球里写字：done 是写完一句 */
     write(text: string, done: boolean) {

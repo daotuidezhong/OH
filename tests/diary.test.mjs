@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { cleanDiaryText, createDiaryLink, diaryHave, diaryLines, DIARY_PREFIX, DIARY_STORAGE_KEY, eraseLine, mergeLog, missingLogs, normalizeBook, readFrame, readHand, readLines, readShelf, readSpot, shelfCode, writeHand, writeLine } from "../app/study/diary.ts";
+import { cleanDiaryText, createDiaryLink, diaryHave, diaryLines, DIARY_PREFIX, DIARY_STORAGE_KEY, eraseLine, mergeLog, missingLogs, normalizeBook, readFrame, readHand, readLines, readShelf, readSpot, readCook, shelfCode, writeHand, writeLine } from "../app/study/diary.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const pens = (...names) => () => names.shift();
@@ -21,8 +21,8 @@ function pair(a, b, drop = () => false, shuffled = false) {
   const wire = [];
   const held = [];
   const side = (book, other) => {
-    const me = { book, pen: ["", false], spots: [] };
-    me.link = createDiaryLink({ now: () => clock.now, book: () => me.book, onBook: (next) => { me.book = next; }, onPen: (...value) => { me.pen = value; }, onHand: (...value) => { me.hand = value; }, onSpot: (value) => { me.spot = value; me.spots.push(value); }, send: (text) => { wire.push(text); if (shuffled) held.unshift(() => other().link.handle(text)); else if (!drop(text, wire.length)) other().link.handle(text); } });
+    const me = { book, pen: ["", false], spots: [], heard: [] };
+    me.link = createDiaryLink({ now: () => clock.now, book: () => me.book, onBook: (next) => { me.book = next; }, onPen: (...value) => { me.pen = value; }, onHand: (...value) => { me.hand = value; }, onCook: (value) => { me.cook = value; me.heard.push("cook"); }, onDish: (value) => { me.dish = value; }, onSpot: (value) => { me.spot = value; me.spots.push(value); if (value) me.heard.push("spot"); }, send: (text) => { wire.push(text); if (shuffled) held.unshift(() => other().link.handle(text)); else if (!drop(text, wire.length)) other().link.handle(text); } });
     return me;
   };
   const one = side(a, () => two);
@@ -263,11 +263,64 @@ test("a lost position is sent again, and a person who leaves disappears", async 
   assert.equal(two.spot, null);
 });
 
+test("what is being cooked and every knife cut reach the other person, also when they come in later", async () => {
+  let deaf = true;
+  const { one, two, wire, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"), () => deaf);
+  one.link.cook("1;001a;8crs;");
+  await run(4000);
+  assert.equal(two.cook, undefined);
+  deaf = false;
+  await run(4000);
+  assert.equal(two.cook, "1;001a;8crs;");
+  one.link.cook("1;001a;8crs9k;");
+  await run(300);
+  assert.equal(two.cook, "1;001a;8crs9k;");
+  assert.equal(one.cook, undefined);
+  const most = `9999;000000aaa;${Array(6).fill("8c".repeat(42)).join(";")}~012345ep|${"x0zz".repeat(200)}`;
+  one.link.cook(most);
+  await run(300);
+  assert.equal(two.cook, most);
+  one.link.dish({ v: 9999, l: "9999:4,9998:3,9997:2,9996:1,9995:0", s: [most] });
+  await run(300);
+  assert.ok(wire.every((text) => text.length <= 2000 && !text.includes("001a")));
+  for (const good of ["1;", "9999;0123aaa;8c;8c;8c;8c", `1;000000;${Array(6).fill("8c".repeat(42)).join(";")}`, `1;0;${"8c".repeat(60)}`, "1;001a;8c;|g000201ek032j04gh05ai070", `1;0;|${"x0zz".repeat(200)}`]) assert.equal(readCook(good), good);
+  for (const bad of [null, 5, "", "x;01", "1;01;8", "1;<b>", "1;01;8c;8c;8c;8c;8c;8c;8c", `1;0;${"8c".repeat(61)}`, "1;0;|", "1;0;|g00", "1;0;|g000|g000", `1;0;|${"x0zz".repeat(201)}`, `1;000000;${Array(6).fill("8c".repeat(60)).join(";")}|${"x0zz".repeat(200)}`]) assert.equal(readCook(bad), null);
+});
+
+test("whoever comes in later hears about the knife cuts before how far the cooking has got", async () => {
+  const { one, two, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"));
+  one.link.cook("1;001a;8crs;");
+  one.link.at({ x: 195, z: -643, y: 0, p: 0, s: 0, b: 0 });
+  await run(2000);
+  assert.deepEqual(two.heard.slice(0, 2), ["cook", "spot"]);
+});
+
+test("moving a dish or taking a bite sends only where the dishes are, not every recipe again", async () => {
+  const { one, two, wire, run } = pair(bookOf("aaaaaaaa"), bookOf("bbbbbbbb"));
+  await run(3000);
+  const recipe = "1;001a;8crs;|g000201ek032j04gh05ai070";
+  one.link.dish({ v: 1, l: "1:0", s: [recipe] });
+  await run(300);
+  assert.deepEqual(two.dish, { v: 1, l: "1:0", s: recipe });
+  const before = wire.length;
+  one.link.dish({ v: 2, l: "1:5", s: [recipe] });
+  await run(300);
+  assert.deepEqual(two.dish, { v: 2, l: "1:5", s: "" });
+  one.link.dish({ v: 3, l: "1:5:1", s: [recipe] });
+  await run(300);
+  assert.deepEqual(two.dish, { v: 3, l: "1:5:1", s: "" });
+  assert.ok(wire.length > before);
+  await run(6000);
+  assert.deepEqual(two.dish, { v: 3, l: "1:5:1", s: recipe });
+});
+
 test("positions outside the house and garden are ignored", () => {
   assert.deepEqual(readSpot(spot(5)), spot(5));
   for (const bad of [null, 3, {}, spot(5000), spot(1.5), spot(5, { s: 9 }), spot(5, { y: -1 }), spot("5")]) assert.equal(readSpot(bad), null);
   assert.deepEqual(readSpot(spot(5, { e: 3, n: 12 })), spot(5, { e: 3, n: 12 }));
   assert.deepEqual(readSpot(spot(5, { e: 99, n: -1 })), spot(5));
+  assert.deepEqual(readSpot(spot(5, { c: [1, 1250, 0, 40, 4, 800, 996, 640, 3361] })), spot(5, { c: [1, 1250, 0, 40, 4, 800, 996, 640, 3361] }));
+  for (const c of [[1, 1250, 0, 1], [0, 1, 1, 0, 0, 0, 0, 0, 0], [1, -1, 0, 0, 0, 0, 0, 0, 0], [1, 20001, 0, 0, 0, 0, 0, 0, 0], [1, 1.5, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 5, 0, 0, 0, 0], [1, 0, 0, 0, 0, 801, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 46656, 0], [1, 0, 0, 0, 0, 0, 0, 0, 3362], [1, "5", 0, 0, 0, 0, 0, 0, 0], [1, 1250, 0, 40, 3, 300, 996], "1,2,3,0", { length: 9 }]) assert.deepEqual(readSpot(spot(5, { c })), spot(5));
   assert.deepEqual(readFrame(JSON.stringify({ t: "at", a: null })), { t: "at", a: null });
   assert.equal(readFrame(JSON.stringify({ t: "at", a: { x: 1 } })), null);
   assert.equal(readFrame(JSON.stringify({ t: "at" })), null);

@@ -4,7 +4,7 @@ try{const s=localStorage.getItem('ac-globe-volume');if(s!==null&&s!==''&&isFinit
 const volSet=(v,by=0)=>{const n=clamp(v);if(by&&n===vk.v&&(n===0||n===1))vk.push=clamp(vk.push+by*.25,-.022,.022);vk.v=n;vk.at=uTime.value};
 /* 够得着旋钮：人在屋里、站在唱片柜正面、眼前没有别的界面 */
 const volNear=()=>view==='in'&&!mail.st&&!dia.st&&!pk.on&&!gl&&!sit.st&&!cine.w&&!cine.on&&!SW.on&&dEye.z>.05&&abs(dEye.x)<.20&&dEye.length()<.36&&inRoom(lqS.copy(eye).applyMatrix4(HI));
-const volOpen=()=>{if(vk.on||view!=='in'||mail.st||dia.st||pk.on||sit.st||cine.w)return;touch();unlock();held.clear();vel.set(0,0,0);if(!volNear()){visit(IN.length-1);const end=()=>{gl=null;volOpen()},last=g=>{g.then=end;if(!g.c)vk.pre=g};if(gl){const f=gl.then;if(f)gl.then=()=>{f();if(gl)last(gl)};else last(gl)}return}volLean()};
+const volOpen=()=>{if(vk.on||view!=='in'||mail.st||dia.st||pk.on||sit.st||cine.w||dnHands())return;touch();unlock();held.clear();vel.set(0,0,0);if(!volNear()){visit(IN.length-1);const end=()=>{gl=null;volOpen()},last=g=>{g.then=end;if(!g.c)vk.pre=g};if(gl){const f=gl.then;if(f)gl.then=()=>{f();if(gl)last(gl)};else last(gl)}return}volLean()};
 const volLean=()=>{vk.on=true;vk.pre=null;document.body.classList.add('vol')};
 const volClose=()=>{if(!vk.on)return;vk.on=false;vk.d=null;vk.held=0;canvas.style.cursor='';document.body.classList.remove('vol');canvas.focus({preventScroll:true})};
 const volHit=(x,y,k,m)=>vk.x>-1e3&&hypot(x-vk.x,y-vk.y)<max(vk.r*k,m);

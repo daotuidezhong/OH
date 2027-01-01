@@ -304,14 +304,14 @@ Y.lab='树桩';at(-1.050,.1,.4,1,b=>{b.add('bark',loft([[0,-.02,0],[0,.02,0],[.0
   for(const[x,z,r]of[[.1,.03,.4],[.09,-.03,-.3],[-.02,.1,1.200]])b.in(mat4(x,.012,z,0,r,0),()=>{const h=new T.Shape();h.moveTo(-.018,0);h.lineTo(.018,0);h.absarc(0,0,.018,0,PI,false);b.add('bark',extr(h,.07),mat4(0,-.004,-.035));b.add('logEnd',extr(h,.0705),mat4(0,-.0044,-.03525,0,0,0,.93,.93,1.002))})});
 
 seed=-42733587;/* 灌木：真枝叶、积雪与红果 */
-const BUSH=[[-.855,.42,.1],[-.83,.60,.07],[.905,-.17,.075],[.920,-.40,.1],[-.5,-.9,.09],[.45,-.9,.1],[-.930,-.105,.080],[1.600,.46,.07],[-1.500,.65,.07]];
+const BUSH=[[-.855,.42,.1],[-.83,.60,.07],[.905,-.17,.075],[.920,-.40,.1],[-.5,-.9,.09],[.76,-1.03,.1],[-.930,-.105,.080],[1.600,.46,.07],[-1.500,.65,.07]];
 for(const[x,z,r]of BUSH){Y.lab='灌木'+x;const y=gh(x,z);for(let i=0;i<110;i++){const t=i/110,ph=Math.acos(1-t*.98),a=i*2.39996,d=V(sin(ph)*cos(a),cos(ph)*.9+.08,sin(ph)*sin(a));const fm=orient(V(x+d.x*r*.45,y+r*.12+d.y*r*.45,z+d.z*r*.45),d,r*.78);if(d.y>.38)load(fm,i,x*9,.80);F.plain.push({m:fm,c:new T.Color().setHSL(.34,.12,rnd(.6,1))})}Y.sph('needle',r*.62,x,y+r*.2,z,1,.9,1,12);
   for(let i=0;i<14;i++)rnd();for(let i=0;i<16;i++){const a=i*2.400+.5,p=rnd(.5,1.300);Y.sph('berry',.0052,x+sin(p)*cos(a)*r*1.020,y+r*.14+cos(p)*r*1.000,z+sin(p)*sin(a)*r*1.020,1,1,1,8)}for(let i=0;i<9;i++){const a=i*2.400,p=.35+i*.11;bulbs.push(V(x+sin(p)*cos(a)*r*1.060,y+r*.16+cos(p)*r,z+sin(p)*sin(a)*r*1.060))}}
 
 seed=1332752841;/* 房屋外立面：石基、烟囱、台阶、门廊陈设（木屋坐标） */
 Y.lab='石基';Y.in(HM,()=>{const b=Y,W=.62,D=.38,wx=-.27;
-  const wall=(x0,x1,z,ry,ox)=>b.in(mat4(ox||0,0,0,0,ry,0),()=>{for(let r=0;r<2;r++){let x=x0;while(x<x1-.004){let l=rnd(.032,.062);if(x1-x-l<.02)l=x1-x;rb(b,anySt(),l-.002,.0245,.018,.005,x+l/2,.008+r*.0255,z+rnd(.003),rnd(-.04,.04),rnd(-.03,.03),0);x+=l}}});
-  wall(-W-.03,W+.03,D+.03,PI);wall(-D-.03,D+.03,W+.03,PI/2);wall(-D-.03,D+.03,W+.03,-PI/2);wall(-W-.03,-.51,D+.03,0);wall(-.54,.0,.65,0);b.in(mat4(-.54+.0,0,.51),()=>wall(-.14,.14,.0,-PI/2));
+  const wall=(x0,x1,z,ry,ox,s0=9,s1=9)=>b.in(mat4(ox||0,0,0,0,ry,0),()=>{for(let r=0;r<2;r++){let x=x0;while(x<x1-.004){let l=rnd(.032,.062);if(x1-x-l<.02)l=x1-x;const P=[anySt(),l-.002,.0245,.018,.005,x+l/2,.008+r*.0255,z+rnd(.003),rnd(-.04,.04),rnd(-.03,.03),0];if(!(x+l>s0&&x<s1))rb(b,...P);x+=l}}});
+  wall(-W-.03,W+.03,D+.03,PI,0,-KT.cx-KT.w-.02,-KT.cx+KT.w+.02);{const q=seed;seed=90210;wall(-KT.w-.03,KT.w+.03,-KT.z+.03,PI,KT.cx);b.in(mat4(0,0,-.62),()=>{wall(-.205,.21,KT.w+.03,PI/2,KT.cx);wall(-.21,.205,KT.w+.03,-PI/2,KT.cx)});seed=q}wall(-D-.03,D+.03,W+.03,PI/2);wall(-D-.03,D+.03,W+.03,-PI/2);wall(-W-.03,-.51,D+.03,0);wall(-.54,.0,.65,0);b.in(mat4(-.54+.0,0,.51),()=>wall(-.14,.14,.0,-PI/2));
   // 烟囱石块
   Y.lab='烟囱石';b.in(mat4(.42,0,-.28),()=>{for(let y=.55;y<1.080;y+=.0285)for(let f=0;f<4;f++)b.in(mat4(0,y,0,0,f*PI/2,0),()=>{let x=-.084;while(x<.08){let l=rnd(.03,.055);if(.084-x-l<.018)l=.084-x;rb(b,anySt(),l-.002,.0268,.016,.005,x+l/2,.013,.0775+rnd(.003),rnd(-.04,.04),0,0);x+=l}});for(let f=0;f<4;f++)b.in(mat4(0,1.098,0,0,f*PI/2,0),()=>{for(const x of[-.066,0,.066])rb(b,'stA',.064,.022,.03,.004,x,0,.086)})});
   Y.lab='台阶';
@@ -335,12 +335,12 @@ Y.lab='石基';Y.in(HM,()=>{const b=Y,W=.62,D=.38,wx=-.27;
   Y.lab='雪铲';b.in(mat4(.031,.0605,.575,0,0,.09).multiply(mat4(0,0,0,0,PI/2,0)),()=>{b.add('oakO',loft([[0,.055,0],[0,.15,0],[0,.235,0]],[.0036,.0034,.0036],12,8));b.add('ribR',loft([[-.013,.248,0],[0,.248,0],[.013,.248,0]],[.0034,.0036,.0034],8,8));for(const s of[-1,1])b.rod('ribR',V(0,.232,0),V(s*.013,.248,0),.0022);b.add('steel',surf(10,10,(u,v)=>[u*.027,.03+v*.029,.008*u*u+.004*v*v],null));b.add('steel',surf(10,10,null,(u,v)=>[u*.027,.03+v*.029,.008*u*u+.004*v*v-.0012]))});
   Y.lab='门口垫';b.box('rope',.1,.004,.055,.2,.0606,.5);for(let i=0;i<12;i++)b.rod('furD',V(.152,.0628,.476+i*.0043),V(.248,.0628,.476+i*.0043),.0008,.0008,4);
   // 花箱里的冬青松枝
-  for(const q of wins)if(q.kind==='room'&&q.h>.15)Y.lab='花箱'+q.sd,b.in(q.m,()=>{for(let i=0;i<22;i++)F.plain.push({m:orient(V((i/21-.5)*q.w,-q.h/2-.036,.032).applyMatrix4(b.m),V(rnd(-1,1),rnd(.1,.9),rnd(.2,1)).transformDirection(b.m),.045),c:new T.Color(1,1,1)});for(let i=0;i<4;i++)holly(b,.021,mat4((i/3-.5)*q.w*.85,-q.h/2-.026,.05,.6,i,0));b.add('snow',lump(.03,.25,q.sd,3),mat4(q.w*.2,-q.h/2-.026,.034,0,0,0,1.300,.3,.4))});
+  for(const q of wins)if((q.kind==='room'||q.kind==='kit')&&q.h>.15)Y.lab='花箱'+q.sd,b.in(q.m,()=>{for(let i=0;i<22;i++)F.plain.push({m:orient(V((i/21-.5)*q.w,-q.h/2-.036,.032).applyMatrix4(b.m),V(rnd(-1,1),rnd(.1,.9),rnd(.2,1)).transformDirection(b.m),.045),c:new T.Color(1,1,1)});for(let i=0;i<4;i++)holly(b,.021,mat4((i/3-.5)*q.w*.85,-q.h/2-.026,.05,.6,i,0));b.add('snow',lump(.03,.25,q.sd,3),mat4(q.w*.2,-q.h/2-.026,.034,0,0,0,1.300,.3,.4))});
 });
 Y.lab='墙花环';wreath(Y,V(-.27,.452,.664).applyMatrix4(HM),.037,.032);
 seed=649384456;/* 林间积雪与小雪堆 */
-for(const[x,z,r,q]of[[-.88,1.18,.06,1],[-.76,1.30,.04,2],[1.500,.72,.05,3],[-.02,-1.200,.09,4],[-1.64,.08,.055,5],[1.67,.12,.045,6]]){Y.lab='石头'+x;const g=rock(r*1.22,q*7+2,[1.2,.84,1.02],13),m=atM(x,z,q*1.7,1,r*.22);Y.add('rockM',g,m);Y.add('snow',snowOn(g,r*.24,{thr:.26,s:q,fq:1.5/r}),m);const g2=rock(r*.42,q*5+1,[1.1,.8,1],7),a=q*2.1,m2=atM(x+cos(a)*r*1.35,z+sin(a)*r*1.35,q,1,r*.06);Y.add('rockM',g2,m2);Y.add('snow',snowOn(g2,r*.12,{thr:.34,s:q+4,fq:2.4/r}),m2);mound(x,z,r*1.75,r*.20,q*5)}
+for(const[x,z,r,q]of[[-.88,1.18,.06,1],[-.76,1.30,.04,2],[1.500,.72,.05,3],[-.44,-1.120,.09,4],[-1.64,.08,.055,5],[1.67,.12,.045,6]]){Y.lab='石头'+x;const g=rock(r*1.22,q*7+2,[1.2,.84,1.02],13),m=atM(x,z,q*1.7,1,r*.22);Y.add('rockM',g,m);Y.add('snow',snowOn(g,r*.24,{thr:.26,s:q,fq:1.5/r}),m);const g2=rock(r*.42,q*5+1,[1.1,.8,1],7),a=q*2.1,m2=atM(x+cos(a)*r*1.35,z+sin(a)*r*1.35,q,1,r*.06);Y.add('rockM',g2,m2);Y.add('snow',snowOn(g2,r*.12,{thr:.34,s:q+4,fq:2.4/r}),m2);mound(x,z,r*1.75,r*.20,q*5)}
 
 seed=1153337732;/* 树干、路灯、雪人、水井脚下，以及墙根被风吹拢的雪 */
 Y.lab='雪堆';for(const o of TREES)mound(o.x,o.z,o.rad*.62,.030,o.x*7);mound(LAMP.x,LAMP.z,.080,.016,3);mound(-1.330,.72,.045,.018,8);
-for(const[x,z,l,ry,h,r]of[[-.42,-.775,.36,0,.050,.085],[.28,-.775,.40,0,.042,.080],[.815,.02,.15,PI/2,.040,.075],[-.835,.10,.13,PI/2,.046,.075],[-.69,.45,.06,PI/2,.03,.06],[-.36,.60,.30,0,.024,.075]])mound(x,z,r,h,x*11,l/r,ry);
+for(const[x,z,l,ry,h,r]of[[-.50,-.775,.24,0,.050,.085],[.145,-1.285,.52,0,.042,.075],[.560,-.98,.30,PI/2,.040,.070],[-.262,-1.02,.26,PI/2,.040,.060],[.815,.02,.15,PI/2,.040,.075],[-.835,.10,.13,PI/2,.046,.075],[-.69,.45,.06,PI/2,.03,.06],[-.36,.60,.30,0,.024,.075]])mound(x,z,r,h,x*11,l/r,ry);

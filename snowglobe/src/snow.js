@@ -28,13 +28,13 @@ float glint(vec3 p,float cell,vec3 h1,vec3 h2){vec3 q=p/cell,c=floor(q);float r=
  {vec2 u=(vL.xz+2.)/4.;float e=1./1024.;float hx=texture2D(gH,u+vec2(e,0.)).r-texture2D(gH,u-vec2(e,0.)).r,hz=texture2D(gH,u+vec2(0.,e)).r-texture2D(gH,u-vec2(0.,e)).r,h=texture2D(gH,u).r;
   float fl=smoothstep(.45,.75,n.y),sd=1.-smoothstep(.30,.62,n.y);h*=fl;g+=vec3(hx,0.,hz)/(8.*e)*1.5*fl;sAO=mix(1.,texture2D(gA,u).r,fl);sCav+=clamp(h*95.,-.75,.25);
   // 侧面断层：一场场雪压出来的层次
-  float ly=vL.y*46.+nn(vL*2.1)*3.5+nn(vL*7.)*.8,st=nn(vec3(vL.xz*1.3,ly));g+=vec3(0.,(st-nn(vec3(vL.xz*1.3,ly-.45)))*.95,0.)*sd;sCav+=(st-.62)*.75*sd;
+  if(sd>0.){float ly=vL.y*46.+nn(vL*2.1)*3.5+nn(vL*7.)*.8,st=nn(vec3(vL.xz*1.3,ly));g+=vec3(0.,(st-nn(vec3(vL.xz*1.3,ly-.45)))*.95,0.)*sd;sCav+=(st-.62)*.75*sd;}
   // 风吹出的细纹：只在开阔处
-  float op=smoothstep(.72,1.,sAO)*smoothstep(-.0004,.0004,h+.0004);vec2 r=vL.xz+vec2(nn(vL*3.1),nn(vL*3.1+7.))*.16;float a=dot(r,vec2(.82,.57))*118.;g+=vec3(.82,0.,.57)*cos(a+nn(vL*9.)*4.)*.16*op*fl*smoothstep(.35,.7,nn(vL*2.3+3.));}
+  float op=smoothstep(.72,1.,sAO)*smoothstep(-.0004,.0004,h+.0004);if(op*fl>0.){vec2 r=vL.xz+vec2(nn(vL*3.1),nn(vL*3.1+7.))*.16;float a=dot(r,vec2(.82,.57))*118.;g+=vec3(.82,0.,.57)*cos(a+nn(vL*9.)*4.)*.16*op*fl*smoothstep(.35,.7,nn(vL*2.3+3.));}}
  #endif
  float gm=length(g);g*=min(1.,1.15/max(gm,1e-4));g-=n*min(dot(g,n),0.);normal=normalize(normal-(viewMatrix*vec4(g,0.)).xyz);vec3 vv=normalize(vViewPosition);normal=normalize(normal+vv*max(0.,.06-dot(normal,vv)));}`)
     // 光会渗进雪里：明暗交界处柔一点、偏蓝一点
-    .replace('#include <lights_physical_pars_fragment>',T.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;','vec3 wr=vec3(.08,.14,.24);vec3 irradiance=clamp((dot(geometryNormal,directLight.direction)+wr)/(1.+wr),0.,1.)*directLight.color;'))
+    .replace('#include <lights_physical_pars_fragment>','#define LIT0 -.25\n'+T.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;','vec3 wr=vec3(.08,.14,.24);vec3 irradiance=clamp((dot(geometryNormal,directLight.direction)+wr)/(1.+wr),0.,1.)*directLight.color;'))
     .replace('#include <opaque_fragment>',`{vec3 vd=normalize(cameraPosition-vW);float cv=clamp(sCav,-1.,.6);
  outgoingLight*=mix(vec3(1.),vec3(.60,.70,.86),clamp(-cv*1.15,0.,1.))*(1.+max(cv,0.)*.22);
  outgoingLight*=mix(vec3(.30,.37,.52),vec3(1.),sAO);

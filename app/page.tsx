@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import PomodoroMiniWindow, { type PomodoroMiniSnapshot } from "./pomodoro-mini-window";
 import VinylDeck from "./game/VinylDeck";
 import NowPlaying from "./game/NowPlaying";
@@ -9,7 +9,9 @@ import { getFoshanTimePeriod, type TimePeriod } from "./game/time-period";
 import { getWeatherKind, type WeatherKind } from "./game/weather";
 import { TreeSparkles, type TreeSparklesHandle } from "./game/TreeSparkles";
 import { CHRISTMAS_FURNITURE_ASSETS, CHRISTMAS_GARLAND_BULBS, CHRISTMAS_MUSIC, CHRISTMAS_TREE_BOX, CHRISTMAS_TREE_OUTLINE, isInsideTree, YARD_GARLAND_BULBS, CHRISTMAS_ROOM_FALLBACK, christmasFoods, getChristmasSceneAsset, type ChristmasFoodId } from "./game/christmas";
-import { cropItems, EMPTY_FARM, formatCookingTime, formatGrowTime, getCookingProgress, getCropProgress, getCropStage, INITIAL_PRODUCE, INITIAL_SEEDS, waterUnwateredPlots, type CropId, type CropPlotState, type ProduceInventory, type SeedInventory } from "./game/farm";
+import FarmPlots, { CropIcon, PLOT_POSITIONS, type PlotEffect } from "./game/FarmPlots";
+import { FARM_FOODS, FRIDGE_ROOM, fridgeCount, fridgeRoom, groceryItems, INITIAL_GROCERIES, INITIAL_SEASONINGS, pantryStock, putInPantry, readSeasonings, SEASONING_BOTTLES, seasoningBottles, seasoningItems, shopFoods, takeFromPantry, whyNotFood, whyNotSeasoning, type FoodId as PantryId, type GroceryInventory, type SeasoningId, type SeasoningInventory, type ShopFood } from "./game/pantry";
+import { cropItems, EMPTY_FARM, formatCookingTime, formatGrowTime, formatRemaining, getCookingProgress, getCropStage, INITIAL_PRODUCE, INITIAL_SEEDS, waterUnwateredPlots, type CropId, type CropPlotState, type ProduceInventory, type SeedInventory } from "./game/farm";
 import { clampFurniturePosition, clampToScene, furnitureFootprintAt, getWalkPath, ROOM_FIXED_OBSTACLES, YARD_OBSTACLES, type FurnitureFootprint, type Rect, type SceneId } from "./game/scene";
 import {
   CAT_ANIMATION_TICK_MS,
@@ -95,7 +97,7 @@ import {
 
 type PetId = "mitao" | "doubao" | "xueqiu";
 type OverlayId = "quest" | "history" | "bag" | "pets" | "shop" | "kitchen" | "music" | "bar" | "recipe-book" | "pomodoro" | "data" | null;
-type ShopCategory = "food" | "furniture" | "ingredients";
+type ShopCategory = "food" | "groceries" | "seasonings" | "furniture" | "ingredients";
 type IngredientFilter = "all" | IngredientCategory;
 type JournalCategory = "运动" | "学习" | "工作" | "饮食" | "睡眠" | "其他";
 type JournalPhoto = { fileName?: string; key?: string; width: number; height: number };
@@ -142,6 +144,9 @@ type GameState = {
   farmPlots: CropPlotState[];
   seeds: SeedInventory;
   produce: ProduceInventory;
+  /** 商店里买的鸡蛋、豆腐、肉……和地里收的一起放在冰箱 */
+  groceries: GroceryInventory;
+  seasonings: SeasoningInventory;
   cooking: { dishId: CookedFoodId; startedAt: number; endsAt: number } | null;
   pomodoro: PomodoroState;
 };
@@ -150,14 +155,27 @@ const FOCUS_MINIMIZE_KEY = "oh-focus-minimize";
 const PLAY_MODE_KEY = "oh-play-mode";
 const MUSIC_VOLUME_KEY = "oh-music-volume";
 const SOUND_ENABLED_KEY = "oh-sound-enabled";
-const RELEASE_VERSION = "10.333";
+const RELEASE_VERSION = "11.33";
 // A highlight card crops its picture straight out of the room art: x, y, width, height in room percentages.
-type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string };
-type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[] };
+type ReleaseHighlight = { title: string; detail: string; crop: readonly [x: number, y: number, width: number, height: number]; art?: string; twinkle?: boolean; sparkle?: boolean; furniture?: string; smooth?: boolean };
+type ReleaseNote = { version: string; title?: string; highlights?: readonly ReleaseHighlight[]; items: readonly string[]; more?: readonly string[] };
 const RELEASE_ART = "/game/christmas/room-evening.webp";
 // 自习室的亮点卡片从自习室画面里截（两只玩偶都在、窗外傍晚雪林，见 build/art/study-ref/release_art.py）
 const STUDY_RELEASE_ART = "/study/release.webp";
 const RELEASE_NOTES: readonly ReleaseNote[] = [
+  { version: "11.33", title: "一起下厨吧", highlights: [
+    { title: "水晶球里多了一间厨房", detail: "从客厅的门洞走进去，水槽、案板、灶台、冰箱和调料架都能真的用起来。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-kitchen.webp", smooth: true },
+    { title: "洗菜、削皮、自己下刀", detail: "土豆要先削皮，大蒜要先拍开，牛肉先吸干血水。切几刀、切多碎，都由你决定。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-prep.webp", smooth: true },
+    { title: "下锅翻炒，看颜色出锅", detail: "倒油、下菜、调火候，再去架子上挑调料。熟没熟自己看，出锅后会给这盘菜写评语。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-fry.webp", smooth: true },
+    { title: "端上桌，一起吃", detail: "餐桌换大了，中间添了木转盘。把菜端过来，两个人坐下一口一口夹着吃，吃完再洗盘子。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-dine.webp", smooth: true },
+    { title: "冰箱会告诉你能做什么", detail: "16 种食材摆得整整齐齐。挑好几样，就能看到能做哪些菜；也可以先选菜谱，一次配齐。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-fridge.webp", smooth: true },
+    { title: "自己种菜，收进冰箱", detail: "院子里能种 10 种蔬菜，收下来直接进冰箱。肉、豆腐、鸡蛋和调料，用草莓去商店买。", crop: [0.1, 0.1, 99.8, 99.8], art: "/game/release-house-farm.webp", smooth: true },
+  ], items: ["水晶球里多了一间厨房：洗菜、备菜、炒菜、装盘都要自己动手，做好了端上桌一起吃。"], more: [
+    "TA 在做饭时，你这边能看到每一步动作，也能听到声音。",
+    "切菜、翻炒、下锅、洗菜都配了真实录音；做饭时壁炉和唱片会自动轻一点。",
+    "没吃完的菜可以留着，不要的可以丢进垃圾桶。",
+    "院子新增小葱、小白菜、大蒜、黄瓜、土豆、青椒、茄子；商店新增食材和 11 种调料，用完再补。",
+  ] },
   { version: "10.333", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "10.33", title: "更新了水晶球", items: ["更新了水晶球。"] },
   { version: "9.333", title: "更新了水晶球", items: ["更新了水晶球。"] },
@@ -368,7 +386,7 @@ const storeFoodItems = [
 const cookedDishes = [
   { id: "strawberryPuree" as CookedFoodId, cropId: "strawberry" as CropId, name: "草莓鲜果泥", detail: "新鲜草莓细细打成泥", energy: 18, cookMinutes: 5, asset: "/game/dish-strawberry-puree.png" },
   { id: "carrotSoup" as CookedFoodId, cropId: "carrot" as CropId, name: "胡萝卜浓汤", detail: "暖乎乎的橙色浓汤", energy: 20, cookMinutes: 8, asset: "/game/dish-carrot-soup.png" },
-  { id: "tomatoSoup" as CookedFoodId, cropId: "tomato" as CropId, name: "番茄鲜汤", detail: "小番茄煮出的鲜甜汤", energy: 22, cookMinutes: 10, asset: "/game/dish-tomato-soup.png" },
+  { id: "tomatoSoup" as CookedFoodId, cropId: "tomato" as CropId, name: "番茄鲜汤", detail: "熟透的番茄煮出的鲜甜汤", energy: 22, cookMinutes: 10, asset: "/game/dish-tomato-soup.png" },
   { id: "catnipCookies" as CookedFoodId, cropId: "catnip" as CropId, name: "猫薄荷鱼饼", detail: "烤成小鱼形的香脆饼", energy: 24, cookMinutes: 12, asset: "/game/dish-catnip-biscuits.png" },
   { id: "sunflowerRice" as CookedFoodId, cropId: "sunflower" as CropId, name: "葵花籽拌饭", detail: "颗粒饱满的营养拌饭", energy: 27, cookMinutes: 15, asset: "/game/dish-sunflower-rice.png" },
   { id: "pumpkinPuree" as CookedFoodId, cropId: "pumpkin" as CropId, name: "金黄南瓜泥", detail: "绵软香甜的南瓜泥", energy: 30, cookMinutes: 20, asset: "/game/dish-pumpkin-puree.png" },
@@ -501,6 +519,8 @@ const INITIAL_GAME: GameState = {
   farmPlots: EMPTY_FARM,
   seeds: INITIAL_SEEDS,
   produce: INITIAL_PRODUCE,
+  groceries: INITIAL_GROCERIES,
+  seasonings: INITIAL_SEASONINGS,
   cooking: null,
   pomodoro: INITIAL_POMODORO,
 };
@@ -538,12 +558,6 @@ function removePersisted(key: string) {
 }
 
 const LEGACY_PHOTO_BOARD_KEY = "berry-photo-board";
-
-const PLOT_POSITIONS = [
-  { x: 38.1, y: 45.4, width: 10.1, height: 9.8 }, { x: 47.6, y: 45.4, width: 9.6, height: 9.8 }, { x: 57.3, y: 45.4, width: 9.6, height: 9.8 }, { x: 67, y: 45.4, width: 10.2, height: 9.8 },
-  { x: 36.4, y: 56.8, width: 11.6, height: 11.8 }, { x: 47.4, y: 56.8, width: 10.2, height: 11.8 }, { x: 58.2, y: 56.8, width: 10.6, height: 11.8 }, { x: 68.9, y: 56.8, width: 11.9, height: 11.8 },
-  { x: 34.2, y: 71, width: 13.7, height: 15.2 }, { x: 46.7, y: 71, width: 12.4, height: 15.2 }, { x: 59, y: 71, width: 12.4, height: 15.2 }, { x: 71.4, y: 71, width: 13.6, height: 15.2 },
-];
 
 const FURNITURE_FOOTPRINTS: Record<string, FurnitureFootprint> = {
   rug: { halfWidth: 10, height: 2 }, plant: { halfWidth: 4, height: 9 }, lamp: { halfWidth: 4, height: 10 },
@@ -842,7 +856,10 @@ export default function Home() {
   const [lounging, setLounging] = useState(false);
   const [scratching, setScratching] = useState(false);
   const [scratchFrame, setScratchFrame] = useState(0);
-  const [plotEffect, setPlotEffect] = useState<{ index: number; type: "seed" | "water" | "harvest" } | null>(null);
+  const [plotEffects, setPlotEffects] = useState<PlotEffect[]>([]);
+  const [seedTrayOpen, setSeedTrayOpen] = useState(false);
+  /** 按住从一块田扫到另一块：这一趟已经碰过哪几块 */
+  const plotSweep = useRef<{ seen: Set<number>; x: number; y: number } | null>(null);
   const [defaultPlaylist, setPlaylist] = useState<Playlist | null>(null);
   const [accountPlaylist, setAccountPlaylist] = useState<Playlist | null>(null);
   const playlist = accountPlaylist ?? defaultPlaylist;
@@ -1015,6 +1032,8 @@ export default function Home() {
           farmPlots: Array.from({ length: 12 }, (_, index) => parsed.farmPlots?.[index] ?? null),
           seeds: { ...INITIAL_SEEDS, ...(parsed.seeds ?? {}) },
           produce: { ...INITIAL_PRODUCE, ...(parsed.produce ?? {}) },
+          groceries: { ...INITIAL_GROCERIES, ...(parsed.groceries ?? {}) },
+          seasonings: readSeasonings(parsed.seasonings),
           pomodoro: normalizePomodoro(parsed.pomodoro, current),
         };
         if (parsed.statModelVersion !== 2) {
@@ -1698,6 +1717,8 @@ export default function Home() {
       if (event.key !== "Escape") return;
       setOverlay(null);
       setSeedStorageOpen(false);
+      setSelectedSeed(null);
+      setSeedTrayOpen(false);
     };
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
@@ -1777,7 +1798,9 @@ export default function Home() {
   const ownsCocktailBook = game.purchased.includes(COCKTAIL_BOOK.id);
   const selectedBookRecipe = cocktailRecipes[recipeBookIndex] ?? cocktailRecipes[0];
   const totalFood = foodItems.reduce((total, item) => total + game.inventory[item.id], 0);
-  const totalProduce = cropItems.reduce((total, crop) => total + game.produce[crop.id], 0);
+  const totalProduce = cropItems.reduce((total, crop) => total + game.produce[crop.id], 0) + groceryItems.reduce((total, item) => total + game.groceries[item.id], 0);
+  const fridgeUsed = fridgeCount(game.produce, game.groceries);
+  const pantry = useMemo(() => pantryStock(game.produce, game.groceries), [game.produce, game.groceries]);
   const totalCocktails = Object.values(game.cocktailInventory).reduce((total, amount) => total + amount, 0);
   const totalBackpackItems = totalFood + totalProduce + totalCocktails + (ownsCocktailBook ? 1 : 0);
   const filteredIngredients = ingredientItems.filter((item) => ingredientFilter === "all" || item.category === ingredientFilter);
@@ -3138,6 +3161,42 @@ export default function Home() {
     setToast(`${item.name} 已放进背包`);
   }
 
+  // 买食材、买调料：放不下、草莓不够都先说清楚，不扣草莓；连点两下时以最新的存档为准
+  function buyGrocery(item: ShopFood) {
+    const no = whyNotFood(game, item);
+    if (no) { setToast(no); return; }
+    setGame((current) => whyNotFood(current, item) ? current : {
+      ...current,
+      berries: current.berries - item.price,
+      ...putInPantry(current.produce, current.groceries, { [item.id]: item.pack }),
+    });
+    playSound("buy");
+    const room = fridgeRoom(game.produce, game.groceries) - item.pack;
+    setToast(room ? `${item.name}已放进冰箱${room <= 6 ? `，还剩 ${room} 格` : ""}` : `${item.name}已放进冰箱，这下满了`);
+  }
+
+  function buySeasoning(item: (typeof seasoningItems)[number]) {
+    const no = whyNotSeasoning(game, item);
+    if (no) { setToast(no); return; }
+    setGame((current) => whyNotSeasoning(current, item) ? current : {
+      ...current,
+      berries: current.berries - item.price,
+      seasonings: { ...current.seasonings, [item.id]: current.seasonings[item.id] + item.uses },
+    });
+    playSound("buy");
+    setToast(`${item.name}已放到厨房的调料架上`);
+  }
+
+  /** 水晶球里炒菜，每放一次调料就少一次 */
+  function spendSeasoning(id: SeasoningId) {
+    setGame((current) => ({ ...current, seasonings: { ...current.seasonings, [id]: Math.max(0, current.seasonings[id] - 1) } }));
+  }
+
+  /** 水晶球厨房从冰箱拿走几样，或者把没用上的放回来 */
+  function changePantry(items: Partial<Record<PantryId, number>>, back: boolean) {
+    setGame((current) => ({ ...current, ...(back ? putInPantry : takeFromPantry)(current.produce, current.groceries, items) }));
+  }
+
   function buyFurniture(item: (typeof furnitureItems)[number]) {
     if (feedingRef.current.phase !== "IDLE") { setToast("等猫咪吃完再摆放新家具吧"); return; }
     if (game.purchased.includes(item.id)) return;
@@ -3360,7 +3419,7 @@ export default function Home() {
     setOverlay(null);
     setDecorating(false);
     setSeedStorageOpen(false);
-    setSelectedSeed(null);
+    putSeedsAway();
     setWatering(false);
     setWateringPlot(null);
     setLounging(false);
@@ -3383,94 +3442,136 @@ export default function Home() {
   function buySeed(cropId: CropId) {
     const crop = cropItems.find((item) => item.id === cropId)!;
     if (game.berries < crop.seedPrice) {
-      setToast("草莓不够，先完成记录或收获作物吧");
-      return;
+      setToast("草莓不够，先完成记录吧");
+      return false;
     }
-    setGame((current) => ({
+    setGame((current) => current.berries < crop.seedPrice ? current : {
       ...current,
       berries: current.berries - crop.seedPrice,
       seeds: { ...current.seeds, [cropId]: current.seeds[cropId] + 1 },
-    }));
+    });
     playSound("buy");
     setToast(`买到一包${crop.name}种子`);
+    return true;
   }
 
+  function showPlotEffect(index: number, type: PlotEffect["type"], ms: number) {
+    setPlotEffects((current) => [...current.filter((effect) => effect.index !== index), { index, type }]);
+    window.setTimeout(() => setPlotEffects((current) => current.filter((effect) => effect.index !== index || effect.type !== type)), ms);
+  }
+
+  // 扫过几块田时，一次画面更新里可能点了好几块，所以够不够种子、熟没熟都以最新的存档为准
   function plantCrop(index: number, cropId: CropId) {
     if (!game.seeds[cropId]) {
-      setToast("先买一包种子吧");
+      setToast("这种种子用完了，换一种或者再买一包");
       return;
     }
     const now = Date.now();
     const wateredAt = weather.kind === "rain" || weather.kind === "thunderstorm" ? now : null;
-    setGame((current) => ({
+    setGame((current) => !current.seeds[cropId] || current.farmPlots[index] ? current : {
       ...current,
       seeds: { ...current.seeds, [cropId]: current.seeds[cropId] - 1 },
       farmPlots: current.farmPlots.map((plot, plotIndex) => plotIndex === index ? { cropId, plantedAt: now, wateredAt } : plot),
-    }));
+    });
     if (game.seeds[cropId] <= 1) setSelectedSeed(null);
     setFarmNow(now);
     playSound("plant");
-    setPlotEffect({ index, type: "seed" });
-    window.setTimeout(() => setPlotEffect(null), 700);
-    setToast(wateredAt ? "种子种下啦，雨水也帮忙浇好了" : "种子种下啦，记得去拿浇水壶");
+    showPlotEffect(index, "seed", 700);
+    setToast(wateredAt ? "种下啦，雨水也帮忙浇好了" : "种下啦，再点一下就能浇水");
   }
 
-  function toggleWateringCan() {
-    setWatering((value) => !value);
-    setWateringPlot(null);
-    setSeedStorageOpen(false);
-    setSelectedSeed(null);
-    setToast(watering ? "放下浇水壶" : "拿起浇水壶，再点击田地浇水");
+  function waterPlot(index: number) {
+    const now = Date.now();
+    setGame((current) => ({ ...current, farmPlots: current.farmPlots.map((item, plotIndex) => plotIndex === index && item && !item.wateredAt ? { ...item, wateredAt: now } : item) }));
+    setFarmNow(now);
+    setWateringPlot(index);
+    playSound("water");
+    showPlotEffect(index, "water", 900);
+    window.setTimeout(() => setWateringPlot((current) => current === index ? null : current), 900);
+    setToast("浇好水啦，开始慢慢长大");
   }
 
-  function handlePlot(index: number) {
-    const plot = game.farmPlots[index];
-    if (!plot) {
-      if (watering) setToast("这块田还没有播种");
-      else if (selectedSeed) plantCrop(index, selectedSeed);
-      else setToast("先点击右侧种子仓库选择种子");
+  function harvestPlot(index: number, cropId: CropId) {
+    const crop = cropItems.find((item) => item.id === cropId)!;
+    // 冰箱放不下就先留在地里，熟了的菜不会坏；草莓、猫薄荷、向日葵不占冰箱
+    const full = (state: typeof game) => FARM_FOODS.some((food) => food.id === cropId) && fridgeRoom(state.produce, state.groceries) < crop.harvest;
+    if (full(game)) {
+      const room = fridgeRoom(game.produce, game.groceries);
+      setToast(room ? `冰箱只剩 ${room} 格，放不下 ${crop.harvest} 份${crop.name}，先留在地里` : `冰箱满了，${crop.name}先留在地里，做几道菜再来收`);
       return;
     }
-    if (selectedSeed) {
-      setToast("这块田已经有作物了，换一块空田吧");
-      return;
-    }
-    if (watering) {
-      setWateringPlot(index);
-      playSound("water");
-      window.setTimeout(() => setWateringPlot(null), 900);
-      if (plot.wateredAt) setToast("这块土已经湿润啦");
-      else {
-        const now = Date.now();
-        setGame((current) => ({ ...current, farmPlots: current.farmPlots.map((item, plotIndex) => plotIndex === index && item ? { ...item, wateredAt: now } : item) }));
-        setFarmNow(now);
-        setPlotEffect({ index, type: "water" });
-        window.setTimeout(() => setPlotEffect(null), 900);
-        setToast("浇好水啦，种子开始慢慢长大");
-      }
-      return;
-    }
-    if (getCropStage(plot, farmNow) !== "mature") {
-      setToast(plot.wateredAt ? "还在慢慢长大，再等等吧" : "还没浇水，种子正在土里等你");
-      return;
-    }
-    const crop = cropItems.find((item) => item.id === plot.cropId)!;
-    setGame((current) => ({
+    setGame((current) => current.farmPlots[index]?.cropId !== cropId || full(current) ? current : {
       ...current,
-      produce: { ...current.produce, [plot.cropId]: current.produce[plot.cropId] + 1 },
+      produce: { ...current.produce, [cropId]: current.produce[cropId] + crop.harvest },
       farmPlots: current.farmPlots.map((item, plotIndex) => plotIndex === index ? null : item),
-    }));
+    });
     playSound("harvest");
-    setPlotEffect({ index, type: "harvest" });
-    window.setTimeout(() => setPlotEffect(null), 700);
-    setToast(`收获${crop.name}，成品已放进背包`);
-    if (plot.cropId === "catnip" && !resting && !wakingUp) {
+    showPlotEffect(index, "harvest", 700);
+    setToast(`收了${crop.name} ×${crop.harvest}，${FARM_FOODS.some((food) => food.id === cropId) ? "放进冰箱了" : "收进背包了"}`);
+    if (cropId === "catnip" && !resting && !wakingUp) {
       const position = PLOT_POSITIONS[index];
       walkCatTo({ x: position.x - 4, y: position.y + 4 }, () => {
         setStatusIdle(false);
         setToast(`${pet.name}闻到猫薄荷，开心地玩了起来！`);
       });
     }
+  }
+
+  function pickSeed(cropId: CropId) {
+    setSelectedSeed(cropId);
+    setSeedStorageOpen(false);
+    setSeedTrayOpen(true);
+    setWatering(false);
+    setWateringPlot(null);
+  }
+
+  function putSeedsAway() {
+    setSelectedSeed(null);
+    setSeedTrayOpen(false);
+  }
+
+  function toggleWateringCan() {
+    setWatering((value) => !value);
+    setWateringPlot(null);
+    setSeedStorageOpen(false);
+    putSeedsAway();
+    setToast(watering ? "放下浇水壶" : "拿起浇水壶，按住扫过几块田可以一起浇");
+  }
+
+  /** 点一块田：空的就种，干的就浇，熟的就收。sweeping 是按住扫过来的，只做事、不提示 */
+  function handlePlot(index: number, sweeping = false) {
+    const plot = game.farmPlots[index];
+    if (!plot) {
+      if (selectedSeed) plantCrop(index, selectedSeed);
+      else if (!sweeping && !watering) { setSeedTrayOpen(true); setToast("挑一种种子，再点空田种下"); }
+      return;
+    }
+    if (getCropStage(plot, Date.now()) === "mature") harvestPlot(index, plot.cropId);
+    else if (!plot.wateredAt) waterPlot(index);
+    else if (!sweeping) setToast(`${cropItems.find((item) => item.id === plot.cropId)!.name}还在长，还要 ${formatRemaining(plot)}`);
+  }
+
+  function pressPlot(index: number, event: React.PointerEvent) {
+    event.stopPropagation();
+    plotSweep.current = { seen: new Set([index]), x: event.clientX, y: event.clientY };
+    handlePlot(index);
+  }
+
+  /** 按住不放扫过去：经过的每块田都做一遍。鼠标动得快时，中间的几块也补上 */
+  function sweepPlots(event: React.PointerEvent) {
+    const sweep = plotSweep.current;
+    if (!sweep) return;
+    if (!(event.buttons & 1)) { plotSweep.current = null; return; }
+    const steps = Math.ceil(Math.hypot(event.clientX - sweep.x, event.clientY - sweep.y) / 24) || 1;
+    for (let step = 1; step <= steps; step += 1) {
+      const under = document.elementFromPoint(sweep.x + (event.clientX - sweep.x) * step / steps, sweep.y + (event.clientY - sweep.y) * step / steps);
+      const index = Number(under?.closest<HTMLElement>("[data-plot]")?.dataset.plot ?? -1);
+      if (index < 0 || sweep.seen.has(index)) continue;
+      sweep.seen.add(index);
+      handlePlot(index, true);
+    }
+    sweep.x = event.clientX;
+    sweep.y = event.clientY;
   }
 
   return (
@@ -3499,7 +3600,7 @@ export default function Home() {
                 <ul className="release-highlights">
                   {currentRelease.highlights.map((highlight) => (
                     <li key={highlight.title}>
-                      <div className="release-shot" style={releaseCropStyle(highlight.crop, highlight.art)} aria-hidden="true">
+                      <div className={highlight.smooth ? "release-shot is-smooth" : "release-shot"} style={releaseCropStyle(highlight.crop, highlight.art)} aria-hidden="true">
                         {highlight.twinkle && releaseBulbsIn(highlight.crop).map((style, index) => <i key={index} className="release-bulb" style={style} />)}
                         {highlight.sparkle && RELEASE_SPARKLES.map((style, index) => <i key={index} className="release-sparkle" style={style} />)}
                         {highlight.furniture && <img className="release-furniture" src={highlight.furniture} alt="" />}
@@ -3512,13 +3613,14 @@ export default function Home() {
               ) : (
                 <ul className="release-items">{currentRelease.items.map((item) => <li key={item}>{item}</li>)}</ul>
               )}
+              {currentRelease.more && <ul className="release-items is-more">{currentRelease.more.map((item) => <li key={item}>{item}</li>)}</ul>}
               {RELEASE_HISTORY.length > 0 && (
                 <details className="release-history">
                   <summary>以往更新 · {RELEASE_HISTORY.length} 个版本</summary>
                   {RELEASE_HISTORY.map((release) => (
                     <section key={release.version}>
                       <b>v{release.version}</b>
-                      <ul>{release.items.map((item) => <li key={item}>{item}</li>)}</ul>
+                      <ul>{[...release.items, ...release.more ?? []].map((item) => <li key={item}>{item}</li>)}</ul>
                     </section>
                   ))}
                 </details>
@@ -3543,8 +3645,9 @@ export default function Home() {
           onPointerDown={game.scene === "room" ? moveCat : undefined}
           onClick={(event) => { if (tapDeferred.current) moveCat(event); }}
           onPointerMove={(event) => {
+            sweepPlots(event);
             const rect = event.currentTarget.getBoundingClientRect();
-            if (selectedSeed) {
+            if (selectedSeed || seedTrayOpen) {
               event.currentTarget.style.setProperty("--seed-x", `${event.clientX - rect.left}px`);
               event.currentTarget.style.setProperty("--seed-y", `${event.clientY - rect.top}px`);
             }
@@ -3581,21 +3684,10 @@ export default function Home() {
           {globeAvailable && game.scene === "room" && <button type="button" data-interactive data-scene-depth="tv" className="snowglobe-hotspot room-hint" data-hint="走进水晶球" onPointerDown={(event) => { event.stopPropagation(); openSnowGlobe(event); }} onClick={(event) => { if (isDeferredActivation(event)) openSnowGlobe(event); }} aria-label="走进电视上的水晶球" />}
           {game.scene === "room" && <button type="button" data-interactive className="christmas-window room-hint" data-hint="看窗外的雪林" onClick={openForest} aria-label="看窗外的雪林" />}
 
-          {game.scene === "yard" && PLOT_POSITIONS.map((position, index) => {
-            const plot = game.farmPlots[index];
-            const stage = getCropStage(plot, farmNow);
-            const progress = getCropProgress(plot, farmNow);
-            return (
-              <button key={index} type="button" data-interactive data-plot={index} className={`farm-plot ${stage === "mature" ? "mature" : ""}`} style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${position.width}%`, height: `${position.height}%`, zIndex: Math.round(position.y) }} onPointerDown={(event) => { event.stopPropagation(); handlePlot(index); }} onClick={onActivate(() => handlePlot(index))} aria-label={plot ? `${cropItems.find((crop) => crop.id === plot.cropId)?.name}，${stage === "mature" ? "点击收获" : plot.wateredAt ? "生长中" : "等待浇水"}` : selectedSeed ? `空田，点击播种${cropItems.find((crop) => crop.id === selectedSeed)?.name}` : "空田，请先从种子仓库选择种子"}>
-                {plot && <img className="crop-sprite" src={`/game/crop-${plot.cropId}-${stage}.png`} alt="" />}
-                {plot && <span className={`crop-progress ${stage === "mature" ? "complete" : ""}`}><progress max={1} value={progress} /><b>{stage === "mature" ? "已成熟" : plot.wateredAt ? `${Math.round(progress * 100)}%` : "待浇水"}</b></span>}
-                {plotEffect?.index === index && <img className="plot-effect" src={`/game/effect-${plotEffect.type}.png`} alt="" />}
-              </button>
-            );
-          })}
+          {game.scene === "yard" && <FarmPlots plots={game.farmPlots} now={farmNow} selectedSeed={selectedSeed} effects={plotEffects} onPress={pressPlot} onActivate={(index, event) => { if (isDeferredActivation(event)) handlePlot(index); }} />}
 
-          {game.scene === "yard" && <button type="button" data-interactive className="seed-storage" onPointerDown={(event) => { event.stopPropagation(); setSelectedSeed(null); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); }} onClick={onActivate(() => { setSelectedSeed(null); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); })} aria-label="打开种子仓库"><span>种子仓库</span></button>}
-          {game.scene === "yard" && selectedSeed && <img className="seed-cursor" src={`/game/crop-${selectedSeed}-seed.png`} alt="" />}
+          {game.scene === "yard" && <button type="button" data-interactive className="seed-storage" onPointerDown={(event) => { event.stopPropagation(); putSeedsAway(); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); }} onClick={onActivate(() => { putSeedsAway(); setSeedStorageOpen(true); setWatering(false); setWateringPlot(null); })} aria-label="打开种子仓库"><span>种子仓库</span></button>}
+          {game.scene === "yard" && selectedSeed && <span className="seed-cursor" aria-hidden="true"><CropIcon id={selectedSeed} /></span>}
           {game.scene === "yard" && watering && wateringPlot === null && <img className="watering-cursor" src="/game/watering-can-matched.png" alt="" />}
           {game.scene === "yard" && wateringPlot !== null && <div className="watering-animation" style={{ left: `${PLOT_POSITIONS[wateringPlot].x}%`, top: `${PLOT_POSITIONS[wateringPlot].y}%`, zIndex: Math.round(PLOT_POSITIONS[wateringPlot].y) + 5 }}><img src="/game/watering-can-matched.png" alt="" /><span className="water-spray"><i /><i /><i /><i /><i /></span><span className="water-impact"><i /><i /><i /></span></div>}
           {game.scene === "yard" && <button type="button" data-interactive className={`watering-can ${watering ? "selected" : ""}`} onPointerDown={(event) => { event.stopPropagation(); const rect = roomRef.current?.getBoundingClientRect(); if (rect) { roomRef.current?.style.setProperty("--watering-x", `${event.clientX - rect.left}px`); roomRef.current?.style.setProperty("--watering-y", `${event.clientY - rect.top}px`); } toggleWateringCan(); }} onClick={onActivate(toggleWateringCan)} aria-label={watering ? "放下浇水壶" : "拿起浇水壶"}><span>浇水壶</span></button>}
@@ -3704,18 +3796,34 @@ export default function Home() {
           onWriteJournal={writePlannerJournal}
         />
 
+        {seedTrayOpen && !seedStorageOpen && !overlay && game.scene === "yard" && (
+          <section className="seed-tray" aria-label="挑种子">
+            <div>
+              {cropItems.map((crop) => {
+                const count = game.seeds[crop.id];
+                return (
+                  <button key={crop.id} type="button" className={selectedSeed === crop.id ? "active" : ""} aria-pressed={selectedSeed === crop.id} onClick={() => { if (!count && !buySeed(crop.id)) return; pickSeed(crop.id); }} title={`${formatGrowTime(crop.growMs)}，收 ${crop.harvest} 份`}>
+                    <CropIcon id={crop.id} /><b>{crop.name}</b><i className={count ? "" : "price"}>{count ? `×${count}` : `🍓${crop.seedPrice}`}</i>
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" className="seed-tray-close" onClick={putSeedsAway}>收好</button>
+          </section>
+        )}
+
         {seedStorageOpen && game.scene === "yard" && (
           <div className="seed-layer" onPointerDown={() => setSeedStorageOpen(false)}>
             <section className="seed-panel" role="dialog" aria-modal="true" aria-label="种子仓库" onPointerDown={(event) => event.stopPropagation()}>
               <button className="window-close" onClick={() => setSeedStorageOpen(false)} aria-label="关闭种子仓库">×</button>
-              <small>SEED STORAGE</small><h2>种子仓库</h2><p>选择一种种子，再点击想播种的空田。</p>
+              <small>SEED STORAGE</small><h2>种子仓库</h2><p>一包种子种满一块田，熟了放进冰箱，厨房里就能用。</p>
               <div className="seed-grid">
                 {cropItems.map((crop) => (
                   <article key={crop.id}>
-                    <img src={`/game/crop-${crop.id}-mature.png`} alt="" />
-                    <div><h3>{crop.name}</h3><p>{formatGrowTime(crop.growMs)} · 收获作物 ×1</p><b>种子 ×{game.seeds[crop.id]}</b></div>
+                    <CropIcon id={crop.id} />
+                    <div><h3>{crop.name}</h3><p>{formatGrowTime(crop.growMs)} · 收 {crop.harvest} 份</p><b>种子 ×{game.seeds[crop.id]}</b></div>
                     <button type="button" onClick={() => buySeed(crop.id)}>购买 🍓 {crop.seedPrice}</button>
-                    <button type="button" className="plant-button" disabled={!game.seeds[crop.id]} onClick={() => { setSelectedSeed(crop.id); setSeedStorageOpen(false); setWatering(false); setWateringPlot(null); setToast(`已拿起${crop.name}种子，点击空田播种`); }}>播种</button>
+                    <button type="button" className="plant-button" disabled={!game.seeds[crop.id]} onClick={() => { pickSeed(crop.id); setToast(`拿好${crop.name}种子了，点空田种下，按住可以连着种`); }}>播种</button>
                   </article>
                 ))}
               </div>
@@ -3846,6 +3954,10 @@ export default function Home() {
           onMusicClock={syncStudyMusicClock}
           study={typeof window !== "undefined" ? window.gameUpdater?.study : undefined}
           storage={PERSISTED}
+          pantry={pantry}
+          seasonings={game.seasonings}
+          onSeasoning={spendSeasoning}
+          onPantry={changePantry}
           soundOn={soundOn}
         />
 
@@ -4158,10 +4270,11 @@ export default function Home() {
 
               {overlay === "bag" && (
                 <>
-                  <div className="window-heading"><small>MY BACKPACK</small><h1>我的背包</h1><p>作物可以带去厨房烹饪，菜品可以喂给 {inspectedPet.name}，收藏可以直接打开</p></div>
+                  <div className="window-heading"><small>MY BACKPACK</small><h1>我的背包</h1><p>地里收的、店里买的食材都在冰箱，水晶球的厨房也从这里拿；菜品可以喂给 {inspectedPet.name}，收藏可以直接打开</p></div>
                   <div className="produce-strip">
-                    <b>新鲜作物</b>
-                    {cropItems.map((crop) => <span key={crop.id} className={game.produce[crop.id] ? "" : "empty"}><img src={`/game/crop-${crop.id}-mature.png`} alt="" /><em>{crop.name}</em><i>×{game.produce[crop.id]}</i></span>)}
+                    <b>冰箱<br />{fridgeUsed}/{FRIDGE_ROOM}</b>
+                    {cropItems.map((crop) => <span key={crop.id} className={game.produce[crop.id] ? "" : "empty"}><CropIcon id={crop.id} /><em>{crop.name}</em><i>×{game.produce[crop.id]}</i></span>)}
+                    {groceryItems.map((item) => <span key={item.id} className={game.groceries[item.id] ? "" : "empty"}><span className="crop-icon"><img src={`/game/raw-${item.id}.png`} alt="" /></span><em>{item.name}</em><i>×{game.groceries[item.id]}</i></span>)}
                     <button type="button" onClick={() => setOverlay("kitchen")}>去厨房烹饪 →</button>
                   </div>
                   <div className="backpack-layout">
@@ -4205,15 +4318,21 @@ export default function Home() {
 
               {overlay === "shop" && (
                 <>
-                  <div className="window-heading with-wallet"><span><small>BERRY MINI MALL</small><h1>莓果小商店</h1><p>食物放进背包，家具送进小屋，配料带去吧台</p></span><b>🍓 {game.berries}</b></div>
+                  <div className="window-heading with-wallet"><span><small>BERRY MINI MALL</small><h1>莓果小商店</h1><p>食物放进背包，食材直接进冰箱，调料上架，家具送进小屋，配料带去吧台</p></span><b>🍓 {game.berries}</b></div>
                   <div className="shop-tabs">
                     <button className={shopCategory === "food" ? "active" : ""} onClick={() => setShopCategory("food")}>猫咪食物</button>
                     <button className={shopCategory === "furniture" ? "active" : ""} onClick={() => setShopCategory("furniture")}>小屋家具</button>
+                    <button className={shopCategory === "groceries" ? "active" : ""} onClick={() => setShopCategory("groceries")}>新鲜食材</button>
+                    <button className={shopCategory === "seasonings" ? "active" : ""} onClick={() => setShopCategory("seasonings")}>厨房调料</button>
                     <button className={shopCategory === "ingredients" ? "active" : ""} onClick={() => setShopCategory("ingredients")}>调酒配料</button>
                   </div>
                   {shopCategory === "ingredients" && <div className="ingredient-filters">
                     <button type="button" className={ingredientFilter === "all" ? "active" : ""} onClick={() => setIngredientFilter("all")}>全部</button>
                     {(Object.keys(INGREDIENT_CATEGORY_LABELS) as IngredientCategory[]).map((category) => <button type="button" key={category} className={ingredientFilter === category ? "active" : ""} onClick={() => setIngredientFilter(category)}>{INGREDIENT_CATEGORY_LABELS[category]}</button>)}
+                  </div>}
+                  {shopCategory === "groceries" && <div className={`fridge-room ${fridgeUsed >= FRIDGE_ROOM ? "full" : ""}`} role="status">
+                    <b>冰箱 {fridgeUsed}/{FRIDGE_ROOM}</b><span className="bar"><i style={{ width: `${Math.min(100, fridgeUsed / FRIDGE_ROOM * 100)}%` }} /></span>
+                    <span>{fridgeUsed >= FRIDGE_ROOM ? "满了，先去水晶球里做几道菜，腾出地方再买" : fridgeUsed >= FRIDGE_ROOM - 6 ? "快满了" : "买了就直接放进去"}</span>
                   </div>}
                   <div className={`store-grid ${shopCategory === "ingredients" ? "ingredient-store-grid" : ""}`}>
                     {shopCategory === "food" ? storeFoodItems.map((item) => (
@@ -4222,7 +4341,27 @@ export default function Home() {
                         <div><small>{item.id.startsWith("christmas") && "圣诞限定 · "}补充活力 +{item.energy}</small><h2>{item.name}</h2><p>{item.detail}</p></div>
                         <button onClick={() => buyFood(item)}>🍓 {item.price}</button>
                       </article>
-                    )) : shopCategory === "furniture" ? furnitureItems.map((item) => {
+                    )) : shopCategory === "groceries" ? shopFoods.map((item) => {
+                      const seed = cropItems.find((crop) => crop.id === item.id);
+                      const room = FRIDGE_ROOM - fridgeUsed;
+                      return (
+                        <article key={item.id} className={room < item.pack ? "no-room" : ""}>
+                          <div className="store-art"><img src={`/game/raw-${item.id}.png`} alt="" /><i>冰箱 ×{pantry[item.id]}</i></div>
+                          <div><small>{seed ? `自己种更划算：种子 ${seed.seedPrice} 颗，收 ${seed.harvest} 份` : `一份 ×${item.pack}`}</small><h2>{item.name}</h2><p>{item.detail}</p></div>
+                          <button onClick={() => buyGrocery(item)}>{room <= 0 ? "冰箱满了" : room < item.pack ? "放不下了" : `🍓 ${item.price}`}</button>
+                        </article>
+                      );
+                    }) : shopCategory === "seasonings" ? seasoningItems.map((item) => {
+                      const left = game.seasonings[item.id];
+                      const bottles = seasoningBottles(left, item.uses);
+                      return (
+                        <article key={item.id} className={bottles >= SEASONING_BOTTLES ? "no-room" : ""}>
+                          <div className="store-art"><img src={`/game/season-${item.id}.png`} alt="" /><i className={left ? "" : "out"}>{left ? `剩 ${left} 次` : "用完了"}</i></div>
+                          <div><small>{bottles > 1 ? `另外备着 ${bottles - 1} ${item.unit}` : `一${item.unit}能用 ${item.uses} 次`}</small><h2>{item.name}</h2><p>{item.detail}</p></div>
+                          <button onClick={() => buySeasoning(item)}>{bottles >= SEASONING_BOTTLES ? "备足了" : `🍓 ${item.price}`}</button>
+                        </article>
+                      );
+                    }) : shopCategory === "furniture" ? furnitureItems.map((item) => {
                       const owned = game.purchased.includes(item.id);
                       return (
                         <article key={item.id} className={`${owned ? "owned" : ""} furniture-card-${item.id}`}>

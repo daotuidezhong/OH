@@ -5,7 +5,8 @@ import { useGlobeListen } from "./useGlobeListen";
 import type { MusicLink, MusicNow, MusicTiming, StudyBridge } from "../study/StudyRoom";
 import { readListen, type ListenFrame, type TuneAction } from "../study/listen";
 import type { MusicSignal } from "../study/protocol";
-import { readSpot, type GlobeSpot } from "../study/diary";
+import { readCook, readDish, readSpot, type GlobeSpot } from "../study/diary";
+import { readPicks, seasoningItems, type FoodId, type PantryStock, type SeasoningId, type SeasoningInventory } from "./pantry";
 import { canPlayTrack, type NeteaseAccount, type NeteasePlaylist, type Playlist, type PlaylistTrack } from "./music";
 
 /** 水晶球页面（public/snowglobe/，由 snowglobe/ 打包）发过来的消息 */
@@ -26,10 +27,17 @@ export type GlobeMessage =
   | { t: "read"; ids: string[] }
   /** 我在小屋里走到哪了；null：没进去，或者出来了 */
   | { t: "here"; at: GlobeSpot | null }
+  /** 厨房里选了什么、每一刀切在哪 */
+  | { t: "cook"; s: string; own?: boolean }
+  /** 做好的菜摆在哪、是怎么做的 */
+  | { t: "dish"; v: number; l: string; s: string[] }
+  /** 从冰箱拿走几样；重新选的时候，没用上的放回去 */
+  | { t: "take" | "put"; items: Partial<Record<FoodId, number>> }
+  | { t: "season"; id: SeasoningId }
   /** 我动了小屋自带的老唱片：第 i 首，放到第 p 毫秒 */
   | { t: "tune"; a: TuneAction; i: number; p: number };
 
-const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read", "here", "tune"]);
+const GLOBE_TYPES = new Set(["ready", "close", "refresh", "login", "toggle", "tracks", "search", "cue", "play", "sound", "gain", "volume", "book", "write", "ink", "erase", "read", "here", "tune", "cook", "dish", "take", "put", "season"]);
 
 export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (!data || typeof data !== "object" || (data as { ohGlobe?: unknown }).ohGlobe !== 1) return null;
@@ -43,6 +51,10 @@ export function readGlobeMessage(data: unknown): GlobeMessage | null {
   if (message.t === "ink" && (typeof message.s !== "string" || message.s.length > 10_000 || (message.done !== true && !(Number.isSafeInteger(message.from) && Number.isSafeInteger(message.count))))) return null;
   if (message.t === "read" && !(Array.isArray(message.ids) && message.ids.length <= 100 && message.ids.every((id) => typeof id === "string"))) return null;
   if (message.t === "here" && message.at !== null && !readSpot(message.at)) return null;
+  if (message.t === "cook" && readCook(message.s) === null) return null;
+  if (message.t === "dish" && !(Array.isArray(message.s) && message.s.length <= 9 && ["", ...message.s].every((s) => readDish({ v: message.v, l: message.l, s })))) return null;
+  if (message.t === "season" && !seasoningItems.some((item) => item.id === message.id)) return null;
+  if ((message.t === "take" || message.t === "put") && !readPicks(message.items)) return null;
   if (message.t === "tune" && readListen({ ...message }) === null) return null;
   if (message.t === "erase" && typeof message.id !== "string") return null;
   return message;
@@ -136,6 +148,12 @@ type Props = {
   onMusicClock: (sample: { trackId: number; positionMs: number; at: number; rtt: number }) => number | null;
   /** 日记存在哪 */
   storage: DiaryStorage;
+  /** 冰箱里有什么：地里收的加上店里买的 */
+  pantry: PantryStock;
+  seasonings: SeasoningInventory;
+  onSeasoning: (id: SeasoningId) => void;
+  /** 从冰箱拿走；back 是没用上、放回去 */
+  onPantry: (items: Partial<Record<FoodId, number>>, back: boolean) => void;
 };
 
 const KEEP_MS = 4 * 60_000;
@@ -267,6 +285,9 @@ export default function SnowGlobe(props: Props) {
     });
   }, [api, currentTrack, defaultPlaylist, isPlaying, loading, mine, playlist, post, problem, ready, revision, signedIn, soundOn, volume]);
 
+  const { pantry, seasonings } = props;
+  useEffect(() => { if (ready) post({ t: "pantry", stock: pantry, seasonings }); }, [pantry, post, ready, seasonings]);
+
   // 自习室里搜出来、正在放的那一批歌，球里也接着能翻
   useEffect(() => {
     if (!ready || !playlist || !String(playlist.id).startsWith("search:") || playlist === found.current?.playlist) return;
@@ -341,6 +362,10 @@ export default function SnowGlobe(props: Props) {
       case "ink": if (message.done) diary.writeHand(message.s); else diary.hand(message.from, message.count, message.s); break;
       case "erase": diary.erase(message.id); break;
       case "here": diary.here(readSpot(message.at)); break;
+      case "cook": diary.cook(message.s, message.own === true); break;
+      case "dish": diary.dish({ v: message.v, l: message.l, s: message.s }); break;
+      case "take": case "put": props.onPantry(message.items, message.t === "put"); break;
+      case "season": props.onSeasoning(message.id); break;
       case "read": diary.read(message.ids); break;
       case "volume": props.onVolume(Math.min(1, Math.max(0, message.v)), message.done === true); break;
       case "cue": cued.current = message.id > 0; if (cued.current) listen.swap(message.id); props.onCue(message.id > 0 ? message.id : null); break;
