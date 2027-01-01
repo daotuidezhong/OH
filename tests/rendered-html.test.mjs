@@ -10,6 +10,7 @@ import { fetchPlaylist, isRemotePlaybackUrl, PLAYLIST_ID, resolvePlaybackUrl } f
 import { getFoshanTimePeriod, getTimePeriod } from "../app/game/time-period.ts";
 import { CHRISTMAS_GARLAND_BULBS, CHRISTMAS_TREE_BOX, CHRISTMAS_TREE_GLINTS, CHRISTMAS_TREE_LIGHTS, CHRISTMAS_TREE_OUTLINE, CHRISTMAS_TREE_STAR, christmasFoods, getChristmasSceneAsset, getTreeSpan, isInsideTree, YARD_GARLAND_BULBS } from "../app/game/christmas.ts";
 import { getRoomAsset, getWeatherKind, getYardAsset, ROOM_ASSET_BY_WEATHER } from "../app/game/weather.ts";
+import { FARM_FOODS, groceryItems, seasoningItems } from "../app/game/pantry.ts";
 import { cropItems, formatCookingTime, getCookingProgress, getCropProgress, getCropStage, INITIAL_PRODUCE, waterUnwateredPlots } from "../app/game/farm.ts";
 import { CHRISTMAS_TREE_ART, clampFurniturePosition, FURNITURE_FLOOR, clampToScene, getWalkPath, ROOM_FIXED_OBSTACLES, YARD_OBSTACLES } from "../app/game/scene.ts";
 import { CAT_ANIMATION_TICK_MS, CAT_STATUS_ANIMATIONS, getCatStatus, getCatStatusTransition } from "../app/game/cat-actions.ts";
@@ -140,10 +141,12 @@ test("grows crops only after watering and preserves offline progress", () => {
   assert.equal(watered[1], null);
 });
 
-test("harvests produce into the backpack and cooks one crop into one dish", async () => {
-  assert.deepEqual(INITIAL_PRODUCE, { strawberry: 0, carrot: 0, tomato: 0, catnip: 0, sunflower: 0, pumpkin: 0 });
+test("harvests produce into the fridge and cooks one crop into one dish", async () => {
+  assert.equal(cropItems.length, 13);
+  assert.deepEqual(INITIAL_PRODUCE, Object.fromEntries(cropItems.map((crop) => [crop.id, 0])));
+  for (const crop of cropItems) assert.ok(crop.harvest >= 2 && crop.harvest <= 5, crop.id);
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(source, /produce: \{ \.\.\.current\.produce, \[plot\.cropId\]: current\.produce\[plot\.cropId\] \+ 1 \}/);
+  assert.match(source, /produce: \{ \.\.\.current\.produce, \[cropId\]: current\.produce\[cropId\] \+ crop\.harvest \}/);
   assert.match(source, /produce: \{ \.\.\.current\.produce, \[dish\.cropId\]: current\.produce\[dish\.cropId\] - 1 \}/);
   assert.match(source, /inventory: \{ \.\.\.current\.inventory, \[dish\.id\]: current\.inventory\[dish\.id\] \+ 1 \}/);
   assert.doesNotMatch(source, /berries: current\.berries \+ crop\.reward/);
@@ -554,10 +557,10 @@ test("selects seeds from the yard storage before planting a chosen plot", async 
   const source = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(source, /aria-label="打开种子仓库"/);
-  assert.match(source, /else if \(selectedSeed\) plantCrop\(index, selectedSeed\)/);
-  assert.match(source, /className="seed-cursor"[\s\S]*crop-\$\{selectedSeed\}-seed\.png/);
-  assert.match(source, /setSelectedSeed\(crop\.id\)[\s\S]*点击空田播种/);
-  assert.match(source, /className="seed-storage"[\s\S]{0,300}setSelectedSeed\(null\)/);
+  assert.match(source, /if \(selectedSeed\) plantCrop\(index, selectedSeed\);\s*else if \(!sweeping && !watering\) \{ setSeedTrayOpen\(true\)/);
+  assert.match(source, /className="seed-cursor"[^\n]*<CropIcon id=\{selectedSeed\} \/>/);
+  assert.match(source, /className="seed-tray" aria-label="挑种子"/);
+  assert.match(source, /className="seed-storage"[\s\S]{0,300}putSeedsAway\(\)/);
   assert.doesNotMatch(source, /selectedPlot|setSelectedPlot/);
   assert.match(css, /\.seed-storage \{[^}]*left: 90%[^}]*top: 52%/);
   assert.match(css, /\.game-room:is\(\.seed-selected, \.watering-selected\)[^{]*\{ cursor: none !important; \}/);
@@ -576,11 +579,12 @@ test("moves the watering can with the pointer and tips it over the selected plot
   assert.match(css, /\.watering-can \{[^}]*outline: 0/);
   assert.match(css, /\.watering-cursor \{[^}]*brightness\(\.84\) saturate\(\.86\) contrast\(1\.12\)/);
   assert.doesNotMatch(css, /water-stream|water-flow|water-drops/);
-  assert.match(source, /className=\{`crop-progress[\s\S]*<progress max=\{1\} value=\{progress\}/);
-  assert.match(css, /\.crop-progress \{[^}]*bottom: 4%;[^}]*width: 96px/);
-  assert.match(css, /\.crop-progress b \{[^}]*font-size: 12px/);
-  assert.match(css, /\.farm-plot \.crop-sprite \{[^}]*z-index: 1;[^}]*inset: auto 4% 2%;[^}]*height: 145%/);
-  assert.doesNotMatch(css, /\.farm-plot:has\(\.crop-sprite\)::after/);
+  const plots = await readFile(new URL("../app/game/FarmPlots.tsx", import.meta.url), "utf8");
+  // 菜画在按钮上面一层，不被田的形状裁掉，也不挡点击；字只在指着那块田时出来
+  assert.match(plots, /<progress className="crop-progress" max=\{1\} value=\{getCropProgress\(plot, now\)\}/);
+  assert.match(css, /\.farm-bed \{[^}]*pointer-events: none/);
+  assert.match(css, /\.plot-tip b \{[^}]*opacity: 0/);
+  assert.match(css, /\.farm-plot:is\(:hover, :focus-visible\) \+ \.farm-bed \+ \.plot-tip b \{ opacity: 1; \}/);
   assert.doesNotMatch(css, /crop-ready|farm-plot\.mature \.crop-sprite/);
 });
 
@@ -605,6 +609,8 @@ test("ships complete base scenes without duplicate door or field layers", async 
     "effect-seed.png", "effect-water.png", "effect-harvest.png", "watering-can-matched.png",
     ...["strawberry-puree", "carrot-soup", "tomato-soup", "catnip-biscuits", "sunflower-rice", "pumpkin-puree"].map((name) => `dish-${name}.png`),
     ...cropItems.flatMap((crop) => ["seed", "seedling", "growing", "mature"].map((stage) => `crop-${crop.id}-${stage}.png`)),
+    ...[...FARM_FOODS, ...groceryItems].map((food) => `raw-${food.id}.png`),
+    ...seasoningItems.map((item) => `season-${item.id}.png`),
     ...["orange", "cow", "white"].flatMap((cat) => [1, 2, 3, 4].map((frame) => `cat-${cat}-scratch-${frame}.png`)),
   ];
   for (const name of transparent) {
@@ -838,9 +844,9 @@ test("keeps desktop records in update-safe local storage and uses daily ratings"
   assert.match(schema, /category: text\("category"\)/);
   assert.match(checkins, /name === "rating"[\s\S]*ALTER TABLE checkins ADD rating INTEGER[\s\S]*ALTER TABLE checkins ADD reward INTEGER/);
   assert.match(electronMain, /app\.setName\("OH"\)[\s\S]*user-data\.json[\s\S]*createStorage\(dataFile, \{ journalPhotosDirectory \}\)[\s\S]*storage:load[\s\S]*storage:save/);
-  assert.match(packageJson, /"version": "10\.333\.0"[\s\S]*"appId": "com\.berryworkout\.island\.desktop\.v2"[\s\S]*"productName": "OH"[\s\S]*"mac"[\s\S]*"target": "dmg"/);
+  assert.match(packageJson, /"version": "11\.33\.0"[\s\S]*"appId": "com\.berryworkout\.island\.desktop\.v2"[\s\S]*"productName": "OH"[\s\S]*"mac"[\s\S]*"target": "dmg"/);
   assert.match(packageJson, /"from": "desktop-dist"[\s\S]*"!game\/room-frames\{,\/\*\*\/\*\}"/);
-  assert.match(source, /RELEASE_VERSION = "10\.333"[\s\S]*version: "10\.333"[\s\S]*更新了水晶球[\s\S]*version: "10\.33"[\s\S]*更新了水晶球[\s\S]*version: "9\.333"[\s\S]*更新了水晶球[\s\S]*version: "9\.33"[\s\S]*更新了水晶球[\s\S]*version: "8\.33"[\s\S]*更新了水晶球[\s\S]*version: "7\.33"[\s\S]*更新了水晶球[\s\S]*version: "6\.33"[\s\S]*小屋有了声音[\s\S]*version: "5\.33"[\s\S]*小猫偷橙子更灵巧[\s\S]*version: "4\.33"[\s\S]*果园里的小偷[\s\S]*version: "3\.33"[\s\S]*微风果园[\s\S]*version: "2\.33"[\s\S]*橙子钟与一起听[\s\S]*version: "1\.33"[\s\S]*橙子钟里的小果树[\s\S]*version: "0\.9\.34"[\s\S]*橙子钟和鲜榨橙汁[\s\S]*version: "0\.9\.33"[\s\S]*播放方式和任务动态[\s\S]*version: "0\.9\.32"[\s\S]*新唱片机[\s\S]*version: "0\.9\.31"[\s\S]*小猪和小猫[\s\S]*version: "0\.9\.30"[\s\S]*一起听更同步[\s\S]*version: "0\.9\.29"[\s\S]*拍一拍[\s\S]*version: "0\.9\.28"[\s\S]*网易云唱片柜[\s\S]*version: "0\.9\.27"[\s\S]*像素风[\s\S]*马上离座[\s\S]*version: "0\.9\.26"[\s\S]*一起听[\s\S]*自动最小化[\s\S]*version: "0\.9\.25"[\s\S]*新增自习室[\s\S]*一起专注[\s\S]*version: "0\.9\.24"[\s\S]*粒子光效[\s\S]*version: "0\.9\.23"[\s\S]*圣诞限定食品[\s\S]*version: "0\.9\.22"[\s\S]*version: "0\.9\.21"[\s\S]*放映厅笔记本[\s\S]*version: "0\.9\.20"[\s\S]*直接显示当前同步线路[\s\S]*version: "0\.9\.19"[\s\S]*同一台服务器[\s\S]*version: "0\.9\.18"[\s\S]*一直进不了房间[\s\S]*version: "0\.9\.17"[\s\S]*离开放映厅[\s\S]*version: "0\.9\.16"[\s\S]*像素小影院[\s\S]*version: "0\.9\.15"[\s\S]*新增放映室[\s\S]*version: "0\.9\.14"[\s\S]*八方向行走统一体型[\s\S]*version: "0\.9\.13"[\s\S]*共用 DeepSeek[\s\S]*version: "0\.9\.12"[\s\S]*周日程本[\s\S]*version: "0\.9\.11"/);
+  assert.match(source, /RELEASE_VERSION = "11\.33"[\s\S]*version: "11\.33"[\s\S]*一起下厨吧[\s\S]*version: "10\.333"[\s\S]*更新了水晶球[\s\S]*version: "10\.33"[\s\S]*更新了水晶球[\s\S]*version: "9\.333"[\s\S]*更新了水晶球[\s\S]*version: "9\.33"[\s\S]*更新了水晶球[\s\S]*version: "8\.33"[\s\S]*更新了水晶球[\s\S]*version: "7\.33"[\s\S]*更新了水晶球[\s\S]*version: "6\.33"[\s\S]*小屋有了声音[\s\S]*version: "5\.33"[\s\S]*小猫偷橙子更灵巧[\s\S]*version: "4\.33"[\s\S]*果园里的小偷[\s\S]*version: "3\.33"[\s\S]*微风果园[\s\S]*version: "2\.33"[\s\S]*橙子钟与一起听[\s\S]*version: "1\.33"[\s\S]*橙子钟里的小果树[\s\S]*version: "0\.9\.34"[\s\S]*橙子钟和鲜榨橙汁[\s\S]*version: "0\.9\.33"[\s\S]*播放方式和任务动态[\s\S]*version: "0\.9\.32"[\s\S]*新唱片机[\s\S]*version: "0\.9\.31"[\s\S]*小猪和小猫[\s\S]*version: "0\.9\.30"[\s\S]*一起听更同步[\s\S]*version: "0\.9\.29"[\s\S]*拍一拍[\s\S]*version: "0\.9\.28"[\s\S]*网易云唱片柜[\s\S]*version: "0\.9\.27"[\s\S]*像素风[\s\S]*马上离座[\s\S]*version: "0\.9\.26"[\s\S]*一起听[\s\S]*自动最小化[\s\S]*version: "0\.9\.25"[\s\S]*新增自习室[\s\S]*一起专注[\s\S]*version: "0\.9\.24"[\s\S]*粒子光效[\s\S]*version: "0\.9\.23"[\s\S]*圣诞限定食品[\s\S]*version: "0\.9\.22"[\s\S]*version: "0\.9\.21"[\s\S]*放映厅笔记本[\s\S]*version: "0\.9\.20"[\s\S]*直接显示当前同步线路[\s\S]*version: "0\.9\.19"[\s\S]*同一台服务器[\s\S]*version: "0\.9\.18"[\s\S]*一直进不了房间[\s\S]*version: "0\.9\.17"[\s\S]*离开放映厅[\s\S]*version: "0\.9\.16"[\s\S]*像素小影院[\s\S]*version: "0\.9\.15"[\s\S]*新增放映室[\s\S]*version: "0\.9\.14"[\s\S]*八方向行走统一体型[\s\S]*version: "0\.9\.13"[\s\S]*共用 DeepSeek[\s\S]*version: "0\.9\.12"[\s\S]*周日程本[\s\S]*version: "0\.9\.11"/);
   assert.match(packageJson, /"createDesktopShortcut": "always"[\s\S]*"createStartMenuShortcut": true[\s\S]*"include": "build\/installer\.nsh"/);
   const installer = await readFile(new URL("../build/installer.nsh", import.meta.url), "utf8");
   assert.match(installer, /customInstall[\s\S]*newStartMenuLink[\s\S]*SetLnkAUMI[\s\S]*newDesktopLink[\s\S]*SetLnkAUMI[\s\S]*SHChangeNotify/);
